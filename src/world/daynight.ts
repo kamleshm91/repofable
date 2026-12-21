@@ -28,8 +28,20 @@ export interface Look {
   sunIntensity: number;
   /** How strongly windows glow (emissive intensity). */
   windowGlow: number;
+  /** Colour grade for the post-processing pass (walk mode). */
+  grade: Grade;
   /** Cloud body colour: white by day, peach at dusk and dawn, slate blue at night. */
   cloud: string;
+}
+
+/** A split-tone grade: shadows lean towards one colour, highlights towards another, plus saturation and contrast. Amounts are 0 to 1. */
+export interface Grade {
+  shadow: string;
+  shadowAmount: number;
+  highlight: string;
+  highlightAmount: number;
+  saturation: number;
+  contrast: number;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -47,6 +59,7 @@ export function lookAt(night: number): Look {
     hemiSky: mixHex(PALETTE.skyDay.top, "#7C8CD8", k),
     hemiGround: mixHex(PALETTE.grass[0], "#3E5A7A", k),
     hemiIntensity: lerp(1.5, 1.35, k),
+    grade: gradeAt(k, warm),
     cloud: mixHex(mixHex("#ffffff", "#5C6C9A", k), "#FFC29A", warm * 0.7),
     sun: mixHex(mixHex(PALETTE.sun, "#9DB4FF", k), "#FF9A4A", warm * 0.75),
     sunIntensity: lerp(2.4, 1.0, k),
@@ -62,6 +75,20 @@ export function stepNight(current: number, target: 0 | 1, dt: number): number {
 
 hour.look = lookAt(0);
 
+
+/** The look of the day: cool shadows and warm light, richer colour; at dusk a gold and violet split; at night cool, quiet and a little muted. */
+export function gradeAt(night: number, warm: number): Grade {
+  const k = Math.min(1, Math.max(0, night));
+  const w = Math.min(1, Math.max(0, warm));
+  return {
+    shadow: mixHex(mixHex("#6F8FE8", "#3F58C0", k), "#8A5CB8", w * 0.8),
+    shadowAmount: lerp(0.14, 0.3, k) + w * 0.04,
+    highlight: mixHex(mixHex("#FFD79A", "#9DB4FF", k), "#FF9650", w * 0.85),
+    highlightAmount: lerp(0.14, 0.1, k) + w * 0.12,
+    saturation: lerp(1.14, 0.86, k) + w * 0.05,
+    contrast: lerp(1.06, 1.03, k),
+  };
+}
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

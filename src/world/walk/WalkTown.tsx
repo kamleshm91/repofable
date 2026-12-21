@@ -174,7 +174,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Dust />
       <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />
       <InteriorStage repo={repo} entries={entries} />
-      <Effects sun={sun} />
+      <Effects sun={sun} walk />
       <QualityGovernor />
       {debug && <RenderStats />}
     </Canvas>

@@ -117,3 +117,25 @@ describe("sky clouds", () => {
     expect(cloudXAt(c, 100)).toBeGreaterThan(cloudXAt(c, 0));
   });
 });
+
+import { gradeAt } from "@/world/daynight";
+
+describe("colour grade", () => {
+  it("is cool and rich by day, golden at dusk, muted at night, and always valid", () => {
+    const day = gradeAt(0, 0);
+    const dusk = gradeAt(0.5, 1);
+    const night = gradeAt(1, 0);
+    expect(day.saturation).toBeGreaterThan(1);
+    expect(night.saturation).toBeLessThan(1);
+    expect(dusk.highlightAmount).toBeGreaterThan(day.highlightAmount);
+    expect(lookAt(0.5).grade).toEqual(gradeAt(0.5, 1));
+    for (const g of [day, dusk, night]) {
+      expect(g.shadow).toMatch(/^#[0-9a-f]{6}$/);
+      expect(g.highlight).toMatch(/^#[0-9a-f]{6}$/);
+      for (const a of [g.shadowAmount, g.highlightAmount]) {
+        expect(a).toBeGreaterThanOrEqual(0);
+        expect(a).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
