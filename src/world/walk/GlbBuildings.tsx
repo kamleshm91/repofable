@@ -27,7 +27,7 @@ interface Batch {
 }
 
 /** Owns one InstancedMesh per (asset, level): rewritten in place when the set of lots changes, regrown only when it outgrows its capacity. */
-class BuildingBatcher {
+export class BuildingBatcher {
   private batches = new Map<string, Batch>();
   private material = createTintMaterial(false, true);
   private disposed = false;
@@ -40,6 +40,10 @@ class BuildingBatcher {
   private tmpS = new Vector3();
   private up = new Vector3(0, 1, 0);
   private color = new Color();
+  /** Lots left out entirely (the entered building and those in the way of its interior in the orbit view). */
+  hidden: ReadonlySet<string> = new Set();
+  /** Orbit-view tinting: focus fade and dependency colours are applied to each lot's wall, roof and accent. */
+  recolor: ((lot: LotLayout, color: Color) => void) | null = null;
 
   constructor(
     private root: Group,
@@ -55,6 +59,13 @@ class BuildingBatcher {
     });
   }
 
+  /** Sets which lots are left out and how each is tinted, then writes everything again. */
+  setView(hidden: ReadonlySet<string>, recolor: ((lot: LotLayout, color: Color) => void) | null) {
+    this.hidden = hidden;
+    this.recolor = recolor;
+    this.update(this.last.near, this.last.far);
+  }
+
   update(near: LotLayout[], far: LotLayout[]) {
     this.last = { near, far };
     // Doors of the detailed buildings, for the enter prompt.
@@ -62,6 +73,7 @@ class BuildingBatcher {
     const groups = new Map<string, LotLayout[]>();
     const add = (lots: LotLayout[], level: AssetLevel) => {
       for (const lot of lots) {
+        if (this.hidden.has(lot.fileId)) continue;
         const key = `${pickAsset(lot, lot.fileId === this.hallId).name}|${level}`;
         const list = groups.get(key);
         if (list) list.push(lot);
@@ -133,10 +145,13 @@ class BuildingBatcher {
       this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
       mesh.setMatrixAt(i, this.tmpM);
       this.color.set(lot.style.wallColor);
+      this.recolor?.(lot, this.color);
       wall.setXYZ(i, this.color.r, this.color.g, this.color.b);
       this.color.set(lot.style.roofColor);
+      this.recolor?.(lot, this.color);
       roof.setXYZ(i, this.color.r, this.color.g, this.color.b);
       this.color.set(lot.style.accentColor);
+      this.recolor?.(lot, this.color);
       accent.setXYZ(i, this.color.r, this.color.g, this.color.b);
     });
     mesh.count = lots.length;

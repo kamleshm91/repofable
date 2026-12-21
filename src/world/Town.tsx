@@ -13,6 +13,7 @@ import { snapshot } from "./snapshot";
 import { Dependencies } from "./Dependencies";
 import { LifeLayer } from "./LifeLayer";
 import { Roads } from "./Roads";
+import { OrbitBuildings } from "./OrbitBuildings";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
 import { FOV_DEGREES, mainDistrict, planCamera } from "./camera";
 import { SKY_COLOR } from "./districtColors";
@@ -83,6 +84,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
   const plan = useMemo(() => planCamera(layout.bounds, mainDistrict(layout)), [layout]);
   const quality = useWorldStore((s) => s.quality);
   const settings = QUALITY_SETTINGS[quality];
+  const models = useWorldStore((s) => s.buildingModels);
   return (
     // Keyed by repo so a different town gets fresh controls and lights.
     <Canvas
@@ -105,7 +107,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <Roads roads={layout.roads} />
       <DistrictLabels districts={layout.districts} />
       <Suspense fallback={null}>
-        <Buildings lots={layout.lots} entries={entries} />
+        {models === "box" ? <Buildings lots={layout.lots} /> : <OrbitBuildings layout={layout} />}
         <DecorLayer layout={layout} />
         <LifeLayer layout={layout} entries={entries} />
       </Suspense>
