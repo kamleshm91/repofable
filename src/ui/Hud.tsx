@@ -29,6 +29,9 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onS
   const setShowDeps = useWorldStore((s) => s.setShowDeps);
   const night = useWorldStore((s) => s.night);
   const setNight = useWorldStore((s) => s.setNight);
+  const cycle = useWorldStore((s) => s.cycle);
+  const setCycle = useWorldStore((s) => s.setCycle);
+  const walking = useWorldStore((s) => s.walk.mode);
   const { stats } = repo;
   const [picking, setPicking] = useState(false);
   const branches = useBranches(repo.source.url, picking, 0);
@@ -111,11 +114,26 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onS
         type="button"
         aria-pressed={night}
         data-testid="night-toggle"
-        onClick={() => setNight(!night)}
+        onClick={() => {
+          // Picking a time by hand stops the clock.
+          setCycle(false);
+          setNight(!night);
+        }}
         className="pointer-events-auto absolute bottom-4 right-44 z-10 hidden rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-700 hover:bg-white md:block"
       >
         {night ? "☀ Day" : "🌙 Night"}
       </button>
+      {walking && (
+        <button
+          type="button"
+          aria-pressed={cycle}
+          data-testid="cycle-toggle"
+          onClick={() => setCycle(!cycle)}
+          className="pointer-events-auto absolute bottom-4 right-64 z-10 hidden rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-700 hover:bg-white md:block"
+        >
+          {cycle ? "⏸ Day cycle on" : "⏵ Day cycle off"}
+        </button>
+      )}
       <label className="pointer-events-auto absolute bottom-4 right-4 z-10 hidden items-center gap-1 rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-600 md:flex">
         Quality
         <select

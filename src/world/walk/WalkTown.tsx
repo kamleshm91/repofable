@@ -31,6 +31,10 @@ import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
 import { WalkAnimals } from "./WalkAnimals";
+import type { Mesh } from "three";
+import { hour } from "../daynight";
+import { SkyClouds } from "./SkyClouds";
+import { SunSky } from "./SunSky";
 import { planSignposts, planWindmill, SIGNPOST_BLOCK } from "./propPlan";
 import { decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
@@ -66,6 +70,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const seed = useMemo(() => hash32(layout.repoId), [layout.repoId]);
   const [nearLots, setNearLots] = useState<LotLayout[]>([]);
   const [farLots, setFarLots] = useState<LotLayout[]>([]);
+  // The sun disc, handed to the god-ray effect once it exists.
+  const [sun, setSun] = useState<Mesh | null>(null);
   const onLots = useCallback((near: LotLayout[], far: LotLayout[]) => {
     setNearLots(near);
     setFarLots(far);
@@ -90,10 +96,15 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   useEffect(() => {
     useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false });
     // A shared night link opens at night; the store is written here, not during render.
+    // The clock runs from the first frame, unless the link asked for night, which stays night until the visitor turns the cycle on.
     if (parseWalkLink(new URLSearchParams(window.location.search)).night) useWorldStore.getState().setNight(true);
+    else useWorldStore.getState().setCycle(true);
     scene.stage = null;
     scene.stageWorld = null;
-    return () => useWorldStore.getState().setWalk({ mode: false, prompt: null, entering: null, inside: null });
+    return () => {
+      useWorldStore.getState().setCycle(false);
+      useWorldStore.getState().setWalk({ mode: false, prompt: null, entering: null, inside: null });
+    };
   }, [layout]);
   useEffect(() => {
     for (const lot of layout.lots) scene.names.set(lot.fileId, entries.get(lot.fileId)?.name ?? lot.fileId);
@@ -106,10 +117,10 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       const u = new URL(window.location.href);
       // Inside a building the courier stands on the interior stage; the link keeps the door they came through.
       const at = scene.stage ? scene.outside : { x: walkState.x, z: walkState.z, yaw: walkState.yaw };
-      u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: useWorldStore.getState().night }).toString();
+      u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour };
     return () => window.clearInterval(id);
   }, [debug, island]);
 
@@ -155,13 +166,15 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb ? <GlbBuildings layout={layout} entries={entries} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
-        <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} />
+        <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
       </Suspense>
+      <SkyClouds />
+      <SunSky onSun={setSun} />
       <Fireflies />
       <Dust />
       <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />
       <InteriorStage repo={repo} entries={entries} />
-      <Effects />
+      <Effects sun={sun} />
       <QualityGovernor />
       {debug && <RenderStats />}
     </Canvas>

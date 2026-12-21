@@ -50,3 +50,70 @@ describe("fireflies", () => {
     }
   });
 });
+
+import { DAY_SECONDS, lightDirAt, lookAt, nightAt, rayStrength, sunPathAt } from "@/world/daynight";
+import { PUFFS_PER_CLOUD, SKY_CELL, cloudXAt, planSkyCloud, wrapAround } from "@/world/walk/skyPlan";
+
+describe("day cycle", () => {
+  it("is bright at midday, dark at midnight, and ramps through dusk and dawn", () => {
+    expect(nightAt(12)).toBe(0);
+    expect(nightAt(0)).toBe(1);
+    expect(nightAt(23)).toBe(1);
+    expect(nightAt(18)).toBeGreaterThan(0.1);
+    expect(nightAt(18)).toBeLessThan(0.9);
+    expect(nightAt(6)).toBeGreaterThan(0.1);
+    expect(nightAt(6)).toBeLessThan(0.9);
+    expect(nightAt(24 + 12)).toBe(nightAt(12));
+    // Monotonic from 17:00 to 19:30.
+    let last = -1;
+    for (let h = 17; h <= 19.5; h += 0.25) {
+      expect(nightAt(h)).toBeGreaterThanOrEqual(last);
+      last = nightAt(h);
+    }
+  });
+  it("keeps the day and night looks and warms the sky in between", () => {
+    expect(lookAt(0).skyHorizon).toBe("#" + lookAt(0).skyHorizon.slice(1));
+    expect(lookAt(0).cloud).toBe("#ffffff");
+    expect(lookAt(0.5).skyHorizon).not.toBe(lookAt(0).skyHorizon);
+    expect(lookAt(0.5).sun).not.toBe(lookAt(1).sun);
+    expect(lookAt(1).cloud).not.toBe(lookAt(0).cloud);
+  });
+  it("moves the sun east to west, and keeps the light above the ground", () => {
+    expect(sunPathAt(6)[0]).toBeCloseTo(1);
+    expect(sunPathAt(12)[1]).toBeCloseTo(1);
+    expect(sunPathAt(18)[0]).toBeCloseTo(-1);
+    expect(sunPathAt(22)[1]).toBeLessThan(0);
+    for (let h = 0; h < 24; h += 0.5) {
+      const d = lightDirAt(h, nightAt(h));
+      expect(d[1]).toBeGreaterThan(0.15);
+      expect(Math.hypot(...d)).toBeCloseTo(1);
+    }
+  });
+  it("shines rays only while the sun is up", () => {
+    expect(rayStrength(12, 0)).toBeCloseTo(1);
+    expect(rayStrength(22, 1)).toBe(0);
+    expect(rayStrength(12, 1)).toBe(0);
+    expect(rayStrength(18.5, nightAt(18.5))).toBeLessThan(rayStrength(15, 0));
+    expect(DAY_SECONDS).toBeGreaterThan(60);
+  });
+});
+
+describe("sky clouds", () => {
+  it("are the same every time and sit above the town", () => {
+    expect(planSkyCloud(3)).toEqual(planSkyCloud(3));
+    for (let i = 0; i < 20; i++) {
+      const c = planSkyCloud(i);
+      expect(c.y).toBeGreaterThanOrEqual(110);
+      expect(c.puffs).toHaveLength(PUFFS_PER_CLOUD);
+    }
+  });
+  it("wrap round the viewer and drift with the wind", () => {
+    for (const v of [-5000, -10, 0, 700, 123456]) {
+      const w = wrapAround(v, 50);
+      expect(Math.abs(w - 50)).toBeLessThanOrEqual(SKY_CELL / 2);
+      expect((w - v) % SKY_CELL).toBeCloseTo(0, 5);
+    }
+    const c = planSkyCloud(1);
+    expect(cloudXAt(c, 100)).toBeGreaterThan(cloudXAt(c, 0));
+  });
+});

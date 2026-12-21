@@ -1,10 +1,10 @@
 "use client";
 
 import { Canvas, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, GodRays, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { Suspense, useEffect, useMemo } from "react";
-import { NeutralToneMapping } from "three";
+import { NeutralToneMapping, type Mesh } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import type { TownEntry } from "./townIndex";
@@ -29,8 +29,8 @@ interface TownProps {
   debug: boolean;
 }
 
-/** Post effects by tier: ambient occlusion (N8AO) and bloom on high, bloom alone on medium, none on low (art-direction section 12). */
-export function Effects() {
+/** Post effects by tier (god rays from the walk scene's sun on tiers that have a composer): ambient occlusion (N8AO) and bloom on high, bloom alone on medium, none on low (art-direction section 12). */
+export function Effects({ sun }: { sun?: Mesh | null } = {}) {
   const quality = useWorldStore((s) => s.quality);
   const { ao, bloom } = QUALITY_SETTINGS[quality];
   if (ao) {
@@ -38,6 +38,7 @@ export function Effects() {
       <EffectComposer key="ao" multisampling={0}>
         {/* Radius is in world units (a house is 5 to 15 wide): soft contact shadow under roof eaves, between houses and at tree feet. */}
         <N8AO aoRadius={5} distanceFalloff={1.5} intensity={2.6} quality="medium" halfRes color="#2a3a1a" />
+        {sun ? <GodRays sun={sun} samples={36} density={0.92} decay={0.93} weight={0.32} exposure={0.45} clampMax={0.9} blur /> : <></>}
         <Bloom intensity={0.25} luminanceThreshold={0.92} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
@@ -46,6 +47,7 @@ export function Effects() {
   if (bloom) {
     return (
       <EffectComposer key="bloom" multisampling={0}>
+        {sun ? <GodRays sun={sun} samples={36} density={0.92} decay={0.93} weight={0.32} exposure={0.45} clampMax={0.9} blur /> : <></>}
         <Bloom intensity={0.25} luminanceThreshold={0.92} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>

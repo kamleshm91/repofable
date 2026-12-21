@@ -27,6 +27,7 @@ export function LifeLayer({
   entries,
   smokeSources,
   skipAnimals = false,
+  skipClouds = false,
 }: {
   layout: LayoutModel;
   entries: Map<string, TownEntry>;
@@ -34,12 +35,14 @@ export function LifeLayer({
   smokeSources?: ReadonlyArray<{ id: string; x: number; y: number; z: number }>;
   /** The walk scene draws its own creatures from GLB. */
   skipAnimals?: boolean;
+  /** The walk scene has its own sky clouds, drawn past the fog. */
+  skipClouds?: boolean;
 }) {
   const kit = useKit();
   const quality = useWorldStore((s) => QUALITY_SETTINGS[s.quality]);
   const reduced = useWorldStore((s) => s.reducedMotion);
   // Reduced motion: no animals, smoke or clouds at all, rather than frozen ones.
-  const tier = reduced ? { ...quality, animals: 0, smoke: 0, clouds: 0 } : skipAnimals ? { ...quality, animals: 0 } : quality;
+  const tier = reduced ? { ...quality, animals: 0, smoke: 0, clouds: 0 } : { ...quality, ...(skipAnimals ? { animals: 0 } : {}), ...(skipClouds ? { clouds: 0 } : {}) };
   const animalsRef = useRef<InstancedMesh>(null);
   const smokeRef = useRef<InstancedMesh>(null);
   const cloudsRef = useRef<InstancedMesh>(null);

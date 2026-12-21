@@ -30,6 +30,9 @@ interface WorldStore extends WorldState {
   setReducedMotion: (reduced: boolean) => void;
   night: boolean;
   setNight: (night: boolean) => void;
+  /** Automatic day cycle (walk mode): the clock runs and drives light, sky and windows. Off means the manual day or night toggle rules. */
+  cycle: boolean;
+  setCycle: (cycle: boolean) => void;
   setNav: (nav: TownNav | null) => void;
   /** Ignores targets that are not in the current town, so a stale click can never leave the state invalid. */
   focusOn: (target: FocusTarget) => void;
@@ -71,11 +74,12 @@ const initial = {
   qualityLocked: false,
   buildingModels: "kit",
   night: false,
+  cycle: false,
   history: null,
   deps: null,
   showDeps: false,
   reducedMotion: false,
-} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setQuality" | "setBuildingModels">;
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setQuality" | "setBuildingModels">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -93,6 +97,7 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
   setNight: (night) => set({ night }),
+  setCycle: (cycle) => set({ cycle }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setDeps: (deps) => set({ deps }),
   setShowDeps: (showDeps) => set({ showDeps }),
@@ -109,5 +114,5 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   },
   setFps: (fps) => set({ fps }),
   // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
-  reset: () => set({ ...initial, walk: { ...initial.walk, mode: get().walk.mode }, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, reducedMotion: get().reducedMotion }),
+  reset: () => set({ ...initial, walk: { ...initial.walk, mode: get().walk.mode }, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, cycle: get().cycle, reducedMotion: get().reducedMotion }),
 }));

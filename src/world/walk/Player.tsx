@@ -27,6 +27,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   const body = useRef<Group>(null);
   const keys = useRef(new Set<string>());
   const camDist = useRef(7 * PLAYER_SCALE);
+  const look = useRef(0);
   const stride = useRef(0);
   const steps = useRef(0);
   const time = useRef(0);
@@ -178,7 +179,9 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     camera.position.y += (ty - camera.position.y) * c;
     camera.position.z += (tz - camera.position.z) * c;
     // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
-    camera.lookAt(walkState.x + fx * (aerial ? 0 : 1.6) * PLAYER_SCALE, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * (aerial ? 0 : 1.6) * PLAYER_SCALE);
+    // Holding R tips the view up to the sky (clouds, sun, rays) and lets go back to the usual framing when released.
+    look.current += ((keys.current.has("KeyR") && !scene.stage && !aerial ? 1 : 0) - look.current) * (1 - Math.exp(-4 * dt));
+    camera.lookAt(walkState.x + fx * (aerial ? 0 : 1.6) * PLAYER_SCALE, (1.3 + look.current * 6) * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * (aerial ? 0 : 1.6) * PLAYER_SCALE);
     refreshPrompt();
     cutaway.cam.value.copy(camera.position);
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
