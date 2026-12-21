@@ -8,6 +8,7 @@ import { NeutralToneMapping } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import type { TownEntry } from "./townIndex";
+import { DecorLayer } from "./DecorLayer";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
 import { planCamera } from "./camera";
 import { SKY_COLOR } from "./districtColors";
@@ -73,6 +74,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <DistrictLabels districts={layout.districts} />
       <Suspense fallback={null}>
         <Buildings lots={layout.lots} entries={entries} />
+        <DecorLayer layout={layout} />
       </Suspense>
       <Interior repo={repo} entries={entries} />
       <HoverHighlight entries={entries} />

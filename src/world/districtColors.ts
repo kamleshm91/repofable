@@ -10,7 +10,8 @@ function mixHex(a: string, b: string, t: number): string {
 }
 
 /** Ground tile color: the folder's tint picks a point along the three art-direction grasses, and nesting darkens it a little. */
-export function districtColor(d: Pick<DistrictLayout, "tint" | "level">): string {
+export function districtColor(d: Pick<DistrictLayout, "tint" | "level">, hasSubfolders = false): string {
+  if (hasSubfolders) return mixHex(PALETTE.stone[0], PALETTE.grass[2], 0.12 + clamp(d.tint, 0, 1) * 0.12);
   const grass = PALETTE.grass;
   const pos = clamp(d.tint, 0, 0.9999) * (grass.length - 1);
   const i = Math.floor(pos);
@@ -22,6 +23,6 @@ export function districtColor(d: Pick<DistrictLayout, "tint" | "level">): string
 export const GROUND_COLOR: string = PALETTE.stone[0];
 /** Open grass beyond the town. */
 // Muted toward stone so the open ground stays calm and the town stands out from it (art-direction rule 4).
-export const OUTSKIRTS_COLOR: string = mixHex(PALETTE.grass[1], PALETTE.stone[0], 0.4);
+export const OUTSKIRTS_COLOR: string = mixHex(PALETTE.grass[1], PALETTE.stone[0], 0.12);
 export const SKY_COLOR: string = PALETTE.skyDay.horizon;
 export const PLAZA_COLOR: string = PALETTE.stone[1];

@@ -5,11 +5,12 @@ import type { BufferGeometry, Mesh } from "three";
 import type { PieceName } from "./pieces";
 
 export const KIT_URL = "/models/kit.glb";
-export type KitPiece = PieceName | "window" | "door";
+export type DecorPiece = "tree_round" | "tree_pine" | "bush" | "fence" | "lamp" | "stall";
+export type KitPiece = PieceName | DecorPiece | "window" | "door";
 
 export type Kit = Record<KitPiece, BufferGeometry>;
 
-const NAMES: KitPiece[] = ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "clock_tower", "window", "door"];
+const NAMES: KitPiece[] = ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "castle_tower", "window", "door", "tree_round", "tree_pine", "bush", "fence", "lamp", "stall"];
 
 /** Geometry of every kit piece from the GLB built by tools/blender/build_kit.py. Suspends while loading. */
 export function useKit(): Kit {

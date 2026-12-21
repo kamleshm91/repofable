@@ -14,12 +14,14 @@ export interface QualitySettings {
   dpr: [number, number];
   /** Windows and doors on buildings near the camera. */
   nearDetail: boolean;
+  /** Most trees, hedges, fences, lamps and stalls in the town. */
+  decor: number;
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
-  high: { shadows: true, shadowMapSize: 2048, ssao: true, bloom: true, dpr: [1, 2], nearDetail: true },
-  medium: { shadows: true, shadowMapSize: 1024, ssao: false, bloom: true, dpr: [1, 1.5], nearDetail: true },
-  low: { shadows: false, shadowMapSize: 512, ssao: false, bloom: false, dpr: [1, 1], nearDetail: false },
+  high: { shadows: true, shadowMapSize: 2048, ssao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000 },
+  medium: { shadows: true, shadowMapSize: 1024, ssao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000 },
+  low: { shadows: false, shadowMapSize: 512, ssao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800 },
 };
 
 export function isQuality(value: string | null | undefined): value is Quality {

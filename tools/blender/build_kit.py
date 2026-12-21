@@ -49,14 +49,15 @@ class Piece:
     def __init__(self, name):
         self.name = name
         self.bm = bmesh.new()
-        self.colors = []  # linear rgb per face, in creation order (which is the polygon order)
+        # Linear rgb per face, keyed by the face itself: bmesh reuses freed slots, so creation order is not polygon order.
+        self.face_colors = {}
 
     def v(self, x, y, z):
         return self.bm.verts.new(to_blender(x, y, z))
 
     def face(self, verts, color):
         f = self.bm.faces.new(verts)
-        self.colors.append(hex_to_linear(color))
+        self.face_colors[f] = hex_to_linear(color)
         return f
 
     def quad(self, a, b, c, d, color):
@@ -82,21 +83,61 @@ WHITE = "#ffffff"
 WOOD = "#b9835a"
 GLASS = "#8fc9e6"
 CREAM = "#f3ead8"
+TIMBER = "#6f4a2e"
+STONE = "#b4a898"
 
 
 def make_body():
-    """A box with softened edges (one bevel segment keeps it at 44 triangles)."""
+    """A softly bevelled box with timber framing: stone plinth, four corner posts and an eave beam.
+
+    The trim sits a hair proud of the walls and is baked in dark wood and stone colors; the instance
+    tint (a cream plaster) only lightens the walls, so the frame always reads as a darker timber.
+    """
     p = Piece("body")
     bmesh.ops.create_cube(p.bm, size=1.0)
     bmesh.ops.bevel(p.bm, geom=list(p.bm.edges), offset=0.045, segments=1, affect="EDGES")
-    p.colors = [hex_to_linear(WHITE) for _ in p.bm.faces]
+    for f in p.bm.faces:
+        p.face_colors[f] = hex_to_linear(WHITE)
+    e = 0.014  # how far the trim stands out of the wall
+    post = 0.075
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x0, x1 = (-0.5 - e, -0.5 + post) if sx < 0 else (0.5 - post, 0.5 + e)
+            z0, z1 = (-0.5 - e, -0.5 + post) if sz < 0 else (0.5 - post, 0.5 + e)
+            box(p, x0, x1, -0.5, 0.5, z0, z1, TIMBER)
+    box(p, -0.5 - e, 0.5 + e, -0.5, -0.5 + 0.07, -0.5 - e, 0.5 + e, STONE)  # plinth
+    box(p, -0.5 - e, 0.5 + e, 0.5 - 0.09, 0.5, -0.5 - e, 0.5 + e, TIMBER)  # eave beam
     return p, ["ground"]
+
+
+ROWS = 4
+COLS = 3
+
+
+def tile_shade(row, col):
+    """Alternating courses with staggered columns, so a slope reads as laid tiles instead of one flat color."""
+    shade = (1.0, 0.9, 0.96)[(row * 2 + col + (row % 2)) % 3]
+    return "#" + "".join(f"{round(255 * shade):02x}" for _ in range(3))
+
+
+def tiled_slope(p, bl, br, tr, tl):
+    """A quad split into ROWS x COLS tiles; corners are bottom-left, bottom-right, top-right, top-left."""
+    def lerp(a, b, t):
+        return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+    for r in range(ROWS):
+        t0, t1 = r / ROWS, (r + 1) / ROWS
+        lo_l, lo_r = lerp(bl, tl, t0), lerp(br, tr, t0)
+        hi_l, hi_r = lerp(bl, tl, t1), lerp(br, tr, t1)
+        for c in range(COLS):
+            u0, u1 = c / COLS, (c + 1) / COLS
+            p.quad(lerp(lo_l, lo_r, u0), lerp(lo_l, lo_r, u1), lerp(hi_l, hi_r, u1), lerp(hi_l, hi_r, u0), tile_shade(r, c))
 
 
 def make_roof_gable():
     p = Piece("roof_gable")
-    p.quad((-0.5, 0, 0.5), (0.5, 0, 0.5), (0.5, 1, 0), (-0.5, 1, 0), WHITE)  # front slope
-    p.quad((0.5, 0, -0.5), (-0.5, 0, -0.5), (-0.5, 1, 0), (0.5, 1, 0), WHITE)  # back slope
+    tiled_slope(p, (-0.5, 0, 0.5), (0.5, 0, 0.5), (0.5, 1, 0), (-0.5, 1, 0))  # front slope
+    tiled_slope(p, (0.5, 0, -0.5), (-0.5, 0, -0.5), (-0.5, 1, 0), (0.5, 1, 0))  # back slope
     p.tri((0.5, 0, 0.5), (0.5, 0, -0.5), (0.5, 1, 0), CREAM)  # +x gable end
     p.tri((-0.5, 0, -0.5), (-0.5, 0, 0.5), (-0.5, 1, 0), CREAM)  # -x gable end
     p.quad((-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5), WHITE)  # underside
@@ -106,10 +147,10 @@ def make_roof_gable():
 def make_roof_hip():
     p = Piece("roof_hip")
     k = 0.22  # half length of the ridge
-    p.quad((-0.5, 0, 0.5), (0.5, 0, 0.5), (k, 1, 0), (-k, 1, 0), WHITE)
-    p.quad((0.5, 0, -0.5), (-0.5, 0, -0.5), (-k, 1, 0), (k, 1, 0), WHITE)
-    p.tri((0.5, 0, 0.5), (0.5, 0, -0.5), (k, 1, 0), WHITE)
-    p.tri((-0.5, 0, -0.5), (-0.5, 0, 0.5), (-k, 1, 0), WHITE)
+    tiled_slope(p, (-0.5, 0, 0.5), (0.5, 0, 0.5), (k, 1, 0), (-k, 1, 0))
+    tiled_slope(p, (0.5, 0, -0.5), (-0.5, 0, -0.5), (-k, 1, 0), (k, 1, 0))
+    p.tri((0.5, 0, 0.5), (0.5, 0, -0.5), (k, 1, 0), "#e6e6e6")
+    p.tri((-0.5, 0, -0.5), (-0.5, 0, 0.5), (-k, 1, 0), "#e6e6e6")
     p.quad((-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5), WHITE)
     return p, ["walls"]
 
@@ -120,7 +161,7 @@ def make_roof_cone(sides=8):
     apex = (0, 1, 0)
     for i in range(sides):
         a, b = ring[i], ring[(i + 1) % sides]
-        p.tri(b, a, apex, WHITE)
+        p.tri(b, a, apex, WHITE if i % 2 == 0 else "#e6e6e6")
     p.face([p.v(*pt) for pt in reversed(ring)], WHITE)
     return p, ["walls"]
 
@@ -209,22 +250,125 @@ def make_awning(stripes=6):
     return p, []
 
 
-def make_clock_tower():
-    p = Piece("clock_tower")
-    box(p, -0.5, 0.5, 0, 0.78, -0.5, 0.5, WHITE)
-    # Pyramid cap.
-    top = (0, 1.0, 0)
-    c = [(-0.58, 0.78, -0.58), (0.58, 0.78, -0.58), (0.58, 0.78, 0.58), (-0.58, 0.78, 0.58)]
-    p.tri(c[3], c[2], top, "#c8553d")
-    p.tri(c[2], c[1], top, "#c8553d")
-    p.tri(c[1], c[0], top, "#c8553d")
-    p.tri(c[0], c[3], top, "#c8553d")
-    # Clock face on the +z side.
-    sides = 12
-    cz = 0.5 + 0.02
-    ring = [(0.3 * math.cos(2 * math.pi * i / sides), 0.5 + 0.3 * math.sin(2 * math.pi * i / sides), cz) for i in range(sides)]
-    p.face([p.v(*pt) for pt in ring], "#fff4dc")
+RAINBOW = ["#e5484d", "#f29e38", "#f5d142", "#6ad07a", "#4a90e2", "#8e5a8c"]
+
+
+def make_castle_tower(sides=12):
+    """A round stone tower with battlements and a rainbow cone roof, after the reference town's keep."""
+    p = Piece("castle_tower")
+
+    def ring(radius, y):
+        return [(radius * math.cos(2 * math.pi * i / sides), y, radius * math.sin(2 * math.pi * i / sides)) for i in range(sides)]
+
+    base, top = ring(0.5, 0.0), ring(0.5, 0.6)
+    for i in range(sides):
+        j = (i + 1) % sides
+        p.quad(base[j], base[i], top[i], top[j], "#f1e6d0" if i % 2 == 0 else "#e8dcc4")
+    # Battlements: a merlon on every other side of the rim.
+    for i in range(0, sides, 2):
+        a = 2 * math.pi * (i + 0.5) / sides
+        cx, cz = 0.5 * math.cos(a), 0.5 * math.sin(a)
+        box(p, cx - 0.07, cx + 0.07, 0.6, 0.72, cz - 0.07, cz + 0.07, "#c9bdaa")
+    # Rainbow cone: one color per sector, six bands around the roof.
+    eave = ring(0.56, 0.62)
+    apex = (0, 1.0, 0)
+    for i in range(sides):
+        j = (i + 1) % sides
+        p.tri(eave[j], eave[i], apex, RAINBOW[(i * len(RAINBOW)) // sides])
+    p.face([p.v(*pt) for pt in reversed(eave)], "#8f7a66")
+    # A flag pole and pennant on the apex.
+    box(p, -0.012, 0.012, 1.0, 1.1, -0.012, 0.012, "#7d7168")
+    p.tri((0.0, 1.1, 0.0), (0.0, 1.04, 0.0), (0.18, 1.07, 0.0), "#e5484d")
+    p.tri((0.0, 1.04, 0.0), (0.0, 1.1, 0.0), (0.18, 1.07, 0.0), "#e5484d")
     return p, []
+
+
+def add_ico(p, center, radii, color, subdivisions=2):
+    """An icosphere stretched to `radii`, shaded a little lighter toward the top so foliage has volume before lights are applied."""
+    from mathutils import Matrix
+
+    cx, cy, cz = center
+    m = Matrix.Translation(Vector(to_blender(cx, cy, cz))) @ Matrix.Diagonal(Vector((radii[0], radii[2], radii[1], 1.0)))
+    made = bmesh.ops.create_icosphere(p.bm, subdivisions=subdivisions, radius=1.0, matrix=m)
+    faces = {f for v in made["verts"] for f in v.link_faces}
+    base = hex_to_linear(color)
+    for f in faces:
+        f.normal_update()
+        shade = 0.82 + 0.18 * max(0.0, f.normal.z)  # Blender z is up
+        p.face_colors[f] = tuple(c * shade for c in base)
+
+
+def prism(p, cx, cz, radius, y0, y1, color, sides=6):
+    ring0 = [(cx + radius * math.cos(2 * math.pi * i / sides), y0, cz + radius * math.sin(2 * math.pi * i / sides)) for i in range(sides)]
+    ring1 = [(x, y1, z) for x, _, z in ring0]
+    for i in range(sides):
+        j = (i + 1) % sides
+        p.quad(ring0[j], ring0[i], ring1[i], ring1[j], color)
+    p.face([p.v(*pt) for pt in reversed(ring1)][::-1], color)
+
+
+def cone(p, cx, cz, radius, y0, y1, color, sides=8):
+    ring = [(cx + radius * math.cos(2 * math.pi * i / sides), y0, cz + radius * math.sin(2 * math.pi * i / sides)) for i in range(sides)]
+    for i in range(sides):
+        j = (i + 1) % sides
+        p.tri(ring[j], ring[i], (cx, y1, cz), color if i % 2 == 0 else "#e6e6e6")
+    p.face([p.v(*pt) for pt in reversed(ring)], color)
+
+
+BARK = "#5a3a22"
+
+
+def make_tree_round():
+    p = Piece("tree_round")
+    prism(p, 0, 0, 0.07, 0, 0.45, BARK)
+    add_ico(p, (0, 0.68, 0), (0.5, 0.34, 0.5), WHITE)
+    return p, ["ground"]
+
+
+def make_tree_pine():
+    p = Piece("tree_pine")
+    prism(p, 0, 0, 0.06, 0, 0.22, BARK)
+    cone(p, 0, 0, 0.5, 0.14, 0.56, WHITE)
+    cone(p, 0, 0, 0.4, 0.4, 0.8, WHITE)
+    cone(p, 0, 0, 0.28, 0.64, 1.0, WHITE)
+    return p, ["ground"]
+
+
+def make_bush():
+    p = Piece("bush")
+    add_ico(p, (0, 0.32, 0), (0.5, 0.32, 0.5), WHITE)
+    return p, ["ground"]
+
+
+def make_fence():
+    p = Piece("fence")
+    for x in (-0.45, 0.45):
+        box(p, x - 0.035, x + 0.035, 0, 0.55, -0.035, 0.035, "#a87650")
+    for y0 in (0.14, 0.34):
+        box(p, -0.5, 0.5, y0, y0 + 0.08, -0.02, 0.02, "#c99a6b")
+    return p, ["ground"]
+
+
+def make_lamp():
+    p = Piece("lamp")
+    prism(p, 0, 0, 0.045, 0, 0.82, "#4a4f57")
+    box(p, -0.11, 0.11, 0.82, 1.0, -0.11, 0.11, "#fff1c9")  # lantern
+    box(p, -0.15, 0.15, 1.0, 1.05, -0.15, 0.15, "#4a4f57")  # cap
+    return p, ["ground"]
+
+
+def make_stall(stripes=6):
+    p = Piece("stall")
+    box(p, -0.5, 0.5, 0, 0.42, -0.28, 0.28, "#b9835a")  # counter
+    for x in (-0.47, 0.47):
+        for z in (-0.25, 0.25):
+            box(p, x - 0.03, x + 0.03, 0.42, 0.88, z - 0.03, z + 0.03, "#8f5e3c")
+    for i in range(stripes):
+        x0, x1 = -0.54 + 1.08 * i / stripes, -0.54 + 1.08 * (i + 1) / stripes
+        color = "#e5484d" if i % 2 == 0 else "#fff4dc"
+        p.quad((x0, 0.92, -0.3), (x1, 0.92, -0.3), (x1, 0.78, 0.38), (x0, 0.78, 0.38), color)
+        p.quad((x0, 0.78, 0.38), (x1, 0.78, 0.38), (x1, 0.7, 0.38), (x0, 0.7, 0.38), color)
+    return p, ["ground"]
 
 
 def finish(piece, occluders):
@@ -234,7 +378,9 @@ def finish(piece, occluders):
     bm.verts.index_update()
     bm.faces.index_update()
     bm.normal_update()
-    ao_by_vert = ao_for(bm, occluders)
+    colors = [piece.face_colors[f] for f in bm.faces]
+    # The body's wall corners sit inside its own trim, so a full-strength bake would turn plaster grey.
+    ao_by_vert = ao_for(bm, occluders, 0.12 if piece.name == "body" else AO_STRENGTH)
 
     mesh = bpy.data.meshes.new(piece.name)
     bm.to_mesh(mesh)
@@ -242,7 +388,7 @@ def finish(piece, occluders):
     mesh.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
     layer = mesh.color_attributes["Col"]
     for poly in mesh.polygons:
-        base = piece.colors[poly.index]
+        base = colors[poly.index]
         for loop_index in poly.loop_indices:
             ao = ao_by_vert[mesh.loops[loop_index].vertex_index]
             layer.data[loop_index].color = (base[0] * ao, base[1] * ao, base[2] * ao, 1.0)
@@ -282,7 +428,7 @@ def occluder_triangles(names):
     return verts, tris
 
 
-def ao_for(bm, occluder_names):
+def ao_for(bm, occluder_names, strength=AO_STRENGTH):
     """Per-vertex occlusion in [1 - AO_STRENGTH, 1]: share of hemisphere rays blocked within AO_DISTANCE."""
     bm.verts.index_update()
     bm.verts.ensure_lookup_table()
@@ -309,14 +455,14 @@ def ao_for(bm, occluder_names):
         t = b.cross(n).normalized()
         origin = v.co + n * 0.002
         hits = sum(1 for d in dirs if tree.ray_cast(origin, t * d.x + b * d.y + n * d.z, AO_DISTANCE)[0] is not None)
-        result[v.index] = 1.0 - AO_STRENGTH * hits / AO_SAMPLES
+        result[v.index] = 1.0 - strength * hits / AO_SAMPLES
     return result
 
 
 def main():
     out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "kit.glb"
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_awning, make_clock_tower]
+    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall]
     for build in builders:
         piece, occluders = build()
         finish(piece, occluders)

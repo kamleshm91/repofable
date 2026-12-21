@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useWorldStore } from "@/store/world";
-import { CanvasTexture, Color, InstancedMesh, Object3D, SRGBColorSpace } from "three";
+import { BufferGeometry, CanvasTexture, Color, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Object3D, SRGBColorSpace, Shape } from "three";
 import { PLAZA_MIN_RADIUS } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
 import { GROUND_COLOR, OUTSKIRTS_COLOR, PLAZA_COLOR, districtColor } from "./districtColors";
@@ -16,17 +16,56 @@ const GROUND_ORDER = -300;
 const DISTRICT_ORDER = -200;
 const LABEL_ORDER = -100;
 
+/** Thickness of a district slab and how far the street base lies below the grass tops. */
+const SLAB_THICKNESS = 0.5;
+const STREET_Y = -SLAB_THICKNESS + 0.02;
+const CORNER = 0.035;
+
+let slab: BufferGeometry | null = null;
+
+/**
+ * A unit slab with rounded corners: top at y=0, sinking to y=-1, scaled per district. The sides are baked a
+ * little darker than the top (the instance color multiplies it), so each tile reads as a raised grass block.
+ */
+function slabGeometry(): BufferGeometry {
+  if (slab) return slab;
+  const r = CORNER;
+  const h = 0.5;
+  const shape = new Shape();
+  shape.moveTo(-h + r, -h);
+  shape.lineTo(h - r, -h);
+  shape.quadraticCurveTo(h, -h, h, -h + r);
+  shape.lineTo(h, h - r);
+  shape.quadraticCurveTo(h, h, h - r, h);
+  shape.lineTo(-h + r, h);
+  shape.quadraticCurveTo(-h, h, -h, h - r);
+  shape.lineTo(-h, -h + r);
+  shape.quadraticCurveTo(-h, -h, -h + r, -h);
+  const geometry = new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 2 });
+  geometry.rotateX(-Math.PI / 2); // extrusion now runs up the y axis
+  geometry.translate(0, -1, 0);
+  const normals = geometry.getAttribute("normal");
+  const colors = new Float32Array(normals.count * 3);
+  for (let i = 0; i < normals.count; i++) {
+    const shade = normals.getY(i) > 0.5 ? 1 : 0.8;
+    colors.set([shade, shade, shade], i * 3);
+  }
+  geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  slab = geometry;
+  return geometry;
+}
+
 export function GroundPlane({ bounds }: { bounds: LayoutModel["bounds"] }) {
   const outer = Math.max(bounds.width, bounds.depth) * 8;
   const margin = 14;
   return (
     <group>
       {/* Open grass to the horizon, then a stone base under the whole town that shows as streets between districts. */}
-      <mesh rotation-x={-Math.PI / 2} receiveShadow renderOrder={GROUND_ORDER - 10}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, STREET_Y - 0.02, 0]} receiveShadow renderOrder={GROUND_ORDER - 10}>
         <planeGeometry args={[outer, outer]} />
         <meshToonMaterial gradientMap={toonGradient()} color={OUTSKIRTS_COLOR} depthWrite={false} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.005, 0]} receiveShadow renderOrder={GROUND_ORDER}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, STREET_Y, 0]} receiveShadow renderOrder={GROUND_ORDER}>
         <planeGeometry args={[bounds.width + margin * 2, bounds.depth + margin * 2]} />
         <meshToonMaterial gradientMap={toonGradient()} color={GROUND_COLOR} depthWrite={false} />
       </mesh>
@@ -44,6 +83,13 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
     [districts],
   );
 
+  // A folder that holds other folders is a sandy yard: its sub-folders stand on it as grass blocks, and the sand shows as paths between them.
+  const parents = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of districts) if (d.level > 0) set.add(d.path.includes("/") ? d.path.slice(0, d.path.lastIndexOf("/")) : "");
+    return set;
+  }, [districts]);
+
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -51,17 +97,17 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
     const color = new Color();
     sorted.forEach((d, i) => {
       dummy.position.set(d.x, 0.01, d.z);
-      dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.set(d.width, d.length, 1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(d.width, SLAB_THICKNESS, d.length);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      color.set(districtColor(d));
+      color.set(districtColor(d, parents.has(d.path)));
       if (nav && !isDistrictInFocus(nav, focus, d.folderId)) color.lerp(FADE, 0.75);
       mesh.setColorAt(i, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [sorted, nav, focus]);
+  }, [sorted, parents, nav, focus]);
 
   // Clicks on bare ground pick a district by position, because tiles overlap (a parent's rectangle holds its children).
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -81,8 +127,8 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
   if (sorted.length === 0) return null;
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false} onClick={onClick} onDoubleClick={onDoubleClick}>
-      <planeGeometry args={[1, 1]} />
-      <meshToonMaterial gradientMap={toonGradient()} depthWrite={false} />
+      <primitive object={slabGeometry()} attach="geometry" />
+      <meshToonMaterial gradientMap={toonGradient()} vertexColors depthWrite={false} />
     </instancedMesh>
   );
 }

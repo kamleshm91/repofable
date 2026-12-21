@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { layoutRepo } from "@/lib/layout";
-import { appearanceOf, wallColorFor } from "@/world/appearance";
+import { appearanceOf, roofColorFor, wallColorFor } from "@/world/appearance";
 import { MAX_WINDOWS_PER_LOT, facadeFor } from "@/world/facade";
-import { LANGUAGE_WALL, PALETTE } from "@/world/palette";
+import { LANGUAGE_ROOF, PALETTE } from "@/world/palette";
 import { ROOF_PIECE, groupByPiece, piecesForLot, rotateOffset, type PieceName } from "@/world/pieces";
 import { FPS_FLOOR, QUALITY_SETTINGS, judgeWindow, lowerQuality, pickInitialQuality, STRIKES_TO_DOWNGRADE, type Quality } from "@/world/quality";
 import { buildTownIndex } from "@/world/townIndex";
 import { largeRepo, mediumRepo } from "../fixtures/repos";
 
-const palette = new Set<string>([...PALETTE.wallPastels, ...PALETTE.roofTones].map((c) => c.toLowerCase()));
+const palette = new Set<string>([...PALETTE.wallPastels, ...PALETTE.plaster, ...PALETTE.roofTones].map((c) => c.toLowerCase()));
 
 function town(make = mediumRepo) {
   const repo = make();
@@ -37,20 +37,25 @@ describe("appearance", () => {
       const a = appearanceOf(entries.get(lot.fileId)!, lot);
       expect(a.roofShape).toBe(lot.style.roofStyle);
       expect(a.awning).toBe(lot.style.archetype === "shop");
-      expect(a.clockTower).toBe(lot.style.archetype === "hall");
+      expect(a.castle).toBe(lot.style.archetype === "hall");
       expect(a.roofHeight).toBeGreaterThan(0);
       if (a.roofShape === "dome" || a.roofShape === "cone") expect(a.chimney).toBe(false);
       if (lot.style.archetype === "cottage" && a.roofShape !== "dome") expect(a.chimney).toBe(true);
     }
   });
 
-  it("colors walls by language so a district's mix is readable", () => {
-    const base = { kind: "file" as const, ext: "x" };
-    for (const [language, index] of Object.entries(LANGUAGE_WALL)) {
-      const colors = new Set(Array.from({ length: 60 }, (_, i) => wallColorFor({ ...base, language: language as never }, `f${i}`)));
-      expect(colors.has(PALETTE.wallPastels[index])).toBe(true);
+  it("colors roofs by language so a district's mix is readable from above", () => {
+    const base = { kind: "file" as const };
+    for (const [language, index] of Object.entries(LANGUAGE_ROOF)) {
+      const colors = new Set(Array.from({ length: 60 }, (_, i) => roofColorFor({ ...base, language: language as never }, `f${i}`)));
+      expect(colors.has(PALETTE.roofTones[index])).toBe(true);
       expect(colors.size).toBeLessThanOrEqual(2);
     }
+  });
+
+  it("keeps walls cream plaster, with docs blue-white and collections rose", () => {
+    const plaster = new Set<string>(PALETTE.plaster);
+    for (let i = 0; i < 40; i++) expect(plaster.has(wallColorFor({ kind: "file", language: "python", ext: "py" }, `f${i}`))).toBe(true);
     expect(wallColorFor({ kind: "file", language: "typescript", ext: "md" }, "x")).toBe(PALETTE.wallPastels[2]);
     expect(wallColorFor({ kind: "collection", language: null, ext: "" }, "x")).toBe(PALETTE.wallPastels[1]);
   });
@@ -193,7 +198,7 @@ describe("kit asset (public/models/kit.glb)", () => {
   };
 
   it("contains every piece the renderer asks for, with baked vertex colors", () => {
-    for (const name of ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "clock_tower", "window", "door"]) {
+    for (const name of ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "castle_tower", "window", "door", "tree_round", "tree_pine", "bush", "fence", "lamp", "stall"]) {
       const p = piece(name);
       expect(p.attrs, name).toEqual(expect.arrayContaining(["POSITION", "NORMAL", "COLOR_0"]));
     }
@@ -201,8 +206,9 @@ describe("kit asset (public/models/kit.glb)", () => {
 
   it("follows the unit-box conventions the instance transforms rely on", () => {
     const body = piece("body");
-    body.min.forEach((v) => expect(v).toBeCloseTo(-0.5));
-    body.max.forEach((v) => expect(v).toBeCloseTo(0.5));
+    // The timber trim stands a hair proud of the walls, so the box is a little over the unit cube.
+    body.min.forEach((v) => expect(Math.abs(v + 0.5)).toBeLessThanOrEqual(0.02));
+    body.max.forEach((v) => expect(Math.abs(v - 0.5)).toBeLessThanOrEqual(0.02));
     for (const name of ["roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome"]) {
       const r = piece(name);
       expect(r.min[1], name).toBeCloseTo(0);
@@ -213,14 +219,14 @@ describe("kit asset (public/models/kit.glb)", () => {
     expect(piece("door").max[1]).toBeCloseTo(1);
   });
 
-  it("meets the triangle budgets: far view 150 per building, near view 3,000, and a small download", () => {
+  it("meets the triangle budgets: far view 350 per building, near view 3,000, and a small download", () => {
     const t = (n: string) => piece(n).tris;
     const archetypes: Array<{ name: string; roofs: string[]; extras: string[] }> = [
       { name: "cottage", roofs: ["roof_gable", "roof_hip"], extras: ["chimney"] },
       { name: "townhouse", roofs: ["roof_gable", "roof_flat"], extras: ["chimney"] },
       { name: "tower", roofs: ["roof_cone", "roof_dome", "roof_hip"], extras: ["chimney"] },
       { name: "barn", roofs: ["roof_gable"], extras: [] },
-      { name: "hall", roofs: ["roof_hip", "roof_dome"], extras: ["clock_tower"] },
+      { name: "hall", roofs: ["roof_hip", "roof_dome"], extras: ["castle_tower"] },
       { name: "workshop", roofs: ["roof_gable", "roof_flat"], extras: ["chimney"] },
       { name: "library", roofs: ["roof_flat", "roof_hip"], extras: [] },
       { name: "shop", roofs: ["roof_gable", "roof_hip"], extras: ["awning", "chimney"] },
@@ -229,9 +235,41 @@ describe("kit asset (public/models/kit.glb)", () => {
     for (const a of archetypes) {
       const far = t("body") + Math.max(...a.roofs.map(t)) + a.extras.reduce((n, e) => n + t(e), 0);
       const near = far + MAX_WINDOWS_PER_LOT * t("window") + t("door");
-      expect(far, `${a.name} far`).toBeLessThanOrEqual(150);
+      expect(far, `${a.name} far`).toBeLessThanOrEqual(350);
       expect(near, `${a.name} near`).toBeLessThanOrEqual(3000);
     }
     expect(statSync(file).size).toBeLessThan(12 * 1024 * 1024);
+  });
+});
+
+describe("decor", () => {
+  const { layout } = town(largeRepo);
+  const lotsById = layout.lots;
+
+  it("is deterministic and respects the budget", async () => {
+    const { planDecor } = await import("@/world/decor");
+    const a = planDecor(layout, 500);
+    expect(a.length).toBeGreaterThan(0);
+    expect(a.length).toBeLessThanOrEqual(500);
+    expect(planDecor(layout, 500)).toEqual(a);
+    expect(planDecor(layout, 0)).toEqual([]);
+  });
+
+  it("never plants on a house", async () => {
+    const { planDecor } = await import("@/world/decor");
+    const violations: string[] = [];
+    for (const item of planDecor(layout, 6000)) {
+      if (item.piece === "lamp" || item.piece === "stall") continue;
+      for (const lot of lotsById) {
+        if (Math.hypot(item.x - lot.x, item.z - lot.z) < Math.hypot(lot.width, lot.length) / 2) violations.push(`${item.piece}@${item.x},${item.z}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps a smaller budget inside a bigger one for the trees it thins", async () => {
+    const { planDecor } = await import("@/world/decor");
+    const big = new Set(planDecor(layout, 4000).map((i) => `${i.piece}@${i.x},${i.z}`));
+    for (const i of planDecor(layout, 1500)) expect(big.has(`${i.piece}@${i.x},${i.z}`)).toBe(true);
   });
 });

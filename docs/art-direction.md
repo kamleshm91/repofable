@@ -112,7 +112,7 @@ Data-driven decor rules (keep in sync with `design.md`)
 ## 11. Performance budgets
 | Item | Budget |
 |---|---|
-| Building (far LOD) | ≤ 150 triangles |
+| Building (far LOD) | ≤ 350 triangles (D-022: timber trim and tiled roofs) |
 | Building (near LOD) | ≤ 3,000 triangles |
 | Tree | ≤ 600 triangles |
 | Animal | ≤ 1,500 triangles |

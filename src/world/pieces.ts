@@ -1,7 +1,7 @@
 import type { LotLayout } from "@/types";
 import type { Appearance, RoofShape } from "./appearance";
 
-export type PieceName = "body" | "roof_gable" | "roof_hip" | "roof_cone" | "roof_flat" | "roof_dome" | "chimney" | "awning" | "clock_tower";
+export type PieceName = "body" | "roof_gable" | "roof_hip" | "roof_cone" | "roof_flat" | "roof_dome" | "chimney" | "awning" | "castle_tower";
 
 export const ROOF_PIECE: Record<RoofShape, PieceName> = {
   gable: "roof_gable",
@@ -51,10 +51,10 @@ export function piecesForLot(lot: LotLayout, index: number, a: Appearance): Piec
     const [dx, dz] = rotateOffset(0, l / 2, rotationY);
     out.push({ piece: "awning", lot: index, position: [x + dx, 2.3, z + dz], rotationY, scale: [w * 0.7, 1.1, 1.0], color: a.accent });
   }
-  if (a.clockTower) {
+  if (a.castle) {
     const side = Math.min(w, l) * 0.28;
     const [dx, dz] = rotateOffset(0, l / 2 - side / 2 - 0.3, rotationY);
-    out.push({ piece: "clock_tower", lot: index, position: [x + dx, h, z + dz], rotationY, scale: [side, 3.2 + side * 1.2, side], color: a.wall });
+    out.push({ piece: "castle_tower", lot: index, position: [x + dx, h, z + dz], rotationY, scale: [side * 1.15, 3.4 + side * 1.3, side * 1.15], color: WHITE });
   }
   return out;
 }
