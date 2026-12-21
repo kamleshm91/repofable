@@ -1,5 +1,6 @@
-import { PLAZA_MIN_RADIUS, hash32, mulberry32 } from "@/lib/layout";
+import { hash32, mulberry32 } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
+import { plazaRadius } from "./decor";
 
 /*
  * The town's small motions. Everything is a pure function of (plan, time), so animals, smoke and clouds
@@ -49,15 +50,18 @@ function measure(path: Point[]): { cumulative: number[]; length: number } {
 }
 
 /** A ring around the square: animals always have somewhere to walk, even in a town with no streets. */
-function plazaRing(layout: Pick<LayoutModel, "landmarks">): Point[] {
+type Walkable = Pick<LayoutModel, "roads" | "landmarks"> & Partial<Pick<LayoutModel, "lots">>;
+
+/** The promenade round the fountain, inside the ring of stalls (stalls sit at 0.76 of the radius, the fountain fills under 0.25). */
+function plazaRing(layout: Walkable): Point[] {
   const square = layout.landmarks.find((l) => l.kind === "square");
   if (!square) return [];
-  const r = PLAZA_MIN_RADIUS + 1.6;
+  const r = Math.max(2.5, plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) * 0.46);
   return Array.from({ length: 17 }, (_, i) => ({ x: square.x + Math.cos((i / 16) * Math.PI * 2) * r, z: square.z + Math.sin((i / 16) * Math.PI * 2) * r }));
 }
 
 /** Creatures walking the town's streets (and the square), at most `count`. Streets are the layout's own road segments. */
-export function planAnimals(layout: Pick<LayoutModel, "roads" | "landmarks">, count: number): Animal[] {
+export function planAnimals(layout: Walkable, count: number): Animal[] {
   if (count <= 0) return [];
   const paths: Point[][] = layout.roads.map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
   const ring = plazaRing(layout);
@@ -68,10 +72,10 @@ export function planAnimals(layout: Pick<LayoutModel, "roads" | "landmarks">, co
     const id = `animal:${i}`;
     const rng = mulberry32(hash32(id));
     // The square gets its share; the rest spread across the streets.
-    const path = ring.length && i % 6 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
+    const path = ring.length && i % 12 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
     const coat = COATS[Math.floor(rng() * COATS.length)];
     const { cumulative, length } = measure(path);
-    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2, scale: coat.scale, color: coat.color, species: coat.species });
+    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2 * (path === ring ? 0.2 : 1), scale: coat.scale, color: coat.color, species: coat.species });
   }
   return out;
 }
@@ -91,7 +95,7 @@ export function populationFor(lots: number, cap: number): number {
 }
 
 /** Townspeople strolling the same streets and the square as the animals, each with a seeded outfit and pace. */
-export function planVillagers(layout: Pick<LayoutModel, "roads" | "landmarks">, count: number): Animal[] {
+export function planVillagers(layout: Walkable, count: number): Animal[] {
   if (count <= 0) return [];
   const paths: Point[][] = layout.roads.filter((r) => r.kind !== "bridge").map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
   const ring = plazaRing(layout);
@@ -102,7 +106,7 @@ export function planVillagers(layout: Pick<LayoutModel, "roads" | "landmarks">, 
     const id = `villager:${i}`;
     const rng = mulberry32(hash32(id));
     // A quarter of them gather round the square.
-    const path = ring.length && i % 4 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
+    const path = ring.length && i % 6 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
     const { cumulative, length } = measure(path);
     const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
     const shirt = pick(SHIRTS);
@@ -113,7 +117,7 @@ export function planVillagers(layout: Pick<LayoutModel, "roads" | "landmarks">, 
       length,
       speed: 0.9 + rng() * 0.9,
       offset: rng() * length,
-      lane: (rng() - 0.5) * 3,
+      lane: (rng() - 0.5) * 3 * (path === ring ? 0.2 : 1),
       scale: 1.1,
       color: shirt,
       species: pick(FOLK),

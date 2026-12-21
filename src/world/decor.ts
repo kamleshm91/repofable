@@ -50,7 +50,7 @@ class Grid<T> {
   }
 }
 
-export const PLAZA_MAX_RADIUS = 9;
+export const PLAZA_MAX_RADIUS = 16;
 
 /**
  * The market square's radius: the clear ground the layout left around the square (it guarantees at least
@@ -98,23 +98,27 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
 
   if (plaza) {
     const r = market;
-    // The market square: a fountain in the middle, a ring of stalls facing it (more of them in a bigger square) and four lamp posts.
-    const fountain = r * 0.55;
+    // The market square: a fountain in the middle, a ring of walkable promenade, and stalls pushed out to the rim with a gap on each
+    // street axis so the roads run straight in. A small square (under 8) has no stalls at all: only a fountain and lamps.
+    const fountain = Math.min(r * 0.4, 5);
     props.push({ piece: "fountain", x: plaza.x, z: plaza.z, rotationY: 0, scale: [fountain, fountain * 0.55, fountain], color: WHITE });
     for (let i = 0; i < 4; i++) {
-      const a = ((i + 0.5) / 4) * Math.PI * 2;
+      const a = (i / 4) * Math.PI * 2 + 0.14;
       props.push({ piece: "lamp", x: plaza.x + Math.cos(a) * (r - 0.3), z: plaza.z + Math.sin(a) * (r - 0.3), rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
     }
-    const stalls = r >= 7 ? 8 : r >= 4.5 ? 6 : 4;
-    // Sized from the room around the ring, so neighbouring stalls never overlap.
-    const spacing = (2 * Math.PI * r * 0.66) / stalls;
-    const size = clamp(Math.min(r * 0.55, spacing * 0.85), 2.2, 4.5);
-    for (let i = 0; i < stalls; i++) {
-      const a = (i / stalls) * Math.PI * 2;
-      const x = plaza.x + Math.cos(a) * r * 0.66;
-      const z = plaza.z + Math.sin(a) * r * 0.66;
-      // A stall's front (+z) faces the middle of the square.
-      props.push({ piece: "stall", x, z, rotationY: Math.atan2(plaza.x - x, plaza.z - z), scale: [size, size * 0.8, size], color: WHITE });
+    if (r >= 8) {
+      const size = clamp(r * 0.2, 2.2, 3.4);
+      // One stall on each diagonal; a big square gets a pair per diagonal.
+      const offsets = r >= 12 ? [-0.3, 0.3] : [0];
+      for (let q = 0; q < 4; q++) {
+        for (const off of offsets) {
+          const a = (q + 0.5) * (Math.PI / 2) + off;
+          const x = plaza.x + Math.cos(a) * r * 0.76;
+          const z = plaza.z + Math.sin(a) * r * 0.76;
+          // A stall's front (+z) faces the middle of the square.
+          props.push({ piece: "stall", x, z, rotationY: Math.atan2(plaza.x - x, plaza.z - z), scale: [size, size * 0.8, size], color: WHITE });
+        }
+      }
     }
   }
 

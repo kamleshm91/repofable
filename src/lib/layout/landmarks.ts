@@ -2,7 +2,8 @@ import type { LotLayout } from "@/types";
 
 /** The square is guaranteed at least this much clear ground around its center. */
 export const PLAZA_MIN_RADIUS = 3;
-const PLAZA_RADII = [9, 7, 5.5, 4.5, PLAZA_MIN_RADIUS];
+// Big squares first: the walker is 3 units tall, so a market needs real room for stalls, a fountain and a promenade between them.
+const PLAZA_RADII = [16, 13, 10.5, 8.5, 7, 5.5, 4.5, PLAZA_MIN_RADIUS];
 const CELL = 20;
 
 /** Distance from a point to an axis-aligned rectangle (0 when inside). */

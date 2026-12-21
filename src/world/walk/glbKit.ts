@@ -16,10 +16,14 @@ export const swayTime = { value: 0 };
  * One toon material for the whole GLB kit. Per-instance wall, roof and accent colors come from instanced attributes, and the
  * `_SLOT` vertex attribute (0 fixed, 1 wall, 2 roof, 3 accent) says which one multiplies a vertex. `sway` adds a wind lean for foliage.
  */
-export function createTintMaterial(sway = false, cut = false): MeshToonMaterial {
+/** Phase of the townspeople's stride in radians, written each frame by the herd. */
+export const gaitPhase = { value: 0 };
+
+export function createTintMaterial(sway = false, cut = false, walker = false): MeshToonMaterial {
   const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
   m.onBeforeCompile = (shader) => {
     if (sway) shader.uniforms.uTime = swayTime;
+    if (walker) shader.uniforms.uGait = gaitPhase;
     shader.uniforms.uGlow = glow;
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vGlow;\nuniform float uGlow;")
@@ -41,7 +45,7 @@ export function createTintMaterial(sway = false, cut = false): MeshToonMaterial 
           "#include <clipping_planes_fragment>\n{ vec3 ab = uPlayer - uCam; float t = dot(vCutPos - uCam, ab) / dot(ab, ab); if (t > -0.2 && t < 0.97 && length(vCutPos - (uCam + ab * t)) < uCutR) discard; }",
         );
     }
-    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") +
+    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") +
       shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying float vGlow;\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
         .replace(
@@ -50,7 +54,24 @@ export function createTintMaterial(sway = false, cut = false): MeshToonMaterial 
         )
         .replace(
           "#include <begin_vertex>",
-          sway
+          walker
+            ? `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        // Townsperson (about 1.3 tall): legs swing from the hip at y 0.55, arms from the shoulder at y 0.98, in opposite time.
+        float gp = uGait + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
+        float ax = abs(position.x);
+        float legM = step(position.y, 0.56) * step(0.02, ax) * step(ax, 0.13);
+        float armM = step(0.6, position.y) * step(position.y, 1.02) * step(0.15, ax) * step(ax, 0.36);
+        float sg = position.x < 0.0 ? -1.0 : 1.0;
+        float ang = legM * sin(gp) * 0.55 * sg - armM * sin(gp) * 0.45 * sg;
+        float hip = legM > 0.5 ? 0.55 : 0.98;
+        float dy = position.y - hip;
+        float cs = cos(ang);
+        float sn = sin(ang);
+        transformed.y = hip + dy * cs - position.z * sn;
+        transformed.z = position.z * cs + dy * sn;
+      #endif`
+            : sway
             ? `#include <begin_vertex>
       #ifdef USE_INSTANCING
         float phase = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.29;

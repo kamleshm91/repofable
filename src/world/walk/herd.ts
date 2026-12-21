@@ -1,7 +1,7 @@
 import { Group, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
 import { propPath } from "../assets";
 import { animalPose, type Animal } from "../life";
-import { commit, createBatch, createTintMaterial, resolvedGeo, writeInstance } from "./glbKit";
+import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
 import { PLAYER_SCALE } from "./state";
 
 export const SPECIES = ["sheep", "dog", "cat", "chicken", "villager-a", "villager-b", "villager-c", "villager-d"] as const;
@@ -15,6 +15,7 @@ const SIZE: Record<Species, number> = { sheep: 1.15, dog: 1.0, cat: 1.0, chicken
 export class Herd {
   private groups = new Map<Species, { mesh: InstancedMesh; list: Animal[] }>();
   private material: MeshToonMaterial | null = null;
+  private walkerMaterial: MeshToonMaterial | null = null;
   private m = new Matrix4();
   private q = new Quaternion();
   private qz = new Quaternion();
@@ -24,11 +25,13 @@ export class Herd {
   build(parent: Group, animals: readonly Animal[]) {
     this.dispose();
     this.material = createTintMaterial(false);
+    // Townspeople get a leg and arm swing in the vertex shader; the animals keep the waddle.
+    this.walkerMaterial = createTintMaterial(false, false, true);
     for (const sp of SPECIES) {
       const list = animals.filter((a) => a.species === sp);
       const geo = resolvedGeo.get(propPath(sp));
       if (!geo || list.length === 0) continue;
-      const mesh = createBatch(geo, this.material, list.length);
+      const mesh = createBatch(geo, sp.startsWith("villager") ? this.walkerMaterial : this.material, list.length);
       mesh.castShadow = true;
       mesh.raycast = () => null;
       // Species coats are the instance's wall tint; everything else on the model is fixed color.
@@ -40,6 +43,7 @@ export class Herd {
   }
 
   frame(t: number) {
+    gaitPhase.value = t * 6;
     for (const [sp, { mesh, list }] of this.groups) {
       const size = SIZE[sp] * PLAYER_SCALE;
       list.forEach((a, i) => {
@@ -68,5 +72,7 @@ export class Herd {
     this.groups.clear();
     this.material?.dispose();
     this.material = null;
+    this.walkerMaterial?.dispose();
+    this.walkerMaterial = null;
   }
 }

@@ -145,3 +145,5 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 | 2026-12-21 | Orbit | Orbit view now uses the Blender GLB houses, props, animals and smoke; grade and vignette there too; old kit building code removed. 412 tests (layout tests can time out when the machine is busy). (D-042) |
 | 2026-12-21 | Walk fixes | Courier facing sign, cutaway sphere removed, interior doorway plugged, cobbled streets, street lamps and furniture, townspeople (4 villager GLBs). 417 tests. (D-043) |
 | 2026-12-21 | Walk polish | Nested-folder roads de-duplicated, regular street furniture, district boards with folder names and an entering banner, mouse look (pointer lock, pitch, wheel zoom), sit/stand on benches. (D-044) Mouse capture not browser-tested (headless). |
+| 2026-12-21 | Gaps | Ground labels hidden in walk, villager leg and arm swing (shader). Swing needs a manual look on a real GPU. (D-044 addendum) |
+| 2026-12-21 | Market | Bigger market squares, stalls on the rim with street axes open, promenade ring for people, ground labels hidden in walk, villager limb swing. (D-045) |

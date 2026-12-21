@@ -10,7 +10,7 @@ import { planCamera, mainDistrict } from "../camera";
 import { DecorLayer } from "../DecorLayer";
 import { planDecor } from "../decor";
 import { SKY_COLOR } from "../districtColors";
-import { DistrictLabels, Districts, GroundPlane, Plaza } from "../Ground";
+import { Districts, GroundPlane, Plaza } from "../Ground";
 import { planIsland } from "../island";
 import { LifeLayer } from "../LifeLayer";
 import { QUALITY_SETTINGS } from "../quality";
@@ -161,7 +161,6 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Districts districts={layout.districts} />
       <Plaza layout={layout} />
       <Roads roads={layout.roads} />
-      <DistrictLabels districts={layout.districts} />
       <Skyline layout={layout} />
       <mesh
         rotation-x={-Math.PI / 2}
