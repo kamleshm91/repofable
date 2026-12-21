@@ -3,13 +3,13 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 0 — Scaffolding
-- **Status:** Not started
-- **Last updated:** (date)
-- **Next step:** Create the Next.js project and install dependencies (see Phase 0 in `phases.md`).
+- **Current phase:** Phase 0 — Scaffolding (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0`.
+- **Last updated:** 2026-12-21
+- **Next step:** Start Phase 1 — Repo ingestion. Begin with `parseRepoUrl` plus tests in `src/lib/github/`.
 
 ## Phase checklist
-- [ ] Phase 0 — Scaffolding
+- [x] Phase 0 — Scaffolding
 - [ ] Phase 1 — Repo ingestion
 - [ ] Phase 2 — Parsing
 - [ ] Phase 3 — Layout engine
@@ -24,10 +24,15 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - [ ] Phase 12 — Polish and launch
 
 ## Done
-(Add a line per finished task: what changed, which files, and which tests cover it.)
+- Moved the Create Next App scaffold from `app/` to `src/app/`, `@/*` alias now maps to `src/*` (`tsconfig.json`).
+- Installed all Phase 0 dependencies. `three` pinned to 0.187.0 (see Known issues).
+- Scripts: `dev`, `build`, `lint`, `typecheck` (runs `next typegen` first), `test`. Covered by `tests/smoke.test.ts` (trivial).
+- Folder skeleton per CLAUDE.md, `.env.example`, `.gitignore` (`.cache/`, `.env*` except `.env.example`), README.
+- `src/types/*` mirrors `docs/data-model.md` (full types, not empty stubs).
+- Client-only scene: `src/ui/SceneLoader.tsx` (`next/dynamic`, `ssr: false`) loads `src/world/Scene.tsx` (ground, light, rotating cube).
 
 ## In progress
-(What you are working on right now, and any half-finished work to be aware of.)
+Nothing.
 
 ## Blockers and open questions
 - Audience: explorers/sharers (A) or onboarding developers (B)? Decide before Phase 8.
@@ -35,9 +40,12 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Hosting and cache choice for deployment.
 
 ## Known issues
-(List bugs and shortcuts taken, with file paths.)
+- `package.json`: `three` pinned to 0.187.0 and `@types/node` to ^22, because `postprocessing` peers on `three < 0.188` and vitest 5 needs `@types/node >= 22`. Revisit when upstream relaxes.
+- `THREE.Clock` deprecation warning may appear in dev console. It comes from inside @react-three/fiber, not our code.
+- Project name: user prompt says "Codeville", docs say "RepoFable" (D-001, Proposed). Using RepoFable.
+- `next.config.ts` has `cacheComponents` and `partialPrefetching` on (from the template). Keep in mind for Phase 1 route handlers.
 
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
-| | | |
+| 2026-12-21 | 0 | Scaffolded project, deps, scripts, folder structure, types mirror, client-only cube scene. All checks green. |
