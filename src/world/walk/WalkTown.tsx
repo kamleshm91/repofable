@@ -22,6 +22,7 @@ import { Effects } from "../Town";
 import { buildCollision } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
+import { MarkerBeacon } from "./MarkerBeacon";
 import { GlbBuildings } from "./GlbBuildings";
 import { InteriorStage } from "./InteriorStage";
 import { world as scene } from "./interactions";
@@ -189,6 +190,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <SunSky onSun={setSun} />
       <Fireflies />
       <Dust />
+      <MarkerBeacon />
       <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />
       <InteriorStage repo={repo} entries={entries} />
       <Effects sun={sun} walk />

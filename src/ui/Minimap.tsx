@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { LayoutModel } from "@/types";
+import { marker } from "@/world/walk/marker";
 import { walkState } from "@/world/walk/state";
 
 const SIZE = 168;
@@ -50,6 +51,15 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
     const id = window.setInterval(() => {
       ctx.clearRect(0, 0, SIZE, SIZE);
       ctx.drawImage(base, 0, 0);
+      if (marker.x !== null && marker.z !== null) {
+        ctx.fillStyle = "#ffd23f";
+        ctx.strokeStyle = "#7a5a00";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(sx(marker.x), sz(marker.z) - 4, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       const px = sx(walkState.x);
       const pz = sz(walkState.z);
       ctx.save();

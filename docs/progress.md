@@ -147,3 +147,4 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 | 2026-12-21 | Walk polish | Nested-folder roads de-duplicated, regular street furniture, district boards with folder names and an entering banner, mouse look (pointer lock, pitch, wheel zoom), sit/stand on benches. (D-044) Mouse capture not browser-tested (headless). |
 | 2026-12-21 | Gaps | Ground labels hidden in walk, villager leg and arm swing (shader). Swing needs a manual look on a real GPU. (D-044 addendum) |
 | 2026-12-21 | Market | Bigger market squares, stalls on the rim with street axes open, promenade ring for people, ground labels hidden in walk, villager limb swing. (D-045) |
+| 2026-12-21 | Map | Full map (M) with click-to-set marker, teleport, world beam, minimap pin and distance chip. (D-046) |

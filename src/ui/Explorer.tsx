@@ -19,6 +19,7 @@ import { SceneBoundary } from "./SceneBoundary";
 import { ShareBar } from "./ShareBar";
 import { ShortcutsOverlay } from "./ShortcutsOverlay";
 import { Tooltip } from "./Tooltip";
+import { MapOverlay } from "./MapOverlay";
 import { Minimap } from "./Minimap";
 import { WalkOverlay } from "./WalkOverlay";
 import { TownLoader, WalkLoader } from "./TownLoader";
@@ -226,6 +227,7 @@ export function Explorer() {
       {flags.walk && (
         <>
           <Minimap layout={state.layout} />
+          <MapOverlay layout={state.layout} />
           <WalkOverlay />
         </>
       )}

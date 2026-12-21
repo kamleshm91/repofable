@@ -140,7 +140,7 @@ export function WalkOverlay() {
         </button>
       )}
       <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-xs text-slate-900 shadow sm:block">
-        {locked ? "Mouse look on · Esc to release · " : "Click the scene to look with the mouse · "}WASD walk · Shift run · Space jump · wheel zoom · F use / sit · V aerial · H wave · C sit down
+        {locked ? "Mouse look on · Esc to release · " : "Click the scene to look with the mouse · "}WASD walk · Shift run · Space jump · wheel zoom · F use / sit · M map · V aerial · H wave · C sit down
       </div>
       <button
         className="absolute bottom-3 right-3 z-20 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow"
