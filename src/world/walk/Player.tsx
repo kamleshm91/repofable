@@ -6,11 +6,11 @@ import { MathUtils, Vector3, type Group } from "three";
 import type { LayoutModel } from "@/types";
 import { planIsland } from "../island";
 import { buildCollision, resolveMove } from "../stream/collision";
-import { inputToWorld, turnToward, walkState } from "./state";
+import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
-const WALK = 4.5;
-const RUN = 8;
-const RADIUS = 0.4;
+const WALK = 4.5 * PLAYER_SCALE;
+const RUN = 8 * PLAYER_SCALE;
+const RADIUS = 0.4 * PLAYER_SCALE;
 
 /** Grey-box player: keyboard movement with sliding collision and a damped third-person camera. Real character in M2. */
 export function Player({ layout, maxDistance }: { layout: LayoutModel; maxDistance: number }) {
@@ -71,15 +71,15 @@ export function Player({ layout, maxDistance }: { layout: LayoutModel; maxDistan
       body.current.rotation.y = walkState.facing;
     }
     // Camera: behind and above, a little further back when running (a small FOV kick comes with the real camera, M2).
-    const dist = MathUtils.lerp(7, 9, walkState.running ? 1 : 0);
+    const dist = MathUtils.lerp(7, 9, walkState.running ? 1 : 0) * PLAYER_SCALE;
     const [fx, fz] = [-Math.sin(walkState.yaw), -Math.cos(walkState.yaw)];
-    want.set(walkState.x - fx * dist, 4.6, walkState.z - fz * dist);
+    want.set(walkState.x - fx * dist, 4.6 * PLAYER_SCALE, walkState.z - fz * dist);
     camera.position.lerp(want, 1 - Math.exp(-6 * dt));
-    camera.lookAt(walkState.x, 1.3, walkState.z);
+    camera.lookAt(walkState.x, 1.3 * PLAYER_SCALE, walkState.z);
   });
 
   return (
-    <group ref={body}>
+    <group ref={body} scale={PLAYER_SCALE}>
       <mesh position={[0, 0.8, 0]}>
         <capsuleGeometry args={[0.32, 0.8, 6, 12]} />
         <meshLambertMaterial color="#e8793a" />

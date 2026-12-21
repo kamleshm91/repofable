@@ -244,7 +244,7 @@ export function Explorer() {
         <SearchBox entries={entries!} />
       </div>
       <Timeline key={state.repo.id} repo={state.repo} />
-      <Hints />
+      {!flags.walk && <Hints />}
       <ShortcutsOverlay />
       <DependencyCard entries={entries!} />
       <Tooltip entries={entries!} />

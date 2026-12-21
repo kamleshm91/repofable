@@ -11,6 +11,9 @@ export interface WalkState {
   running: boolean;
 }
 
+/** The layout's houses are 5 to 20 units wide (made for the orbit view), so the walker is drawn and driven at this multiple of a real person (D-029). */
+export const PLAYER_SCALE = 2.2;
+
 export const walkState: WalkState = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, facing: 0, running: false };
 
 /** Counters shown with ?stats=1 and read by tests through window.__walk. */

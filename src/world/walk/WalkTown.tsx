@@ -9,7 +9,7 @@ import { planCamera, mainDistrict } from "../camera";
 import { SKY_COLOR } from "../districtColors";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Player } from "./Player";
-import { walkState, walkStats } from "./state";
+import { PLAYER_SCALE, walkState, walkStats } from "./state";
 
 interface Props {
   repo: RepoModel;
@@ -25,7 +25,7 @@ function startPose(layout: LayoutModel) {
   const p = new URLSearchParams(window.location.search).get("p")?.split(",").map(Number);
   const r = Number(new URLSearchParams(window.location.search).get("r"));
   walkState.x = p && p.length === 2 && p.every(Number.isFinite) ? p[0] : (sq?.x ?? 0);
-  walkState.z = p && p.length === 2 && p.every(Number.isFinite) ? p[1] : (sq?.z ?? 0) + 6;
+  walkState.z = p && p.length === 2 && p.every(Number.isFinite) ? p[1] : (sq?.z ?? 0) + 6 * PLAYER_SCALE;
   walkState.yaw = Number.isFinite(r) ? r : 0;
   walkState.vx = walkState.vz = 0;
 }
@@ -50,7 +50,7 @@ export default function WalkTown({ layout, debug }: Props) {
     <Canvas
       key={layout.repoId}
       dpr={[1, 1.5]}
-      camera={{ position: [walkState.x, 5, walkState.z + 8], near: 0.3, far: 600, fov: 50 }}
+      camera={{ position: [walkState.x, 5 * PLAYER_SCALE, walkState.z + 8 * PLAYER_SCALE], near: 0.5, far: 700, fov: 50 }}
       gl={{ antialias: true, preserveDrawingBuffer: debug }}
       onCreated={({ scene }) => {
         scene.background = new Color(SKY_COLOR);
