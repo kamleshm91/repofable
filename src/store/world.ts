@@ -25,6 +25,9 @@ interface WorldStore extends WorldState {
   /** Draw every dependency, not only the selected file's. */
   showDeps: boolean;
   setShowDeps: (show: boolean) => void;
+  /** The visitor asked their system for less motion: camera moves jump, and ambient life stays still. */
+  reducedMotion: boolean;
+  setReducedMotion: (reduced: boolean) => void;
   night: boolean;
   setNight: (night: boolean) => void;
   setNav: (nav: TownNav | null) => void;
@@ -63,7 +66,8 @@ const initial = {
   history: null,
   deps: null,
   showDeps: false,
-} as const satisfies Omit<WorldStore, "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
+  reducedMotion: false,
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -80,6 +84,7 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
   setNight: (night) => set({ night }),
+  setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setDeps: (deps) => set({ deps }),
   setShowDeps: (showDeps) => set({ showDeps }),
   setHistory: (history) => set({ history, timeIndex: null }),
@@ -93,5 +98,5 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   },
   setFps: (fps) => set({ fps }),
   // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
-  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked, night: get().night }),
+  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked, night: get().night, reducedMotion: get().reducedMotion }),
 }));

@@ -11,9 +11,12 @@ import { buildNav, fileOf, focusFromParam, focusToParam } from "@/world/navigati
 import { buildTownIndex } from "@/world/townIndex";
 import { CodePanel } from "./CodePanel";
 import { DependencyCard } from "./DependencyCard";
+import { Hints } from "./Hints";
 import { Hud, type ScanUi } from "./Hud";
 import { Landing } from "./Landing";
 import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
+import { SceneBoundary } from "./SceneBoundary";
+import { ShortcutsOverlay } from "./ShortcutsOverlay";
 import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
 import { TownLoader } from "./TownLoader";
@@ -156,6 +159,7 @@ export function Explorer() {
         dispatch({ type: "reset" });
       }
     };
+    useWorldStore.getState().setReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     // The tier is chosen once per visit: from ?quality=, else from the device. The frame-rate governor may lower it later.
     const { quality } = readParams();
     if (isQuality(quality)) useWorldStore.getState().setQuality(quality, true);
@@ -214,7 +218,16 @@ export function Explorer() {
 
   return (
     <div className="relative h-full w-full">
-      <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+      <div role="img" aria-label={`3D town of ${state.repo.source.owner}/${state.repo.source.name}: ${state.repo.stats.fileCount} files in ${state.repo.stats.folderCount} folders. Use the search box to move around with the keyboard.`} className="h-full w-full">
+        <SceneBoundary onBack={back}>
+          <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+        </SceneBoundary>
+      </div>
+      {state.layout.lots.length === 0 && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-1/3 z-10 mx-auto w-fit max-w-sm rounded-xl bg-white/95 px-5 py-4 text-center text-sm text-slate-700 shadow">
+          This repository has no files the town can show yet (it may be empty, or hold only binary or generated files).
+        </div>
+      )}
       <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} />
       <div
         // Centered over the visible town: when the code panel is open (md and up) it covers the right side.
@@ -224,6 +237,8 @@ export function Explorer() {
         <SearchBox entries={entries!} />
       </div>
       <Timeline key={state.repo.id} repo={state.repo} />
+      <Hints />
+      <ShortcutsOverlay />
       <DependencyCard entries={entries!} />
       <Tooltip entries={entries!} />
       <CodePanel repo={state.repo} entries={entries!} />

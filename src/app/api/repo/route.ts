@@ -1,4 +1,5 @@
 import { errorResponse } from "@/lib/github/http";
+import { limit } from "@/lib/github/rateLimit";
 import { loadRepo } from "@/lib/github/loadRepo";
 import { getServerContext } from "@/lib/github/server";
 import { RepoError } from "@/lib/github/errors";
@@ -9,6 +10,7 @@ export async function GET(request: Request) {
   // throws a bail-out signal that must reach Next.js, not our error handler.
   const params = new URL(request.url).searchParams;
   try {
+    limit(request, "repo");
     const url = params.get("url");
     if (!url) throw new RepoError("INVALID_URL", "Missing the `url` parameter.");
 

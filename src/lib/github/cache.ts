@@ -44,11 +44,15 @@ export class FsCache implements Cache {
     const entry: Entry<T> = { value };
     if (opts.ttlMs !== undefined) entry.expiresAt = this.now() + opts.ttlMs;
     const file = this.fileFor(key);
-    await mkdir(this.dir, { recursive: true });
-    // Write then rename so a concurrent reader never sees half a file.
-    const tmp = `${file}.${randomUUID()}.tmp`;
-    await writeFile(tmp, JSON.stringify(entry), "utf8");
-    await rename(tmp, file);
+    try {
+      await mkdir(this.dir, { recursive: true });
+      // Write then rename so a concurrent reader never sees half a file.
+      const tmp = `${file}.${randomUUID()}.tmp`;
+      await writeFile(tmp, JSON.stringify(entry), "utf8");
+      await rename(tmp, file);
+    } catch {
+      // A read-only or full disk must not fail the request that was just served: the cache only saves time.
+    }
   }
 }
 

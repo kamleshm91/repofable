@@ -4,6 +4,7 @@ import { useWorldStore } from "@/store/world";
 import type { RepoModel } from "@/types";
 import { QUALITIES, isQuality } from "@/world/quality";
 import { useState } from "react";
+import { FEEDBACK_URL } from "./config";
 import { useBranches } from "./useBranches";
 
 interface HudProps {
@@ -97,6 +98,11 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onS
       <div className="pointer-events-none absolute bottom-4 left-4 z-10 rounded-lg bg-white/80 px-3 py-1.5 text-xs text-slate-600">
         Drag to pan · right-drag to rotate · scroll to zoom
       </div>
+      {FEEDBACK_URL && (
+        <a href={FEEDBACK_URL} target="_blank" rel="noreferrer" className="pointer-events-auto absolute right-4 top-24 z-10 hidden rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-600 hover:bg-white md:block">
+          Feedback
+        </a>
+      )}
       <button
         type="button"
         aria-pressed={night}

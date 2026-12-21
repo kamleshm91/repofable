@@ -24,7 +24,10 @@ const FALLBACK = { kind: "file", language: null, ext: "" } as const;
  */
 export function LifeLayer({ layout, entries }: { layout: LayoutModel; entries: Map<string, TownEntry> }) {
   const kit = useKit();
-  const tier = useWorldStore((s) => QUALITY_SETTINGS[s.quality]);
+  const quality = useWorldStore((s) => QUALITY_SETTINGS[s.quality]);
+  const reduced = useWorldStore((s) => s.reducedMotion);
+  // Reduced motion: no animals, smoke or clouds at all, rather than frozen ones.
+  const tier = reduced ? { ...quality, animals: 0, smoke: 0, clouds: 0 } : quality;
   const animalsRef = useRef<InstancedMesh>(null);
   const smokeRef = useRef<InstancedMesh>(null);
   const cloudsRef = useRef<InstancedMesh>(null);

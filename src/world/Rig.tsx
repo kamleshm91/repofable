@@ -316,7 +316,7 @@ export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutMo
   useFrame((_, delta) => {
     const t = tween.current;
     if (!t || !controls) return;
-    t.progress = Math.min(1, t.progress + Math.min(delta, 0.1) / TWEEN_SECONDS); // a long frame must not skip the animation
+    t.progress = Math.min(1, t.progress + (useWorldStore.getState().reducedMotion ? 1 : Math.min(delta, 0.1) / TWEEN_SECONDS)); // a long frame must not skip the animation
     const pose = constrain(sampleOrbit(t.from, t.to, t.progress), plan);
     const [x, y, z] = orbitToPosition(pose);
     camera.position.set(x, y, z);

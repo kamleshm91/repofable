@@ -3,6 +3,12 @@
 Turn a public GitHub repository into an explorable, Pixar-inspired 3D cartoon town.
 Folders become neighborhoods, files become houses, classes become floors, functions become rooms.
 
+![The town: districts, houses with language-colored roofs, trees, roads](docs/img/town.png)
+
+| Landing | A house, its rooms and its code | Dependencies |
+|---|---|---|
+| ![Landing page](docs/img/landing.png) | ![Interior and code panel](docs/img/interior-and-code.png) | ![Import links](docs/img/dependencies.png) |
+
 ## Getting started
 
 ```bash
@@ -15,6 +21,8 @@ npm run dev                  # http://localhost:3000
 
 Paste a public GitHub URL on the landing page. The address bar then holds `?repo=<url>`, so reloading or sharing the link rebuilds the same town.
 Extra query flags: `&stats=1` shows an FPS meter, `&debug=1` exposes `window.__renderStats` (draw calls) and `window.__layoutHash`.
+
+Press `?` in the town for the controls. First-time hints appear once and can be dismissed. With `prefers-reduced-motion` the camera jumps instead of flying and the animals, smoke, clouds and tree sway are off.
 
 Navigation: click the ground to step into a district, double-click to jump to the deepest one, click a house to focus it. `Esc` or the ↑ button goes up, the breadcrumb jumps to any level, and `/` focuses the search box.
 
@@ -49,3 +57,7 @@ Planning docs live in [`docs/`](docs/). Start with `CLAUDE.md`, then `docs/progr
 ## Notes
 
 `three` is pinned to 0.187.x because `postprocessing` (via `@react-three/postprocessing`) peers on `three < 0.188`.
+
+## Deploying
+
+See `docs/deploy.md` (environment variables, rate limits, cache, what a deployment needs). Optional settings: `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` (cookie-free analytics) and `NEXT_PUBLIC_FEEDBACK_URL` (feedback links).

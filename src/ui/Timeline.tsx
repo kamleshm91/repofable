@@ -157,7 +157,7 @@ export function Timeline({ repo }: { repo: RepoModel }) {
         </div>
       )}
       <div className="flex items-center gap-3 rounded-xl bg-white/92 px-3 py-2 shadow">
-        <button type="button" data-testid="history-play" onClick={() => (playing ? setPlaying(false) : (timeIndex === null && setTimeIndex(0), setPlaying(true)))} className="w-16 rounded bg-emerald-600 px-2 py-1 text-sm font-medium text-white hover:bg-emerald-700">
+        <button type="button" data-testid="history-play" onClick={() => (playing ? setPlaying(false) : (timeIndex === null && setTimeIndex(0), setPlaying(true)))} className="w-16 rounded bg-emerald-700 px-2 py-1 text-sm font-medium text-white hover:bg-emerald-800">
           {playing ? "Pause" : "Play"}
         </button>
         <input

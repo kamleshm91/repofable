@@ -63,7 +63,7 @@ export function DecorLayer({ layout }: { layout: LayoutModel }) {
   const swayMaterial = useMemo(() => createSwayMaterial(), []);
   useEffect(() => () => { material.dispose(); swayMaterial.dispose(); }, [material, swayMaterial]);
   useFrame(({ clock }) => {
-    swayTime.value = clock.elapsedTime;
+    swayTime.value = useWorldStore.getState().reducedMotion ? 0 : clock.elapsedTime;
   });
   const groups = useMemo(() => {
     const map = new Map<DecorPiece, DecorItem[]>();
