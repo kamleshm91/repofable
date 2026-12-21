@@ -1,0 +1,53 @@
+import type { WorldState } from "@/types";
+
+export type Quality = WorldState["quality"];
+
+export const QUALITIES: readonly Quality[] = ["high", "medium", "low"];
+
+/** What each tier turns on (docs/art-direction.md section 12). */
+export interface QualitySettings {
+  shadows: boolean;
+  shadowMapSize: number;
+  ssao: boolean;
+  bloom: boolean;
+  /** Pixel ratio range for the canvas. */
+  dpr: [number, number];
+  /** Windows and doors on buildings near the camera. */
+  nearDetail: boolean;
+}
+
+export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
+  high: { shadows: true, shadowMapSize: 2048, ssao: true, bloom: true, dpr: [1, 2], nearDetail: true },
+  medium: { shadows: true, shadowMapSize: 1024, ssao: false, bloom: true, dpr: [1, 1.5], nearDetail: true },
+  low: { shadows: false, shadowMapSize: 512, ssao: false, bloom: false, dpr: [1, 1], nearDetail: false },
+};
+
+export function isQuality(value: string | null | undefined): value is Quality {
+  return value === "high" || value === "medium" || value === "low";
+}
+
+/** Start phones, tablets and small laptops on `medium`; the governor lowers it further if the frame rate asks for it. */
+export function pickInitialQuality(env: { width: number; touch: boolean; cores: number }): Quality {
+  if (env.touch || env.width < 768 || env.cores <= 4) return "medium";
+  return "high";
+}
+
+export function lowerQuality(q: Quality): Quality {
+  return q === "high" ? "medium" : "low";
+}
+
+export const FPS_FLOOR = 30;
+/** Windows of slow frames in a row before the tier drops. One slow window is usually a hiccup (a tab switch, a big load). */
+export const STRIKES_TO_DOWNGRADE = 2;
+
+export interface GovernorState {
+  strikes: number;
+}
+
+/** One measurement window in, the tier and strike count out. Never raises quality: flip-flopping would be worse than staying low. */
+export function judgeWindow(current: Quality, fps: number, state: GovernorState): { quality: Quality; state: GovernorState } {
+  if (current === "low" || fps >= FPS_FLOOR) return { quality: current, state: { strikes: 0 } };
+  const strikes = state.strikes + 1;
+  if (strikes >= STRIKES_TO_DOWNGRADE) return { quality: lowerQuality(current), state: { strikes: 0 } };
+  return { quality: current, state: { strikes } };
+}

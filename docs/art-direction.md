@@ -39,22 +39,21 @@ Define these as design tokens in `src/world/palette.ts`.
 Per building, pick wall and roof colors from these lists using the seeded PRNG, and weight the choice by archetype and by district tint so neighborhoods feel related.
 
 ## 5. File type → building archetype
-| File type | Archetype | Notes |
-|---|---|---|
-| React components (`.tsx`, `.jsx`) | cottage | Round windows, flower box, warm wall colors |
-| Plain TypeScript/JavaScript modules | townhouse | Narrow, taller, tidy rooflines |
-| Python modules | cabin | Timber look, green accents |
-| API / server / route files | hall | Wide, columns or arch front |
-| Database / schema / model files | library | Tall windows, many shelves visible |
-| Tests | workshop | Workbench and tools motif, desaturated |
-| Config / build files | barn | Wide, plain, red or ochre |
-| Styles / assets | shop | Awning, bright stripes |
-| Docs / markdown | cottage with chimney variant, or small chapel | Calm blue or white tones |
-| Entry point (main/index/app) | town hall | Clock tower, central position |
-| Very large files | tower | Added height, extra floors |
-| Everything else | cottage | Default |
+This table is what the code does (D-016 in `decisions.md`, `src/lib/layout/style.ts`). Walls take their color from the file's language (`src/world/appearance.ts`), so a district's mix is readable from above.
+| File | Archetype | Wall pastel | Notes |
+|---|---|---|---|
+| Entry point (main/index/app) | hall | by language | Hip or dome roof, clock tower, taller and wider |
+| 7 or more floors | tower | by language | Cone, dome or hip roof, steep |
+| TSX / JSX | shop | lilac | Awning |
+| TypeScript | townhouse | blue | Gable or flat roof, chimney on some |
+| JavaScript | cottage | yellow | Gable or hip roof, chimney |
+| Python | workshop | green | Gable or flat roof, chimney |
+| Docs (md, mdx, txt, rst) | library | cool blue-white | Flat or hip roof |
+| Config (json, yml, toml, ini, cfg) | cabin | cream | Steep roof, chimney |
+| Everything else | barn | cream | Low, wide roof |
+| Collapsed collection of files | library | rose | Added height by file count |
 
-Archetype is chosen deterministically from language, path keywords, and size. Document any new rule here.
+Archetype is chosen deterministically from language, extension and size. Roof color is chosen from the roof tones with a seed from the file id, weighted by archetype. Document any new rule here.
 
 ## 6. Modular building kit
 Build once in Blender, export as GLB, and assemble procedurally.

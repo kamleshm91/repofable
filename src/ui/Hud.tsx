@@ -2,6 +2,7 @@
 
 import { useWorldStore } from "@/store/world";
 import type { RepoModel } from "@/types";
+import { QUALITIES, isQuality } from "@/world/quality";
 
 interface HudProps {
   repo: RepoModel;
@@ -12,6 +13,8 @@ interface HudProps {
 
 export function Hud({ repo, cached, showStats, onBack }: HudProps) {
   const fps = useWorldStore((s) => s.fps);
+  const quality = useWorldStore((s) => s.quality);
+  const setQuality = useWorldStore((s) => s.setQuality);
   const { stats } = repo;
   return (
     <>
@@ -39,6 +42,21 @@ export function Hud({ repo, cached, showStats, onBack }: HudProps) {
       <div className="pointer-events-none absolute bottom-4 left-4 z-10 rounded-lg bg-white/80 px-3 py-1.5 text-xs text-slate-600">
         Drag to pan · right-drag to rotate · scroll to zoom
       </div>
+      <label className="pointer-events-auto absolute bottom-4 right-4 z-10 hidden items-center gap-1 rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-600 md:flex">
+        Quality
+        <select
+          aria-label="Graphics quality"
+          value={quality}
+          onChange={(e) => isQuality(e.target.value) && setQuality(e.target.value, true)}
+          className="rounded bg-transparent"
+        >
+          {QUALITIES.map((q) => (
+            <option key={q} value={q}>
+              {q}
+            </option>
+          ))}
+        </select>
+      </label>
       {showStats && (
         <div className="absolute right-4 top-4 z-10 rounded bg-black/70 px-2 py-1 font-mono text-xs text-white" data-testid="fps">
           {fps ?? "…"} fps · {repo.stats.fileCount} files

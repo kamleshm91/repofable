@@ -22,6 +22,9 @@ interface WorldStore extends WorldState {
   /** The open building's interior, published by the Interior component while it is mounted. */
   interior: InteriorLayout | null;
   setInterior: (interior: InteriorLayout | null) => void;
+  /** `true` once the user picked a tier (or the URL did): the frame-rate governor then leaves it alone. */
+  qualityLocked: boolean;
+  setQuality: (quality: WorldState["quality"], lock: boolean) => void;
   setHover: (id: string, x: number, y: number) => void;
   /** Clears hover only if it still points at `id`, so a late "pointer out" cannot erase a newer hover. */
   clearHoverIf: (id: string | null) => void;
@@ -41,7 +44,8 @@ const initial = {
   focus: TOWN,
   nav: null,
   interior: null,
-} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior">;
+  qualityLocked: false,
+} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -58,11 +62,13 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
   setInterior: (interior) => set({ interior }),
+  setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),
   selectSymbol: (id) => set({ selectedSymbolId: id }),
   setHover: (id, x, y) => set({ hoverId: id, pointer: { x, y } }),
   clearHoverIf: (id) => {
     if (id === null || get().hoverId === id) set({ hoverId: null });
   },
   setFps: (fps) => set({ fps }),
-  reset: () => set({ ...initial }),
+  // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
+  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked }),
 }));

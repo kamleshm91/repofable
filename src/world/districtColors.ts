@@ -1,14 +1,27 @@
-import { hslToHex } from "@/lib/layout/color";
 import { clamp } from "@/lib/layout/random";
 import type { DistrictLayout } from "@/types";
+import { PALETTE } from "./palette";
 
-/** Grey-box ground tile color: a green whose hue comes from the folder path and darkens with depth. */
-export function districtColor(d: Pick<DistrictLayout, "tint" | "level">): string {
-  const hue = 85 + d.tint * 50;
-  const lightness = clamp(0.62 - d.level * 0.035, 0.38, 0.62);
-  return hslToHex(hue, 0.38, lightness);
+function mixHex(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
 }
 
-export const GROUND_COLOR = "#c9b99a"; // what shows between districts reads as street
-export const SKY_COLOR = "#bfe3f5";
-export const PLAZA_COLOR = "#e9e1cf";
+/** Ground tile color: the folder's tint picks a point along the three art-direction grasses, and nesting darkens it a little. */
+export function districtColor(d: Pick<DistrictLayout, "tint" | "level">): string {
+  const grass = PALETTE.grass;
+  const pos = clamp(d.tint, 0, 0.9999) * (grass.length - 1);
+  const i = Math.floor(pos);
+  const mixed = mixHex(grass[i], grass[i + 1], pos - i);
+  return mixHex(mixed, "#4f7a3a", clamp(d.level * 0.07, 0, 0.45));
+}
+
+/** What shows between districts reads as a stone street. */
+export const GROUND_COLOR: string = PALETTE.stone[0];
+/** Open grass beyond the town. */
+// Muted toward stone so the open ground stays calm and the town stands out from it (art-direction rule 4).
+export const OUTSKIRTS_COLOR: string = mixHex(PALETTE.grass[1], PALETTE.stone[0], 0.4);
+export const SKY_COLOR: string = PALETTE.skyDay.horizon;
+export const PLAZA_COLOR: string = PALETTE.stone[1];

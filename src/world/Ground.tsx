@@ -6,7 +6,8 @@ import { useWorldStore } from "@/store/world";
 import { CanvasTexture, Color, InstancedMesh, Object3D, SRGBColorSpace } from "three";
 import { PLAZA_MIN_RADIUS } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
-import { GROUND_COLOR, PLAZA_COLOR, districtColor } from "./districtColors";
+import { GROUND_COLOR, OUTSKIRTS_COLOR, PLAZA_COLOR, districtColor } from "./districtColors";
+import { toonGradient } from "./materials";
 import { planLabels } from "./labels";
 import { deepestDistrictAt, isDistrictInFocus, nextDistrictToward } from "./navigation";
 
@@ -16,12 +17,20 @@ const DISTRICT_ORDER = -200;
 const LABEL_ORDER = -100;
 
 export function GroundPlane({ bounds }: { bounds: LayoutModel["bounds"] }) {
-  const size = Math.max(bounds.width, bounds.depth) * 6;
+  const outer = Math.max(bounds.width, bounds.depth) * 8;
+  const margin = 14;
   return (
-    <mesh rotation-x={-Math.PI / 2} receiveShadow renderOrder={GROUND_ORDER}>
-      <planeGeometry args={[size, size]} />
-      <meshStandardMaterial color={GROUND_COLOR} depthWrite={false} />
-    </mesh>
+    <group>
+      {/* Open grass to the horizon, then a stone base under the whole town that shows as streets between districts. */}
+      <mesh rotation-x={-Math.PI / 2} receiveShadow renderOrder={GROUND_ORDER - 10}>
+        <planeGeometry args={[outer, outer]} />
+        <meshToonMaterial gradientMap={toonGradient()} color={OUTSKIRTS_COLOR} depthWrite={false} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.005, 0]} receiveShadow renderOrder={GROUND_ORDER}>
+        <planeGeometry args={[bounds.width + margin * 2, bounds.depth + margin * 2]} />
+        <meshToonMaterial gradientMap={toonGradient()} color={GROUND_COLOR} depthWrite={false} />
+      </mesh>
+    </group>
   );
 }
 
@@ -73,7 +82,7 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false} onClick={onClick} onDoubleClick={onDoubleClick}>
       <planeGeometry args={[1, 1]} />
-      <meshStandardMaterial depthWrite={false} />
+      <meshToonMaterial gradientMap={toonGradient()} depthWrite={false} />
     </instancedMesh>
   );
 }
@@ -84,7 +93,7 @@ export function Plaza({ landmarks }: { landmarks: LayoutModel["landmarks"] }) {
   return (
     <mesh position={[square.x, 0.02, square.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={DISTRICT_ORDER + 50}>
       <circleGeometry args={[PLAZA_MIN_RADIUS, 48]} />
-      <meshStandardMaterial color={PLAZA_COLOR} depthWrite={false} />
+      <meshToonMaterial gradientMap={toonGradient()} color={PLAZA_COLOR} depthWrite={false} />
     </mesh>
   );
 }

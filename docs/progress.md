@@ -3,10 +3,10 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 7 — Interiors (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0` to `phase-7`. Phase 4's FPS target still needs a manual check (see Known issues).
+- **Current phase:** Phase 8 — Stylized look (complete except the FPS targets, which need real hardware; awaiting "continue")
+- **Status:** Done apart from the frame-rate targets. Tagged `phase-0` to `phase-8`. Phase 4's FPS target still needs a manual check (see Known issues).
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 8 — Stylized look. First read `docs/art-direction.md` and settle the audience question in `docs/design.md` section 8 (record it in `decisions.md`); this is an open question that blocks the phase and needs the user's answer.
+- **Next step:** Before Phase 9, run `?stats=1&quality=medium` on a laptop with a GPU for a 1,000-file repo (target 60 fps) and `quality=low` for 3,000 files (target 30 fps), and tell me the numbers. Then Phase 9 — Living world (read `docs/phases.md`).
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
@@ -17,7 +17,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - [x] Phase 5 — Navigation and zoom levels
 - [x] Phase 6 — Code inspection panel
 - [x] Phase 7 — Interiors
-- [ ] Phase 8 — Stylized look (Pixar-inspired)
+- [x] Phase 8 — Stylized look (Pixar-inspired) — FPS targets unmeasured
 - [ ] Phase 9 — Living world
 - [ ] Phase 10 — Git history and time travel
 - [ ] Phase 11 — Deep scan and dependency roads
@@ -46,6 +46,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 6 verified in headless Chrome on flask: `src/flask/helpers.py` shows all 679 lines identical to `/api/file` (1,466 colored tokens, 22 symbols); clicking a symbol highlights exactly its lines (57-60 and 676-679) and scrolls them into view; the GitHub link pins the commit and `#L676-L679`; Esc closes; an `.html` file renders only DIV and SPAN elements with the markup as text; simulated BINARY_FILE shows a note with an Open on GitHub link; a simulated network failure shows an error and Try again loads the file; at 390 px width the panel fills the screen. No unexpected console errors.
 - Phase 7: pure `src/world/interiorLayout.ts` (floors, rooms, props, boxes, hidden neighbours), `src/world/Interior.tsx` (one InstancedMesh for the whole interior, hover and click, labels), `src/lib/code/useInspection.ts` (shared load and parse), room focus target in `navigation.ts`/store, `frameInterior`/`frameRoom`, `PanelViewOffset` and tooltip for rooms. 285 tests. Decision D-020 logged.
 - Phase 7 verified in headless Chrome on flask: `helpers.py` opens as a 4-floor dollhouse with 22 rooms and the panel says 22 symbols; hovering a room shows name, kind, lines and signature; clicking it focuses the room (breadcrumb `... / helpers.py / _CollectErrors`) and the panel highlights lines 654-679, the same as the room; Esc goes room, building, district and the interior disappears; clicking a symbol in the panel flies into its room. A synthetic 300-function file (served through an intercepted `/api/file`) gave 302 rooms on 39 floors, ready in 0.5 s, 59 draw calls, panel "302 symbols", and the last room is reachable from the panel. 50 enters and exits (twice, 100 cycles): three.js geometries 58 and textures 53 before and after, JS heap 32, 31 and 32 MB.
+- Phase 8: audience decided (D-013, primary A) and asset route chosen (D-021). Blender 5.3.1 installed with Homebrew; `tools/blender/build_kit.py` builds `public/models/kit.glb` (11 pieces, 30 KB, AO baked into vertex colors). World: `palette.ts`, `appearance.ts`, `pieces.ts`, `facade.ts`, `kit.ts`, `materials.ts`, `quality.ts`; `Buildings.tsx` rewritten (instanced pieces plus near-detail windows and doors); sky dome, warm key and cool fill light, fog, stone base and grass outskirts, SSAO and bloom by tier (`Town.tsx`, `Rig.tsx`); quality tiers with `?quality=`, a HUD select and a frame-rate governor. 300 tests. `postprocessing` added as a direct dependency (it was only a transitive one).
+- Phase 8 verified in headless Chrome: flask and vscode render with the new look (screenshots read); windows and doors appear when zoomed in (873 windows and 75 doors for 75 houses); draw calls on `low` are 61 for flask and 164 for the 5,000-building vscode town (budget 300), 414k triangles for vscode; the governor, with no tier chosen, fell from high to medium to low under software rendering and then held 17 fps; a manual choice stays locked; no console errors. The Phase 1 to 7 tests pass unchanged.
 
 ## In progress
 Nothing.
@@ -91,9 +93,16 @@ Nothing.
 - Phase 7: software rendering gave 9.5 fps with the 300-room interior; this is not a GPU number. Check with `?stats=1` on real hardware.
 - Phase 7: rooms for symbols in files whose symbols were not parsed (Markdown, JSON, other languages) are one open room.
 
+- Phase 8: the two FPS targets (60 fps on medium for 1,000 files, 30+ on low for 3,000) are NOT measured. This machine only has software WebGL (about 6 to 18 fps), which says nothing about a GPU. Everything that should help is in place (instancing, tiers, governor), and `?stats=1` shows the number.
+- Phase 8: `groupLotsByArchetype` in `src/world/instances.ts` is no longer used by the renderer (it is kept because its Phase 4 tests still describe it); `lotTransform` is also unused now. Remove both in a later cleanup if no one needs them.
+- Phase 8: with post effects on (high and medium) `renderer.info` only reports the last pass, so draw-call counts must be read on the `low` tier.
+- Phase 8: the sky is a daytime gradient only; day and night comes in Phase 9. The window glow color exists in the palette for that.
+- Phase 8: SSAO settings were tuned by eye in software rendering; recheck them on a real GPU.
+
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 8 | Decided audience A (D-013). Installed Blender, scripted an 11-piece GLB kit with baked AO, rebuilt buildings as instanced kit pieces with palette colors, near-detail windows and doors, sky, lights, SSAO and bloom, quality tiers with a frame-rate governor. 300 tests; draw calls 61 (flask) and 164 (vscode) on low; FPS targets need real hardware (D-021). |
 | 2026-12-21 | 7 | Added interiors: dollhouse of floors (classes) and rooms (symbols) from real parse data, room focus level, room hover and click, camera framing, open room for files without symbols, pagination of big floors, dispose check over 100 cycles. 285 tests (D-020). |
 | 2026-12-21 | 6 | Added code panel: fetch and parse on open, Shiki tokens rendered as React text, symbol list with scroll and line highlight, GitHub links, loading/error/binary states, mobile overlay. 269 tests; browser-verified on flask (D-019). |
 | 2026-12-21 | 5 | Added focus state machine, eased interruptible camera flights, click and double-click focus, breadcrumb, Esc and up button, file and folder search, fading of unfocused districts. 252 tests; browser-verified on flask (D-018). |

@@ -22,6 +22,10 @@ Clicking a house opens the source in a side panel (a full-screen overlay on phon
 
 Clicking a house also opens its inside: a dollhouse with a floor per class and a room per function or method. Hover a room for its details, click it to jump to its code, and press `Esc` to climb back out.
 
+Graphics: `?quality=high|medium|low` picks a tier and locks it (otherwise it starts from the device and drops automatically if the frame rate stays under 30). The Quality select in the corner does the same.
+
+The building kit in `public/models/kit.glb` is generated, not hand-made. To change it, edit `tools/blender/build_kit.py` and run `blender --background --python tools/blender/build_kit.py -- public/models/kit.glb` (Blender 4 or newer).
+
 ## Scripts
 
 | Command | Purpose |

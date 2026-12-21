@@ -5,6 +5,7 @@ import { RepoLoadFailure, describeFailure, fetchRepo } from "@/lib/client/fetchR
 import { hash32, layoutRepo } from "@/lib/layout";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
+import { isQuality, pickInitialQuality } from "@/world/quality";
 import { buildNav, fileOf } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
 import { CodePanel } from "./CodePanel";
@@ -45,7 +46,7 @@ const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
 
 function readParams() {
   const p = new URLSearchParams(window.location.search);
-  return { repo: p.get("repo"), stats: p.get("stats") === "1", debug: p.get("debug") === "1" };
+  return { repo: p.get("repo"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", quality: p.get("quality") };
 }
 
 export function Explorer() {
@@ -107,6 +108,10 @@ export function Explorer() {
         dispatch({ type: "reset" });
       }
     };
+    // The tier is chosen once per visit: from ?quality=, else from the device. The frame-rate governor may lower it later.
+    const { quality } = readParams();
+    if (isQuality(quality)) useWorldStore.getState().setQuality(quality, true);
+    else useWorldStore.getState().setQuality(pickInitialQuality({ width: window.innerWidth, touch: navigator.maxTouchPoints > 0, cores: navigator.hardwareConcurrency || 4 }), false);
     sync();
     window.addEventListener("popstate", sync);
     return () => {

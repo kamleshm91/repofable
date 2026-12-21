@@ -1,0 +1,237 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { layoutRepo } from "@/lib/layout";
+import { appearanceOf, wallColorFor } from "@/world/appearance";
+import { MAX_WINDOWS_PER_LOT, facadeFor } from "@/world/facade";
+import { LANGUAGE_WALL, PALETTE } from "@/world/palette";
+import { ROOF_PIECE, groupByPiece, piecesForLot, rotateOffset, type PieceName } from "@/world/pieces";
+import { FPS_FLOOR, QUALITY_SETTINGS, judgeWindow, lowerQuality, pickInitialQuality, STRIKES_TO_DOWNGRADE, type Quality } from "@/world/quality";
+import { buildTownIndex } from "@/world/townIndex";
+import { largeRepo, mediumRepo } from "../fixtures/repos";
+
+const palette = new Set<string>([...PALETTE.wallPastels, ...PALETTE.roofTones].map((c) => c.toLowerCase()));
+
+function town(make = mediumRepo) {
+  const repo = make();
+  const layout = layoutRepo(repo);
+  return { repo, layout, entries: buildTownIndex(repo, layout) };
+}
+
+describe("appearance", () => {
+  it("uses only palette colors, and is deterministic", () => {
+    const { layout, entries } = town(largeRepo);
+    for (const lot of layout.lots) {
+      const e = entries.get(lot.fileId)!;
+      const a = appearanceOf(e, lot);
+      expect(palette.has(a.wall.toLowerCase()), `${lot.fileId} wall ${a.wall}`).toBe(true);
+      expect(palette.has(a.roof.toLowerCase())).toBe(true);
+      expect(palette.has(a.accent.toLowerCase())).toBe(true);
+      expect(appearanceOf(e, lot)).toEqual(a);
+    }
+  });
+
+  it("keeps the layout's roof shape and archetype-driven extras", () => {
+    const { layout, entries } = town(largeRepo);
+    for (const lot of layout.lots) {
+      const a = appearanceOf(entries.get(lot.fileId)!, lot);
+      expect(a.roofShape).toBe(lot.style.roofStyle);
+      expect(a.awning).toBe(lot.style.archetype === "shop");
+      expect(a.clockTower).toBe(lot.style.archetype === "hall");
+      expect(a.roofHeight).toBeGreaterThan(0);
+      if (a.roofShape === "dome" || a.roofShape === "cone") expect(a.chimney).toBe(false);
+      if (lot.style.archetype === "cottage" && a.roofShape !== "dome") expect(a.chimney).toBe(true);
+    }
+  });
+
+  it("colors walls by language so a district's mix is readable", () => {
+    const base = { kind: "file" as const, ext: "x" };
+    for (const [language, index] of Object.entries(LANGUAGE_WALL)) {
+      const colors = new Set(Array.from({ length: 60 }, (_, i) => wallColorFor({ ...base, language: language as never }, `f${i}`)));
+      expect(colors.has(PALETTE.wallPastels[index])).toBe(true);
+      expect(colors.size).toBeLessThanOrEqual(2);
+    }
+    expect(wallColorFor({ kind: "file", language: "typescript", ext: "md" }, "x")).toBe(PALETTE.wallPastels[2]);
+    expect(wallColorFor({ kind: "collection", language: null, ext: "" }, "x")).toBe(PALETTE.wallPastels[1]);
+  });
+
+  it("gives each archetype a distinct roof-height character", () => {
+    const { layout, entries } = town(largeRepo);
+    const ratio = (arch: string) => {
+      const rs = layout.lots.filter((l) => l.style.archetype === arch && l.style.roofStyle === "gable").map((l) => appearanceOf(entries.get(l.fileId)!, l).roofHeight / Math.min(l.width, l.length));
+      return rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null;
+    };
+    const barn = ratio("barn");
+    const cabin = ratio("cabin");
+    if (barn !== null && cabin !== null) expect(cabin).toBeGreaterThan(barn);
+  });
+});
+
+describe("pieces", () => {
+  it("builds a body and a roof for every lot, and groups instances by piece", () => {
+    const { layout, entries } = town(largeRepo);
+    const all = layout.lots.flatMap((lot, i) => piecesForLot(lot, i, appearanceOf(entries.get(lot.fileId)!, lot)));
+    const groups = groupByPiece(all);
+    expect(groups.get("body")).toHaveLength(layout.lots.length);
+    const roofs = (["roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome"] as PieceName[]).reduce((n, k) => n + (groups.get(k)?.length ?? 0), 0);
+    expect(roofs).toBe(layout.lots.length);
+    for (const inst of all) {
+      expect(inst.scale.every((s) => s > 0 && Number.isFinite(s))).toBe(true);
+      expect(inst.color).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(layout.lots[inst.lot]).toBeDefined();
+    }
+  });
+
+  it("stands every body on the ground and every roof on its body", () => {
+    const { layout, entries } = town();
+    layout.lots.forEach((lot, i) => {
+      const a = appearanceOf(entries.get(lot.fileId)!, lot);
+      const parts = piecesForLot(lot, i, a);
+      const body = parts[0];
+      expect(body.position[1] - body.scale[1] / 2).toBeCloseTo(0);
+      const roof = parts[1];
+      expect(roof.piece).toBe(ROOF_PIECE[a.roofShape]);
+      expect(roof.position[1]).toBeCloseTo(lot.height);
+      // Extras stay within a roof-width of the building so nothing floats off.
+      for (const p of parts.slice(2)) {
+        expect(Math.abs(p.position[0] - lot.x)).toBeLessThanOrEqual(lot.width + lot.length);
+        expect(Math.abs(p.position[2] - lot.z)).toBeLessThanOrEqual(lot.width + lot.length);
+      }
+    });
+  });
+
+  it("rotates local offsets the way three.js rotates about Y", () => {
+    expect(rotateOffset(0, 1, 0)).toEqual([0, 1]);
+    const [x, z] = rotateOffset(0, 1, Math.PI);
+    expect(x).toBeCloseTo(0);
+    expect(z).toBeCloseTo(-1);
+    const [x2, z2] = rotateOffset(0, 1, Math.PI / 2);
+    expect(x2).toBeCloseTo(1);
+    expect(z2).toBeCloseTo(0);
+  });
+});
+
+describe("facade", () => {
+  it("puts one door on the front and a bounded number of windows on the walls", () => {
+    const { layout } = town(largeRepo);
+    for (const lot of layout.lots) {
+      const items = facadeFor(lot);
+      expect(items.filter((i) => i.kind === "door")).toHaveLength(1);
+      expect(items.filter((i) => i.kind === "window").length).toBeLessThanOrEqual(MAX_WINDOWS_PER_LOT);
+      expect(items.length).toBeGreaterThan(1);
+      const door = items.find((i) => i.kind === "door")!;
+      expect(door.position[1]).toBe(0);
+      for (const it of items) {
+        // Every item lies on the wall box (within a hair of its surface, never inside the footprint's middle).
+        const dx = Math.abs(it.position[0] - lot.x) - lot.width / 2;
+        const dz = Math.abs(it.position[2] - lot.z) - lot.length / 2;
+        expect(Math.max(dx, dz)).toBeGreaterThanOrEqual(-0.01);
+        expect(Math.max(dx, dz)).toBeLessThanOrEqual(0.01);
+        expect(it.position[1]).toBeLessThanOrEqual(lot.height);
+      }
+    }
+  });
+
+  it("is deterministic", () => {
+    const { layout } = town();
+    expect(facadeFor(layout.lots[3])).toEqual(facadeFor(layout.lots[3]));
+  });
+});
+
+describe("quality tiers", () => {
+  it("turns features off as the tier drops", () => {
+    const { high, medium, low } = QUALITY_SETTINGS;
+    expect([high.ssao, medium.ssao, low.ssao]).toEqual([true, false, false]);
+    expect([high.bloom, medium.bloom, low.bloom]).toEqual([true, true, false]);
+    expect([high.shadows, medium.shadows, low.shadows]).toEqual([true, true, false]);
+    expect(high.dpr[1]).toBeGreaterThan(medium.dpr[1]);
+    expect(medium.dpr[1]).toBeGreaterThan(low.dpr[1]);
+    expect(low.nearDetail).toBe(false);
+    expect(high.shadowMapSize).toBeGreaterThan(medium.shadowMapSize);
+  });
+
+  it("picks a start tier from the device", () => {
+    expect(pickInitialQuality({ width: 1600, touch: false, cores: 10 })).toBe("high");
+    expect(pickInitialQuality({ width: 1600, touch: true, cores: 10 })).toBe("medium");
+    expect(pickInitialQuality({ width: 390, touch: false, cores: 10 })).toBe("medium");
+    expect(pickInitialQuality({ width: 1600, touch: false, cores: 4 })).toBe("medium");
+  });
+
+  it("lowers the tier after repeated slow windows, never raises it, never goes below low", () => {
+    let q: Quality = "high";
+    let state = { strikes: 0 };
+    ({ quality: q, state } = judgeWindow(q, FPS_FLOOR - 1, state));
+    expect(q).toBe("high");
+    expect(state.strikes).toBe(1);
+    ({ quality: q, state } = judgeWindow(q, FPS_FLOOR + 20, state)); // a recovery resets the count
+    expect(state.strikes).toBe(0);
+    for (let i = 0; i < STRIKES_TO_DOWNGRADE; i++) ({ quality: q, state } = judgeWindow(q, 12, state));
+    expect(q).toBe("medium");
+    for (let i = 0; i < STRIKES_TO_DOWNGRADE; i++) ({ quality: q, state } = judgeWindow(q, 12, state));
+    expect(q).toBe("low");
+    for (let i = 0; i < 10; i++) ({ quality: q, state } = judgeWindow(q, 5, state));
+    expect(q).toBe("low");
+    ({ quality: q, state } = judgeWindow(q, 120, state));
+    expect(q).toBe("low");
+    expect(lowerQuality("high")).toBe("medium");
+  });
+});
+
+describe("kit asset (public/models/kit.glb)", () => {
+  const file = join(process.cwd(), "public/models/kit.glb");
+  const buf = readFileSync(file);
+  const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()) as {
+    meshes: Array<{ name: string; primitives: Array<{ attributes: Record<string, number>; indices: number }> }>;
+    accessors: Array<{ count: number; min?: number[]; max?: number[] }>;
+  };
+  const piece = (name: string) => {
+    const mesh = json.meshes.find((m) => m.name === name);
+    if (!mesh) throw new Error(`missing piece ${name}`);
+    const prim = mesh.primitives[0];
+    const pos = json.accessors[prim.attributes.POSITION];
+    return { tris: json.accessors[prim.indices].count / 3, attrs: Object.keys(prim.attributes), min: pos.min!, max: pos.max! };
+  };
+
+  it("contains every piece the renderer asks for, with baked vertex colors", () => {
+    for (const name of ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "clock_tower", "window", "door"]) {
+      const p = piece(name);
+      expect(p.attrs, name).toEqual(expect.arrayContaining(["POSITION", "NORMAL", "COLOR_0"]));
+    }
+  });
+
+  it("follows the unit-box conventions the instance transforms rely on", () => {
+    const body = piece("body");
+    body.min.forEach((v) => expect(v).toBeCloseTo(-0.5));
+    body.max.forEach((v) => expect(v).toBeCloseTo(0.5));
+    for (const name of ["roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome"]) {
+      const r = piece(name);
+      expect(r.min[1], name).toBeCloseTo(0);
+      expect(r.max[1], name).toBeCloseTo(1);
+      expect(Math.max(...r.max.filter((_, i) => i !== 1))).toBeLessThanOrEqual(0.5 + 1e-3);
+    }
+    expect(piece("window").min[2]).toBeCloseTo(0); // faces +z, sits on the wall
+    expect(piece("door").max[1]).toBeCloseTo(1);
+  });
+
+  it("meets the triangle budgets: far view 150 per building, near view 3,000, and a small download", () => {
+    const t = (n: string) => piece(n).tris;
+    const archetypes: Array<{ name: string; roofs: string[]; extras: string[] }> = [
+      { name: "cottage", roofs: ["roof_gable", "roof_hip"], extras: ["chimney"] },
+      { name: "townhouse", roofs: ["roof_gable", "roof_flat"], extras: ["chimney"] },
+      { name: "tower", roofs: ["roof_cone", "roof_dome", "roof_hip"], extras: ["chimney"] },
+      { name: "barn", roofs: ["roof_gable"], extras: [] },
+      { name: "hall", roofs: ["roof_hip", "roof_dome"], extras: ["clock_tower"] },
+      { name: "workshop", roofs: ["roof_gable", "roof_flat"], extras: ["chimney"] },
+      { name: "library", roofs: ["roof_flat", "roof_hip"], extras: [] },
+      { name: "shop", roofs: ["roof_gable", "roof_hip"], extras: ["awning", "chimney"] },
+      { name: "cabin", roofs: ["roof_gable", "roof_hip"], extras: ["chimney"] },
+    ];
+    for (const a of archetypes) {
+      const far = t("body") + Math.max(...a.roofs.map(t)) + a.extras.reduce((n, e) => n + t(e), 0);
+      const near = far + MAX_WINDOWS_PER_LOT * t("window") + t("door");
+      expect(far, `${a.name} far`).toBeLessThanOrEqual(150);
+      expect(near, `${a.name} near`).toBeLessThanOrEqual(3000);
+    }
+    expect(statSync(file).size).toBeLessThan(12 * 1024 * 1024);
+  });
+});

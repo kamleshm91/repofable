@@ -6,6 +6,7 @@ import { Color, InstancedMesh, Object3D } from "three";
 import { useInspection } from "@/lib/code/useInspection";
 import { useWorldStore } from "@/store/world";
 import type { RepoModel } from "@/types";
+import { toonGradient } from "./materials";
 import { labelTexture } from "./Ground";
 import { ROOM_HEIGHT, SLAB, buildParts, layoutInterior, type InteriorLayout, type RoomLayout } from "./interiorLayout";
 import { fileOf } from "./navigation";
@@ -95,7 +96,7 @@ function InteriorScene({ layout, entry }: { layout: InteriorLayout; entry: TownE
     <group position={[lotX, 0, lotZ]}>
       <instancedMesh ref={ref} args={[undefined, undefined, parts.length]} castShadow receiveShadow frustumCulled={false} onPointerMove={onMove} onPointerOut={onOut} onClick={onClick}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial />
+        <meshToonMaterial gradientMap={toonGradient()} />
       </instancedMesh>
       {labelled.map((r) => (
         <RoomLabel key={r.id} room={r} />

@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { LayoutModel } from "@/types";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MapControls } from "@react-three/drei";
-import type { DirectionalLight, PerspectiveCamera } from "three";
+import { BackSide, Color, ShaderMaterial, type DirectionalLight, type Group, type PerspectiveCamera } from "three";
 import { useWorldStore } from "@/store/world";
 import { clampPan, type CameraPlan } from "./camera";
 import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameInterior, frameRoom, frameTown, orbitFromCamera, orbitToPosition, sampleOrbit, type Orbit } from "./framing";
 import { fileOf, type FocusTarget } from "./navigation";
+import { PALETTE } from "./palette";
+import { QUALITY_SETTINGS, judgeWindow, type GovernorState } from "./quality";
 
 interface Pannable {
   target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
@@ -41,11 +43,13 @@ export function CameraControls({ plan }: { plan: CameraPlan }) {
   );
 }
 
-/** Hemisphere fill plus one directional light whose shadow box follows what the camera looks at. */
+/** Warm key light and cool fill (art-direction section 10). The shadow box follows what the camera looks at. */
 export function Lighting() {
   const light = useRef<DirectionalLight>(null);
   const controls = useThree((s) => s.controls) as { target: { x: number; z: number } } | null;
   const camera = useThree((s) => s.camera);
+  const quality = useWorldStore((s) => s.quality);
+  const settings = QUALITY_SETTINGS[quality];
 
   useFrame(() => {
     const l = light.current;
@@ -72,10 +76,78 @@ export function Lighting() {
 
   return (
     <>
-      <hemisphereLight args={["#ffffff", "#b8a98a", 1.1]} />
-      <directionalLight ref={light} intensity={2.2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.05} />
+      <hemisphereLight args={[PALETTE.skyDay.top, PALETTE.grass[0], 1.5]} />
+      {/* Keyed by tier: a different shadow-map size needs a fresh light. */}
+      <directionalLight
+        key={`${quality}`}
+        ref={light}
+        color={PALETTE.sun}
+        intensity={2.4}
+        castShadow={settings.shadows}
+        shadow-mapSize={[settings.shadowMapSize, settings.shadowMapSize]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.05}
+      />
     </>
   );
+}
+
+/** A gradient sky that follows the camera, so it can never be flown out of. */
+export function SkyDome({ radius }: { radius: number }) {
+  const group = useRef<Group>(null);
+  const camera = useThree((s) => s.camera);
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        side: BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: { top: { value: new Color(PALETTE.skyDay.top) }, horizon: { value: new Color(PALETTE.skyDay.horizon) } },
+        vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader:
+          "uniform vec3 top; uniform vec3 horizon; varying vec3 vDir; void main() { float t = clamp(vDir.y * 1.8, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(t, 0.75)), 1.0);\n#include <colorspace_fragment>\n}",
+      }),
+    [],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  useFrame(() => group.current?.position.copy(camera.position));
+  return (
+    <group ref={group}>
+      <mesh renderOrder={-1000} frustumCulled={false} material={material}>
+        <sphereGeometry args={[radius, 24, 12]} />
+      </mesh>
+    </group>
+  );
+}
+
+const GOVERNOR_WINDOW_SECONDS = 3;
+const GOVERNOR_WARMUP_SECONDS = 4;
+
+/**
+ * Lowers the quality tier when the frame rate stays under the floor. It waits out the first seconds
+ * (loading and shader compiles are slow, and say nothing about steady speed), ignores frames from
+ * a hidden tab, and does nothing once the user has picked a tier.
+ */
+export function QualityGovernor() {
+  const acc = useRef({ time: 0, frames: 0, elapsed: 0, state: { strikes: 0 } as GovernorState });
+  useFrame((_, delta) => {
+    if (delta > 1) return; // a hidden tab or a debugger pause, not slow rendering
+    const a = acc.current;
+    a.elapsed += delta;
+    if (a.elapsed < GOVERNOR_WARMUP_SECONDS) return;
+    a.time += delta;
+    a.frames++;
+    if (a.time < GOVERNOR_WINDOW_SECONDS) return;
+    const fps = a.frames / a.time;
+    a.time = 0;
+    a.frames = 0;
+    const store = useWorldStore.getState();
+    if (store.qualityLocked) return;
+    const verdict = judgeWindow(store.quality, fps, a.state);
+    a.state = verdict.state;
+    if (verdict.quality !== store.quality) store.setQuality(verdict.quality, false);
+  });
+  return null;
 }
 
 /** Frame counter for ?stats=1; reports once per second. */
