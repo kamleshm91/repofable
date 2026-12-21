@@ -1,4 +1,4 @@
-# Codeville — Phases
+# RepoFable — Phases
 
 Work one phase at a time, in order. Do not start a phase until the previous phase's "Done when" checks pass. After each phase, update `progress.md` and make a git commit tagged `phase-N`.
 

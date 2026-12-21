@@ -1,7 +1,7 @@
-# Codeville — Design
+# RepoFable — Design
 
 ## 1. Vision
-Codeville makes a codebase feel like a place. A user pastes a GitHub URL and sees a small, living, Pixar-inspired 3D town. They can zoom into a neighborhood, enter a house, walk through its rooms and read the actual source code of any function, all without leaving the world.
+RepoFable makes a codebase feel like a place. A user pastes a GitHub URL and sees a small, living, Pixar-inspired 3D town. They can zoom into a neighborhood, enter a house, walk through its rooms and read the actual source code of any function, all without leaving the world.
 
 The goal is not another developer tool with a 3D background. It is a cozy little world that happens to represent a codebase. People should want to explore it, and want to show it to others.
 
@@ -77,7 +77,7 @@ Two possible primary audiences lead to different priorities:
 Default for the MVP: build for A, keep B possible through search and the code panel. Record the final choice in `decisions.md`.
 
 ## 9. Retention hooks
-Codeville will not retain users through the town alone. The pull comes from history and discovery:
+RepoFable will not retain users through the town alone. The pull comes from history and discovery:
 - Time travel: watch the town grow commit by commit.
 - "Your repo through the years" replay.
 - Shareable town snapshots and links.

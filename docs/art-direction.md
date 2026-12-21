@@ -1,7 +1,7 @@
-# Codeville — Art Direction
+# RepoFable — Art Direction
 
 ## 1. Style statement
-Codeville is a warm, Pixar-inspired 3D cartoon world: rounded shapes, soft light, saturated but balanced color, and small details that reward close inspection. It aims for the *feel* of a polished animated film, within what a solo developer can build and run in real time in a browser.
+RepoFable is a warm, Pixar-inspired 3D cartoon world: rounded shapes, soft light, saturated but balanced color, and small details that reward close inspection. It aims for the *feel* of a polished animated film, within what a solo developer can build and run in real time in a browser.
 
 We are inspired by the general look of modern 3D animation. We do not copy any studio's characters, props, logos, or recognizable designs, and we avoid naming any film or studio in the product.
 

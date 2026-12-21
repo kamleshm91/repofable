@@ -1,4 +1,4 @@
-# Codeville — MVP Scope
+# RepoFable — MVP Scope
 
 The MVP is the smallest version that delivers the core promise: **paste a public GitHub URL, see your repo as a cozy 3D town, zoom down to a real function's source code.**
 
