@@ -107,6 +107,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | asset kit A (in progress) | Created `blender/` (scripts, common, previews, exports, archive, README, `build_all.py`). Cottage a/b/c built with far LODs, Draco GLBs with `COLOR_0` + `_SLOT`, sockets. Near tris 2338 / 3004 / 3528 (budget 3000; b and c over), far 76. Paused for review; no app integration yet. |
 | 2026-12-21 | overhaul 7 | Readable History, Share link, Save PNG and search box under a dark OS theme (explicit text colors). 357 tests. (D-027) |
 | 2026-12-21 | overhaul 6 | Entry tower with rainbow cone, bigger market square, groves instead of scattered trees, four plaza lamps, fixed inside-out stall and awning faces in the kit. 355 tests. (D-027) |
 | 2026-12-21 | overhaul 5 | Smooth toon ramp, saturated palette, N8AO on high, shadows limited to the focus area. (D-027) |

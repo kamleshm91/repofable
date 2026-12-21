@@ -85,3 +85,12 @@ RepoFable will not retain users through the town alone. The pull comes from hist
 
 ## 10. Out of scope for now
 Multiplayer, user accounts, AI features, editing code, private repositories, languages beyond JS/TS/Python, mobile-native app, monetization. See `mvp-scope.md`.
+
+
+## 11. Walk mode (D-028)
+Setting: storybook European countryside, with rolling hills, a winding river with stone and wooden bridges, a market plaza, a castle-like town hall tower for the entry file, and a distant hill and forest ring.
+- The player is a small original courier with a satchel. They start at the town square at golden hour.
+- Folder = neighborhood and street. Walking into a district is walking into a folder. File = house; a door leads inside. Class = floor (stairs). Function = room; its desk holds an open book showing the real code (also in the side panel).
+- Overview tools: minimap, full map, search-and-teleport, folder breadcrumb as a floating signpost, aerial toggle.
+- Position, rotation and time of day live in the URL.
+- Life is quiet and local: animals, smoke, birds, villagers; simulated only in loaded chunks.

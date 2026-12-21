@@ -155,3 +155,12 @@ GITHUB_TOKEN=            # required for decent rate limits
 CACHE_DIR=.cache         # optional
 MAX_FILES=5000           # optional
 ```
+
+
+## 13. Streamed world (D-028)
+- Layout stays whole-repo and cheap (data only). Only rendering is streamed.
+- `src/world/stream/`: a pure chunk grid (`chunkIndex.ts`, 32 x 32 unit cells holding lots, districts, roads, decor, landmarks), ring selection with hysteresis (`rings.ts`: ring 0-1 near, ring 2 mid, ring 3 far, beyond that the skyline), a time-sliced job queue (`scheduler.ts`, strict ms budget per frame), and collision footprints (`collision.ts`: building rectangles, fences, water edges; circle-vs-rectangle sliding).
+- Rendering per chunk uses one InstancedMesh per asset type, pooled; chunk disposal frees geometries, materials and textures it owns. Shared materials. Fade-in on load.
+- Animals and NPCs simulate only inside loaded chunks.
+- State in zustand: player pose, quality tier, time of day; URL carries `p` (x,z), `r` (rotation) and `tod`.
+- Determinism is unchanged: no `Math.random()` in layout or world generation.

@@ -44,6 +44,9 @@ The MVP is the smallest version that delivers the core promise: **paste a public
 - Caching by commit SHA, rate limit handling, friendly errors
 - Deployed demo with example repos
 
+## Walk mode (core since D-028)
+A small original courier character walks a streamed village: folders are neighborhoods, files are houses (doors lead inside), classes are floors, functions are rooms. Only the chunks near the player are rendered. Orbit/zoom navigation, search, the code panel and a map stay. Details: `phases.md` milestones M1 to M8.
+
 ## Out of scope (not in v1)
 - Private repositories and OAuth
 - User accounts, saved towns, and favorites
@@ -52,13 +55,11 @@ The MVP is the smallest version that delivers the core promise: **paste a public
 - Editing code or committing changes
 - Languages beyond JavaScript, TypeScript, and Python
 - Other hosts (GitLab, Bitbucket) and local folder or ZIP upload
-- Full walk mode with a third-person character
 - Pull request and CI visualization
 - Native mobile apps and VR
 - Monetization and billing
 
 ## Stretch (only after v1 ships)
-- Walk mode
 - Open PRs as buildings under inspection and CI status near the town hall
 - Code-health overlay
 - ZIP upload

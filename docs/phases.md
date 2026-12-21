@@ -246,3 +246,15 @@ Done when
 - [ ] A new user can go from landing page to reading a function in under a minute.
 - [ ] Lighthouse performance on the landing page is acceptable, and the scene loads progressively.
 - [ ] Deployed, with the demo repos working.
+
+
+## Walk-mode program (D-028)
+Each milestone ends with typecheck, lint and tests green, measured numbers, and a commit.
+- **M1 Streaming engine on grey boxes:** chunk index, rings with hysteresis, time-sliced loading, player capsule with collision, minimap, performance proof on a 3,000-file repo. Done when: chunk, ring and collision tests pass; rendered chunk count stays bounded as the player crosses a 3,000-file town.
+- **M2 Character, camera and controls:** original courier, all animations, third-person camera with collision, keyboard, click-to-walk, gamepad, touch.
+- **M3 Terrain, sky, water, roads, lighting, post-processing.**
+- **M4 Building kit, town hall, landmarks:** 6+ variants per archetype, LODs, placed from layout data.
+- **M5 Nature, props, village life, animals, ambient animation.**
+- **M6 Interiors by doors, in-world code books, code panel, search-and-teleport.**
+- **M7 Day and night, history wear, share links, quality tiers, mobile.**
+- **M8 Polish pass** with screenshots at five spots, profiling, README screenshots.
