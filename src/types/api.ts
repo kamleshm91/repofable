@@ -26,3 +26,11 @@ export interface FileResponse {
   content: string;
   truncated: boolean;
 }
+
+export interface BranchesResponse {
+  defaultBranch: string;
+  /** The default branch first, then the rest in alphabetical order. */
+  branches: string[];
+  /** True when the repository has more branches than were listed. */
+  truncated: boolean;
+}

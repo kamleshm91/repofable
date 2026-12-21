@@ -9,6 +9,8 @@ export interface GitHubApi {
   getCommitSha(owner: string, name: string, ref: string): Promise<string>;
   getTree(owner: string, name: string, sha: string): Promise<{ entries: RawTreeEntry[]; truncated: boolean }>;
   getFileText(owner: string, name: string, sha: string, path: string): Promise<string>;
+  /** Branch names, at most `limit`. Optional so existing fakes keep working. */
+  listBranches?(owner: string, name: string, limit: number): Promise<{ names: string[]; truncated: boolean }>;
 }
 
 interface HttpErrorLike {
@@ -118,6 +120,23 @@ export function createOctokitApi(opts: { token?: string } = {}): GitHubApi {
         return { entries, truncated: Boolean(data.truncated) };
       } catch (e) {
         throw mapGitHubError(e, { code: "NOT_FOUND", message: "The repository contents could not be found." });
+      }
+    },
+
+    async listBranches(owner, name, limit) {
+      try {
+        const names: string[] = [];
+        let truncated = false;
+        for await (const page of octokit.paginate.iterator(octokit.repos.listBranches, { owner, repo: name, per_page: 100 })) {
+          for (const b of page.data) names.push(b.name);
+          if (names.length >= limit) {
+            truncated = true;
+            break;
+          }
+        }
+        return { names: names.slice(0, limit), truncated };
+      } catch (e) {
+        throw mapGitHubError(e, { code: "PRIVATE_OR_MISSING", message: "Repository not found. It may not exist, or it may be private." });
       }
     },
 

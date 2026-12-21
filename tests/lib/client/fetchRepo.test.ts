@@ -69,3 +69,15 @@ describe("fetchRepo", () => {
     await expect(fetchRepo(URL_, { fetchImpl, signal: ac.signal })).rejects.toMatchObject({ name: "AbortError" });
   });
 });
+
+describe("fetchRepo ref", () => {
+  it("sends the chosen ref to the API", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (u: string) => {
+      urls.push(u);
+      return new Response(JSON.stringify({ error: { code: "REF_NOT_FOUND", message: "x" } }), { status: 404 });
+    }) as unknown as typeof fetch;
+    await fetchRepo("https://github.com/a/b", { ref: "feat/x", fetchImpl }).catch(() => {});
+    expect(urls[0]).toBe("/api/repo?url=https%3A%2F%2Fgithub.com%2Fa%2Fb&ref=feat%2Fx");
+  });
+});

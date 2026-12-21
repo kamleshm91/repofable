@@ -16,12 +16,12 @@ import { Tooltip } from "./Tooltip";
 import { TownLoader } from "./TownLoader";
 
 type State =
-  | { phase: "idle"; url: string; error: string | null }
-  | { phase: "loading"; url: string; stage: "fetching" | "building" }
-  | { phase: "ready"; url: string; repo: RepoModel; layout: LayoutModel; cached: boolean };
+  | { phase: "idle"; url: string; ref: string; error: string | null }
+  | { phase: "loading"; url: string; ref: string | null; stage: "fetching" | "building" }
+  | { phase: "ready"; url: string; ref: string | null; repo: RepoModel; layout: LayoutModel; cached: boolean };
 
 type Action =
-  | { type: "start"; url: string }
+  | { type: "start"; url: string; ref: string | null }
   | { type: "building" }
   | { type: "ready"; repo: RepoModel; layout: LayoutModel; cached: boolean }
   | { type: "fail"; message: string }
@@ -30,15 +30,15 @@ type Action =
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "start":
-      return { phase: "loading", url: action.url, stage: "fetching" };
+      return { phase: "loading", url: action.url, ref: action.ref, stage: "fetching" };
     case "building":
       return state.phase === "loading" ? { ...state, stage: "building" } : state;
     case "ready":
-      return { phase: "ready", url: state.url, repo: action.repo, layout: action.layout, cached: action.cached };
+      return { phase: "ready", url: state.url, ref: state.phase === "loading" ? state.ref : null, repo: action.repo, layout: action.layout, cached: action.cached };
     case "fail":
-      return { phase: "idle", url: state.url, error: action.message };
+      return { phase: "idle", url: state.url, ref: state.phase === "loading" ? (state.ref ?? "") : "", error: action.message };
     case "reset":
-      return { phase: "idle", url: action.url ?? "", error: null };
+      return { phase: "idle", url: action.url ?? "", ref: "", error: null };
   }
 }
 
@@ -46,20 +46,20 @@ const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
 
 function readParams() {
   const p = new URLSearchParams(window.location.search);
-  return { repo: p.get("repo"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", quality: p.get("quality") };
+  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", quality: p.get("quality") };
 }
 
 export function Explorer() {
-  const [state, dispatch] = useReducer(reducer, { phase: "idle", url: "", error: null } as State);
+  const [state, dispatch] = useReducer(reducer, { phase: "idle", url: "", ref: "", error: null } as State);
   const abort = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (url: string) => {
+  const load = useCallback(async (url: string, ref: string | null) => {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    dispatch({ type: "start", url });
+    dispatch({ type: "start", url, ref });
     try {
-      const { repo, cached } = await fetchRepo(url, { signal: controller.signal });
+      const { repo, cached } = await fetchRepo(url, { ref, signal: controller.signal });
       dispatch({ type: "building" });
       await paint(); // lets the "building" message render before the layout blocks the main thread
       if (controller.signal.aborted) return;
@@ -80,11 +80,13 @@ export function Explorer() {
   }, []);
 
   const submit = useCallback(
-    (url: string) => {
+    (url: string, ref?: string | null) => {
       const next = new URL(window.location.href);
       next.searchParams.set("repo", url);
+      if (ref) next.searchParams.set("ref", ref);
+      else next.searchParams.delete("ref");
       window.history.pushState(null, "", next);
-      void load(url);
+      void load(url, ref ?? null);
     },
     [load],
   );
@@ -93,6 +95,7 @@ export function Explorer() {
     abort.current?.abort();
     const next = new URL(window.location.href);
     next.searchParams.delete("repo");
+    next.searchParams.delete("ref");
     window.history.pushState(null, "", next);
     useWorldStore.getState().reset();
     dispatch({ type: "reset" });
@@ -101,8 +104,8 @@ export function Explorer() {
   // Opening ?repo=... (reload, shared link, back/forward) rebuilds the same town.
   useEffect(() => {
     const sync = () => {
-      const { repo } = readParams();
-      if (repo) void load(repo);
+      const { repo, ref } = readParams();
+      if (repo) void load(repo, ref);
       else {
         abort.current?.abort();
         dispatch({ type: "reset" });
@@ -125,7 +128,7 @@ export function Explorer() {
   const panelOpen = useWorldStore((s) => fileOf(s.focus) !== null);
   const flags = typeof window === "undefined" ? { stats: false, debug: false } : readParams();
 
-  if (state.phase === "idle") return <Landing key={state.url + (state.error ?? "")} initialUrl={state.url} error={state.error} onSubmit={submit} />;
+  if (state.phase === "idle") return <Landing key={state.url + state.ref + (state.error ?? "")} initialUrl={state.url} initialRef={state.ref} error={state.error} onSubmit={submit} />;
 
   if (state.phase === "loading") {
     return (
@@ -142,7 +145,7 @@ export function Explorer() {
   return (
     <div className="relative h-full w-full">
       <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
-      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} />
+      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} />
       <div
         // Centered over the visible town: when the code panel is open (md and up) it covers the right side.
         className={`pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2 ${panelOpen ? "md:left-[calc((100%-min(540px,48vw))/2)]" : ""}`}

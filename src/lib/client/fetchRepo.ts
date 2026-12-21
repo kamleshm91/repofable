@@ -1,6 +1,6 @@
 import { RepoError } from "@/lib/github/errors";
 import { parseRepoUrl } from "@/lib/github/url";
-import type { ApiErrorBody, RepoErrorCode, RepoModel, RepoResponse } from "@/types";
+import type { ApiErrorBody, BranchesResponse, RepoErrorCode, RepoModel, RepoResponse } from "@/types";
 
 /** A failure to load a repo, shaped for display. `NETWORK` means the request never got an answer. */
 export class RepoLoadFailure extends Error {
@@ -23,6 +23,8 @@ function isApiError(body: unknown): body is ApiErrorBody {
 }
 
 export interface FetchRepoOptions {
+  /** Branch, tag or commit. Without it the repository's default branch is used. */
+  ref?: string | null;
   signal?: AbortSignal;
   /** Injected in tests. */
   fetchImpl?: typeof fetch;
@@ -46,7 +48,8 @@ export async function fetchRepo(
   const doFetch = options.fetchImpl ?? fetch;
   let res: Response;
   try {
-    res = await doFetch(`/api/repo?url=${encodeURIComponent(url)}`, { signal: options.signal });
+    const query = `url=${encodeURIComponent(url)}${options.ref ? `&ref=${encodeURIComponent(options.ref)}` : ""}`;
+    res = await doFetch(`/api/repo?${query}`, { signal: options.signal });
   } catch (e) {
     if (options.signal?.aborted) throw e; // a cancelled request is not an error to show
     throw new RepoLoadFailure("NETWORK", NETWORK_MESSAGE);
@@ -78,4 +81,37 @@ export function describeFailure(error: RepoLoadFailure): string {
     return `${error.message} Try again in about ${wait}.`;
   }
   return error.message;
+}
+
+/** Branch names for a repository URL, for the pickers. Failures become RepoLoadFailure like every other client fetch. */
+export async function fetchBranches(url: string, options: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {}): Promise<BranchesResponse> {
+  try {
+    parseRepoUrl(url);
+  } catch (e) {
+    if (e instanceof RepoError) throw new RepoLoadFailure(e.code, e.message);
+    throw e;
+  }
+  const doFetch = options.fetchImpl ?? fetch;
+  let res: Response;
+  try {
+    res = await doFetch(`/api/branches?url=${encodeURIComponent(url)}`, { signal: options.signal });
+  } catch (e) {
+    if (options.signal?.aborted) throw e;
+    throw new RepoLoadFailure("NETWORK", NETWORK_MESSAGE);
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
+  }
+  if (!res.ok) {
+    if (isApiError(body)) throw new RepoLoadFailure(body.error.code, body.error.message, body.error.retryAfterSeconds);
+    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
+  }
+  const data = body as Partial<BranchesResponse> | null;
+  if (typeof data?.defaultBranch !== "string" || !Array.isArray(data.branches)) {
+    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
+  }
+  return { defaultBranch: data.defaultBranch, branches: data.branches.filter((b): b is string => typeof b === "string"), truncated: Boolean(data.truncated) };
 }

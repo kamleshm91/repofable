@@ -3,19 +3,25 @@
 import { useWorldStore } from "@/store/world";
 import type { RepoModel } from "@/types";
 import { QUALITIES, isQuality } from "@/world/quality";
+import { useState } from "react";
+import { useBranches } from "./useBranches";
 
 interface HudProps {
   repo: RepoModel;
   cached: boolean;
   showStats: boolean;
   onBack: () => void;
+  onSwitchBranch: (ref: string) => void;
 }
 
-export function Hud({ repo, cached, showStats, onBack }: HudProps) {
+export function Hud({ repo, cached, showStats, onBack, onSwitchBranch }: HudProps) {
   const fps = useWorldStore((s) => s.fps);
   const quality = useWorldStore((s) => s.quality);
   const setQuality = useWorldStore((s) => s.setQuality);
   const { stats } = repo;
+  const [picking, setPicking] = useState(false);
+  const branches = useBranches(repo.source.url, picking, 0);
+  const options = branches?.branches.includes(repo.source.ref) || !branches ? (branches?.branches ?? [repo.source.ref]) : [repo.source.ref, ...branches.branches];
   return (
     <>
       <div className="pointer-events-none absolute left-4 top-4 z-10 flex flex-col gap-1">
@@ -28,7 +34,25 @@ export function Hud({ repo, cached, showStats, onBack }: HudProps) {
               {repo.source.owner}/{repo.source.name}
             </div>
             <div className="text-xs text-slate-500">
-              {repo.source.ref}@{repo.source.sha.slice(0, 7)} · {stats.fileCount.toLocaleString("en-US")} files · {stats.folderCount.toLocaleString("en-US")} folders
+              <label className="sr-only" htmlFor="branch-select">
+                Branch
+              </label>
+              <select
+                id="branch-select"
+                data-testid="branch-select"
+                value={repo.source.ref}
+                onFocus={() => setPicking(true)}
+                onMouseDown={() => setPicking(true)}
+                onChange={(e) => onSwitchBranch(e.target.value)}
+                className="max-w-40 rounded border border-slate-200 bg-white px-1 py-0.5 text-xs text-slate-700"
+              >
+                {options.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+              @{repo.source.sha.slice(0, 7)} · {stats.fileCount.toLocaleString("en-US")} files · {stats.folderCount.toLocaleString("en-US")} folders
               {cached ? " · cached" : ""}
             </div>
           </div>

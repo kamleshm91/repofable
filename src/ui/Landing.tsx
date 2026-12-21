@@ -1,17 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { useBranches } from "./useBranches";
 
 const EXAMPLES = ["https://github.com/octocat/Hello-World", "https://github.com/pallets/flask", "https://github.com/vuejs/core"];
 
 interface LandingProps {
   initialUrl: string;
+  initialRef?: string;
   error: string | null;
-  onSubmit: (url: string) => void;
+  onSubmit: (url: string, ref?: string) => void;
 }
 
-export function Landing({ initialUrl, error, onSubmit }: LandingProps) {
+export function Landing({ initialUrl, initialRef = "", error, onSubmit }: LandingProps) {
   const [url, setUrl] = useState(initialUrl);
+  const [ref, setRef] = useState(initialRef);
+  const branches = useBranches(url);
   return (
     <div className="flex min-h-full flex-col items-center justify-center bg-gradient-to-b from-sky-200 to-emerald-100 px-6 py-16">
       <h1 className="text-5xl font-bold tracking-tight text-slate-900">RepoFable</h1>
@@ -20,7 +24,7 @@ export function Landing({ initialUrl, error, onSubmit }: LandingProps) {
         className="mt-8 flex w-full max-w-2xl flex-col gap-3 sm:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit(url.trim());
+          onSubmit(url.trim(), ref.trim() || undefined);
         }}
       >
         <label htmlFor="repo-url" className="sr-only">
@@ -41,6 +45,22 @@ export function Landing({ initialUrl, error, onSubmit }: LandingProps) {
           aria-describedby={error ? "repo-error" : undefined}
           className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base shadow-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-300"
         />
+        <label htmlFor="repo-ref" className="sr-only">
+          Branch, tag or commit
+        </label>
+        <input
+          id="repo-ref"
+          name="ref"
+          type="text"
+          list="repo-branches"
+          autoComplete="off"
+          spellCheck={false}
+          value={ref}
+          onChange={(e) => setRef(e.target.value)}
+          placeholder={branches ? `branch (default: ${branches.defaultBranch})` : "branch (optional)"}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-base shadow-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-300 sm:w-56"
+        />
+        <datalist id="repo-branches">{branches?.branches.map((b) => <option key={b} value={b} />)}</datalist>
         <button type="submit" className="rounded-xl bg-emerald-600 px-6 py-3 font-semibold text-white shadow hover:bg-emerald-700">
           Build town
         </button>
