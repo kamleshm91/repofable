@@ -18,6 +18,8 @@ Extra query flags: `&stats=1` shows an FPS meter, `&debug=1` exposes `window.__r
 
 Navigation: click the ground to step into a district, double-click to jump to the deepest one, click a house to focus it. `Esc` or the ↑ button goes up, the breadcrumb jumps to any level, and `/` focuses the search box.
 
+Clicking a house opens the source in a side panel (a full-screen overlay on phones): metadata, a symbol list that scrolls to and highlights the chosen lines, and links to the file or lines on GitHub at the exact commit.
+
 ## Scripts
 
 | Command | Purpose |

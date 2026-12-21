@@ -7,6 +7,7 @@ import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import { buildNav } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
+import { CodePanel } from "./CodePanel";
 import { Hud } from "./Hud";
 import { Landing } from "./Landing";
 import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
@@ -112,6 +113,7 @@ export function Explorer() {
 
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
   useEscapeUp();
+  const panelOpen = useWorldStore((s) => s.focus.kind === "building");
   const flags = typeof window === "undefined" ? { stats: false, debug: false } : readParams();
 
   if (state.phase === "idle") return <Landing key={state.url + (state.error ?? "")} initialUrl={state.url} error={state.error} onSubmit={submit} />;
@@ -132,11 +134,15 @@ export function Explorer() {
     <div className="relative h-full w-full">
       <TownLoader layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
       <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} />
-      <div className="pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
+      <div
+        // Centered over the visible town: when the code panel is open (md and up) it covers the right side.
+        className={`pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2 ${panelOpen ? "md:left-[calc((100%-min(540px,48vw))/2)]" : ""}`}
+      >
         <Breadcrumb />
         <SearchBox entries={entries!} />
       </div>
       <Tooltip entries={entries!} />
+      <CodePanel repo={state.repo} entries={entries!} />
     </div>
   );
 }

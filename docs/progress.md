@@ -3,10 +3,10 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 5 — Navigation and zoom levels (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0` to `phase-5`. Phase 4's FPS target still needs a manual check (see Known issues).
+- **Current phase:** Phase 6 — Code inspection panel (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0` to `phase-6`. Phase 4's FPS target still needs a manual check (see Known issues).
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 6 — Code inspection panel (read `docs/phases.md`). Selecting a building already sets `focus` in the store; the panel should react to `focus.kind === "building"`.
+- **Next step:** Start Phase 7 — Interiors (read `docs/phases.md`). Symbols are parsed per file on open (`src/lib/code/inspection.ts`) and kept in a session cache, not in the RepoModel (D-019); interiors need the same data, so reuse `inspectFile` and its cache.
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
@@ -15,7 +15,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - [x] Phase 3 — Layout engine
 - [x] Phase 4 — Grey-box town
 - [x] Phase 5 — Navigation and zoom levels
-- [ ] Phase 6 — Code inspection panel
+- [x] Phase 6 — Code inspection panel
 - [ ] Phase 7 — Interiors
 - [ ] Phase 8 — Stylized look (Pixar-inspired)
 - [ ] Phase 9 — Living world
@@ -42,6 +42,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 4 verified in headless Chrome (software WebGL): invalid URL and missing repo show alerts; flask town appears in about 3.4 s after page load (cached model); hovering a house shows the real file (checked `config.rst`, 29,006 bytes = 28.3 KB, against `/api/repo`); layout hash identical before and after reload; vscode (5,000 buildings) loads in about 2.7 s with 171 draw calls and 129k triangles; no page errors.
 - Phase 5: pure modules `src/world/{navigation,framing,search}.ts` (focus targets, parent/breadcrumb, click-to-next-level, fade rules, camera poses, tween sampling, file/folder search); store gained `focus`, `nav`, `focusOn`, `goUp` (`src/store/world.ts`); `CameraRig` in `src/world/Rig.tsx`; UI `src/ui/Navigation.tsx` (breadcrumb, up button, search box, Esc). 252 tests. Decision D-018 logged.
 - Phase 5 verified in headless Chrome on flask: click on ground focuses a district (breadcrumb `pallets/flask / tests`), repeat click goes one level deeper, double-click goes to the deepest, click on a house focuses it (`pallets/flask / docs / config.rst`), Esc x6 returns the camera exactly to the home pose, 25 rapid clicks and Escapes left finite camera values and camera y > 259, search `config.rst` + Enter flew to the house (target y 4.8), the root crumb flew back home, Esc inside the search box only clears it. Fading of unrelated districts seen in screenshots. No page errors.
+- Phase 6: `src/lib/code/{inspect,highlight,inspection}.ts` (symbol list, GitHub links, Shiki tokens, load-and-parse), `src/lib/client/fetchFile.ts` (typed errors, `FileCache`), `src/ui/CodePanel.tsx`, store `selectSymbol`. 269 tests. Decision D-019 logged.
+- Phase 6 verified in headless Chrome on flask: `src/flask/helpers.py` shows all 679 lines identical to `/api/file` (1,466 colored tokens, 22 symbols); clicking a symbol highlights exactly its lines (57-60 and 676-679) and scrolls them into view; the GitHub link pins the commit and `#L676-L679`; Esc closes; an `.html` file renders only DIV and SPAN elements with the markup as text; simulated BINARY_FILE shows a note with an Open on GitHub link; a simulated network failure shows an error and Try again loads the file; at 390 px width the panel fills the screen. No unexpected console errors.
 
 ## In progress
 Nothing.
@@ -78,9 +80,14 @@ Nothing.
 - Phase 5 deviation: scrolling in does NOT change the zoom level (D-018). Levels change by click, double-click, search, breadcrumb, Esc and the up button. Scroll only zooms the camera.
 - Phase 5: the "room" level and symbol search wait for Phases 6 and 7. Fading is instant, not animated. Camera flights were not timed in real time under software rendering.
 
+- Phase 6: symbols are not attached to `FileNode` (see D-019), so the tooltip and floors still come from size only until Phase 7 decides otherwise. Files over 200 KB or 4,000 lines show without colors; over 10,000 lines only the first 10,000 render. The 500 KB server cap still applies (`truncated`).
+- Phase 6: no real binary file was opened in the browser, because the ignore rules already drop images from the town. The binary path was checked with an intercepted response and the server side by unit tests.
+- Phase 6: symbol search (searching function names) is not done; the search box still covers files and folders.
+
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 6 | Added code panel: fetch and parse on open, Shiki tokens rendered as React text, symbol list with scroll and line highlight, GitHub links, loading/error/binary states, mobile overlay. 269 tests; browser-verified on flask (D-019). |
 | 2026-12-21 | 5 | Added focus state machine, eased interruptible camera flights, click and double-click focus, breadcrumb, Esc and up button, file and folder search, fading of unfocused districts. 252 tests; browser-verified on flask (D-018). |
 | 2026-12-21 | 4 | Built grey-box town: landing, loading and error states, InstancedMesh buildings (9 archetypes), district tiles, labels, map controls with limits, hover tooltip, shadow rig, FPS and debug flags. 234 tests; browser-verified on flask and vscode (D-017). |
 | 2026-12-21 | 3 | Built layout engine: hash32/mulberry32, two-level treemap, style rules, landmarks, streets, fit loop. 209 tests; 5,000 files in about 30 ms; real repos validated. Cap now keeps entry points (D-016). |

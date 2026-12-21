@@ -33,3 +33,23 @@ describe("world store", () => {
     expect(useWorldStore.getState()).toMatchObject({ hoverId: null, fps: null, pointer: { x: 0, y: 0 } });
   });
 });
+
+describe("symbol selection", () => {
+  it("is cleared by any change of focus", async () => {
+    const { layoutRepo } = await import("@/lib/layout");
+    const { buildNav } = await import("@/world/navigation");
+    const { smallRepo } = await import("../fixtures/repos");
+    const nav = buildNav(layoutRepo(smallRepo()), "x")!;
+    const s = useWorldStore.getState();
+    s.setNav(nav);
+    const file = [...nav.lots.keys()][0];
+    s.focusOn({ kind: "building", id: file });
+    useWorldStore.getState().selectSymbol("sym");
+    expect(useWorldStore.getState().selectedSymbolId).toBe("sym");
+    useWorldStore.getState().goUp();
+    expect(useWorldStore.getState().selectedSymbolId).toBeNull();
+    useWorldStore.getState().selectSymbol("sym2");
+    useWorldStore.getState().focusOn({ kind: "building", id: file });
+    expect(useWorldStore.getState().selectedSymbolId).toBeNull();
+  });
+});
