@@ -6,6 +6,5 @@ export interface WorldState {
   focusId: string | null;
   hoverId: string | null;
   selectedSymbolId: string | null;
-  timeIndex: number | null;
   quality: "high" | "medium" | "low";
 }

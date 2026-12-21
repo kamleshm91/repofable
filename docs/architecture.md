@@ -22,7 +22,7 @@ GitHub repo URL
         parse with tree-sitter → symbols → interior + code panel
 ```
 
-Key idea: the town is built from the cheap git tree (paths and sizes). Expensive data (file contents, symbols, history) is fetched lazily or enriched in the background.
+Key idea: the town is built from the cheap git tree (paths and sizes). Expensive data (file contents, symbols) is fetched lazily or enriched in the background.
 
 ## 2. Modules
 
@@ -50,10 +50,6 @@ Key idea: the town is built from the cheap git tree (paths and sizes). Expensive
 - Pure, deterministic, no DOM, no randomness except a seeded PRNG
 - Output is plain JSON, safe to cache and test with snapshots
 
-### lib/history
-- Commit list, per-file first-commit date, change counts
-- Produces `HistoryModel` and per-commit file sets for time travel
-
 ### world (React Three Fiber)
 - `<Town />` root scene, `<Districts />`, `<Buildings />` (instanced), `<Roads />`, `<Decor />`
 - `<Interior />` mounts only for the entered building
@@ -62,7 +58,7 @@ Key idea: the town is built from the cheap git tree (paths and sizes). Expensive
 
 ### ui
 - Landing page with URL input
-- HUD: breadcrumb, search, zoom controls, time slider
+- HUD: breadcrumb, search, zoom controls
 - `<CodePanel />` side panel
 - Loading and error states
 
@@ -80,9 +76,6 @@ Error codes: `INVALID_URL` 400, `INVALID_PARAM` 400, `NOT_FOUND` 404, `PRIVATE_O
 
 `GET /api/file?repo=<repoId>&path=<path>`
 → `200 { path, language, content, truncated: boolean }`. `repoId` must be `github:owner/name@sha`. Content over 500 KB is cut and `truncated` is true. Files over GitHub's 1 MB contents limit return `TOO_LARGE`; binary files return `BINARY_FILE`.
-
-`GET /api/history?repo=<repoId>` (Phase 10)
-→ `200 { history: HistoryModel }`
 
 Responses include the commit SHA so clients and caches key on immutable data.
 

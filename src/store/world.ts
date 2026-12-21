@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { DependencyLinks } from "@/lib/model/applyScan";
-import type { HistoryModel, WorldState } from "@/types";
+import type { WorldState } from "@/types";
 import type { InteriorLayout } from "@/world/interiorLayout";
 import { TOWN, focusIdOf, isValidTarget, parentOf, selectedSymbolOf, zoomLevelOf, type FocusTarget, type TownNav } from "@/world/navigation";
 
@@ -15,10 +15,6 @@ interface WorldStore extends WorldState {
   /** Lookup tables for the current town. Set when a town is shown, cleared on reset. */
   nav: TownNav | null;
   /** Night mode (a toggle in the HUD). It is a viewing preference, so it survives a reset like the quality tier. */
-  /** The commit window for the time slider, once loaded. `timeIndex` (null = latest) indexes its commits. */
-  history: HistoryModel | null;
-  setHistory: (history: HistoryModel | null) => void;
-  setTimeIndex: (index: number | null) => void;
   /** Import links between files, once a deep scan has run. */
   deps: { links: Map<string, DependencyLinks>; edgeCount: number } | null;
   setDeps: (deps: WorldStore["deps"]) => void;
@@ -63,7 +59,6 @@ const initial = {
   focusId: null,
   hoverId: null,
   selectedSymbolId: null,
-  timeIndex: null,
   quality: "high",
   pointer: { x: 0, y: 0 },
   fps: null,
@@ -75,11 +70,10 @@ const initial = {
   buildingModels: "kit",
   night: false,
   cycle: false,
-  history: null,
   deps: null,
   showDeps: false,
   reducedMotion: false,
-} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setQuality" | "setBuildingModels">;
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setNight" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setQuality" | "setBuildingModels">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -101,8 +95,6 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setDeps: (deps) => set({ deps }),
   setShowDeps: (showDeps) => set({ showDeps }),
-  setHistory: (history) => set({ history, timeIndex: null }),
-  setTimeIndex: (timeIndex) => set({ timeIndex }),
   setInterior: (interior) => set({ interior }),
   setWalk: (patch) => set((st) => ({ walk: { ...st.walk, ...patch } })),
   setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),

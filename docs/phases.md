@@ -198,6 +198,8 @@ Done when
 ---
 
 ## Phase 10 — Git history and time travel
+
+> **Removed (D-040).** The commit-history feature, its slider and its visuals were taken out of the product; this section is kept as a record only.
 **Goal:** watch the town grow.
 
 Tasks

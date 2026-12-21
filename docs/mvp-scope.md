@@ -36,9 +36,9 @@ The MVP is the smallest version that delivers the core promise: **paste a public
 - Pixar-inspired stylized look with a modular kit, toon-leaning materials, and warm lighting
 - Quality tiers with automatic fallback
 
-**History (late MVP)**
-- Time-travel slider with replay of commit history
+**Sharing**
 - Share link and PNG snapshot
+- Commit history and time travel were dropped (D-040)
 
 **Ops**
 - Caching by commit SHA, rate limit handling, friendly errors

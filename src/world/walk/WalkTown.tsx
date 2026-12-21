@@ -163,7 +163,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       </mesh>
       <ChunkRenderer layout={layout} onLots={onLots} glb={glb} />
       <Suspense fallback={null}>
-        {glb ? <GlbBuildings layout={layout} entries={entries} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
+        {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />

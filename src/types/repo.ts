@@ -1,5 +1,4 @@
 // Mirrors docs/data-model.md section 2. Change both together and log it in docs/decisions.md.
-import type { HistoryModel, FileGitStats } from "./history";
 import type { ImportRef, SymbolNode } from "./symbols";
 
 export type Language = "javascript" | "typescript" | "tsx" | "python" | "other";
@@ -19,7 +18,6 @@ export interface RepoModel {
   fetchedAt: string;
   root: FolderNode;
   stats: RepoStats;
-  history?: HistoryModel;
   /** Present once a deep scan has been applied (D-025). */
   deepScan?: { scannedFiles: number; resolvedImports: number };
 }
@@ -66,5 +64,4 @@ export interface FileNode {
   symbols?: SymbolNode[];
   imports?: ImportRef[];
   isEntryPoint?: boolean;
-  git?: FileGitStats;
 }

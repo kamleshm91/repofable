@@ -2,20 +2,6 @@ import { Octokit } from "@octokit/rest";
 import type { RawTreeEntry } from "@/lib/model/types";
 import { RepoError } from "./errors";
 
-export interface RawCommitFile {
-  path: string;
-  status: "added" | "modified" | "removed" | "renamed" | "copied" | "changed" | "unchanged";
-  previousPath?: string;
-}
-
-export interface RawCommit {
-  sha: string;
-  date: string;
-  author: string;
-  /** First line only. */
-  message: string;
-}
-
 /** The only GitHub operations the app needs. Tests implement this with fakes. */
 export interface GitHubApi {
   getRepo(owner: string, name: string): Promise<{ owner: string; name: string; defaultBranch: string; url: string }>;
@@ -23,10 +9,6 @@ export interface GitHubApi {
   getCommitSha(owner: string, name: string, ref: string): Promise<string>;
   getTree(owner: string, name: string, sha: string): Promise<{ entries: RawTreeEntry[]; truncated: boolean }>;
   getFileText(owner: string, name: string, sha: string, path: string): Promise<string>;
-  /** Newest-first commits reachable from `sha`, at most `limit`, without file lists. */
-  listCommits?(owner: string, name: string, sha: string, limit: number): Promise<{ commits: RawCommit[]; truncated: boolean }>;
-  /** Files one commit touched (GitHub reports at most 300). */
-  getCommitFiles?(owner: string, name: string, sha: string): Promise<RawCommitFile[]>;
   /** The commit's source as a gzipped tar stream (GitHub's tarball). For the optional deep scan. */
   getTarball?(owner: string, name: string, sha: string): Promise<AsyncIterable<Uint8Array>>;
   /** Branch names, at most `limit`. Optional so existing fakes keep working. */
@@ -158,39 +140,6 @@ export function createOctokitApi(opts: { token?: string } = {}): GitHubApi {
         return { names: names.slice(0, limit), truncated };
       } catch (e) {
         throw mapGitHubError(e, { code: "PRIVATE_OR_MISSING", message: "Repository not found. It may not exist, or it may be private." });
-      }
-    },
-
-    async listCommits(owner, name, sha, limit) {
-      try {
-        const commits: RawCommit[] = [];
-        let truncated = false;
-        for await (const page of octokit.paginate.iterator(octokit.repos.listCommits, { owner, repo: name, sha, per_page: 100 })) {
-          for (const c of page.data) {
-            commits.push({
-              sha: c.sha,
-              date: c.commit.author?.date ?? c.commit.committer?.date ?? "",
-              author: c.commit.author?.name ?? c.author?.login ?? "unknown",
-              message: c.commit.message.split("\n")[0].slice(0, 200),
-            });
-          }
-          if (commits.length > limit) {
-            truncated = true;
-            break;
-          }
-        }
-        return { commits: commits.slice(0, limit), truncated };
-      } catch (e) {
-        throw mapGitHubError(e, { code: "NOT_FOUND", message: "The commit history could not be found." });
-      }
-    },
-
-    async getCommitFiles(owner, name, sha) {
-      try {
-        const { data } = await octokit.repos.getCommit({ owner, repo: name, ref: sha });
-        return (data.files ?? []).map((f) => ({ path: f.filename, status: f.status as RawCommitFile["status"], previousPath: f.previous_filename }));
-      } catch (e) {
-        throw mapGitHubError(e, { code: "NOT_FOUND", message: "A commit in the history could not be found." });
       }
     },
 

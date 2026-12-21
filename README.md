@@ -44,7 +44,6 @@ Branches: type a branch, tag or commit in the box next to the URL on the first p
 
 Deep scan: the Deep scan button (top left) has the server read the whole source archive, so buildings get their real sizes and the files' imports become links. Select a file to see blue arches to what it imports and orange arches from what imports it, or tick Show all dependencies.
 
-Time travel: the History button (bottom center) loads the latest 100 commits. Drag the slider or press Play; new files appear as saplings, files changed often wear scaffolding, files untouched in the window grow moss. Share link copies an address that restores the repo, branch, commit and where you were looking; Save PNG downloads the current view. A GitHub token is needed on the server for this (one API call per commit).
 
 Graphics: `?quality=high|medium|low` picks a tier and locks it (otherwise it starts from the device and drops automatically if the frame rate stays under 30). The Quality select in the corner does the same.
 

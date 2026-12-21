@@ -78,7 +78,7 @@ Default for the MVP: build for A, keep B possible through search and the code pa
 
 ## 9. Retention hooks
 RepoFable will not retain users through the town alone. The pull comes from history and discovery:
-- Time travel: watch the town grow commit by commit.
+- ~~Time travel~~ (dropped, D-040).
 - "Your repo through the years" replay.
 - Shareable town snapshots and links.
 - Hidden details to discover (an old abandoned house, the oldest tree, the busiest construction site).

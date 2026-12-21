@@ -16,8 +16,8 @@ import { Hud, type ScanUi } from "./Hud";
 import { Landing } from "./Landing";
 import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
 import { SceneBoundary } from "./SceneBoundary";
+import { ShareBar } from "./ShareBar";
 import { ShortcutsOverlay } from "./ShortcutsOverlay";
-import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
 import { Minimap } from "./Minimap";
 import { WalkOverlay } from "./WalkOverlay";
@@ -103,7 +103,6 @@ export function Explorer() {
       next.searchParams.set("repo", url);
       if (ref) next.searchParams.set("ref", ref);
       else next.searchParams.delete("ref");
-      next.searchParams.delete("t");
       next.searchParams.delete("f");
       window.history.pushState(null, "", next);
       void load(url, ref ?? null);
@@ -144,7 +143,6 @@ export function Explorer() {
     const next = new URL(window.location.href);
     next.searchParams.delete("repo");
     next.searchParams.delete("ref");
-    next.searchParams.delete("t");
     next.searchParams.delete("f");
     window.history.pushState(null, "", next);
     useWorldStore.getState().reset();
@@ -187,11 +185,6 @@ export function Explorer() {
       const f = focusToParam(s.focus);
       if (f) url.searchParams.set("f", f);
       else url.searchParams.delete("f");
-      // Until the history has loaded, `t` belongs to the link being opened, so leave it alone.
-      if (s.history) {
-        if (s.timeIndex !== null) url.searchParams.set("t", String(s.timeIndex));
-        else url.searchParams.delete("t");
-      }
       const next = url.toString();
       if (next === last || next === window.location.href) return;
       last = next;
@@ -249,7 +242,7 @@ export function Explorer() {
         <Breadcrumb />
         <SearchBox entries={entries!} />
       </div>
-      <Timeline key={state.repo.id} repo={state.repo} />
+      <ShareBar repo={state.repo} />
       {!flags.walk && <Hints />}
       <ShortcutsOverlay />
       <DependencyCard entries={entries!} />

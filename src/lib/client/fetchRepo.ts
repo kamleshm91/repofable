@@ -1,6 +1,6 @@
 import { RepoError } from "@/lib/github/errors";
 import { parseRepoUrl } from "@/lib/github/url";
-import type { ApiErrorBody, BranchesResponse, HistoryModel, RepoErrorCode, RepoModel, RepoResponse, ScanResponse } from "@/types";
+import type { ApiErrorBody, BranchesResponse, RepoErrorCode, RepoModel, RepoResponse, ScanResponse } from "@/types";
 
 /** A failure to load a repo, shaped for display. `NETWORK` means the request never got an answer. */
 export class RepoLoadFailure extends Error {
@@ -114,43 +114,6 @@ export async function fetchBranches(url: string, options: { signal?: AbortSignal
     throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
   }
   return { defaultBranch: data.defaultBranch, branches: data.branches.filter((b): b is string => typeof b === "string"), truncated: Boolean(data.truncated) };
-}
-
-/** The commit window for the time slider, through `/api/history`. Failures are RepoLoadFailure, like every other fetch. */
-export async function fetchHistory(
-  url: string,
-  options: { ref?: string | null; limit?: number; signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
-): Promise<HistoryModel> {
-  try {
-    parseRepoUrl(url);
-  } catch (e) {
-    if (e instanceof RepoError) throw new RepoLoadFailure(e.code, e.message);
-    throw e;
-  }
-  const doFetch = options.fetchImpl ?? fetch;
-  const query = `url=${encodeURIComponent(url)}${options.ref ? `&ref=${encodeURIComponent(options.ref)}` : ""}${options.limit ? `&limit=${options.limit}` : ""}`;
-  let res: Response;
-  try {
-    res = await doFetch(`/api/history?${query}`, { signal: options.signal });
-  } catch (e) {
-    if (options.signal?.aborted) throw e;
-    throw new RepoLoadFailure("NETWORK", NETWORK_MESSAGE);
-  }
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
-  }
-  if (!res.ok) {
-    if (isApiError(body)) throw new RepoLoadFailure(body.error.code, body.error.message, body.error.retryAfterSeconds);
-    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
-  }
-  const history = (body as { history?: HistoryModel } | null)?.history;
-  if (!history || !Array.isArray(history.commits) || typeof history.firstSeen !== "object") {
-    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
-  }
-  return history;
 }
 
 /** The deep scan through `/api/scan`: the server downloads the source archive and reads every supported file. Can take a while. */

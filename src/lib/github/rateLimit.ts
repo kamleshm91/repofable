@@ -1,7 +1,7 @@
 import { RepoError } from "./errors";
 
 /** Requests per minute per client, by how costly the route is (a scan downloads a whole archive; a file read is one call). */
-export const LIMITS = { repo: 20, file: 90, branches: 30, history: 6, scan: 3 } as const;
+export const LIMITS = { repo: 20, file: 90, branches: 30, scan: 3 } as const;
 export type LimitKind = keyof typeof LIMITS;
 
 interface Bucket {

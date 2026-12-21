@@ -162,6 +162,8 @@ Every data-driven item has one rule, so a viewer can learn to read it. Placement
 Not done: saplings and mature trees need file age, which arrives with the Phase 10 history data; ambient sound (optional) was skipped; water movement is limited to the fountain's static water.
 
 ## 10. History visuals (Phase 10)
+
+> **Removed (D-040).** The commit-history feature, its slider and its visuals were taken out of the product; this section is kept as a record only.
 | Visual | Meaning |
 |---|---|
 | House missing | The file did not exist yet at the chosen commit. |

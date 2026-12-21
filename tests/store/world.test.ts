@@ -5,7 +5,7 @@ beforeEach(() => useWorldStore.getState().reset());
 
 describe("world store", () => {
   it("starts at the town level with nothing hovered", () => {
-    expect(useWorldStore.getState()).toMatchObject({ zoomLevel: "town", focusId: null, hoverId: null, selectedSymbolId: null, timeIndex: null, quality: "high" });
+    expect(useWorldStore.getState()).toMatchObject({ zoomLevel: "town", focusId: null, hoverId: null, selectedSymbolId: null, quality: "high" });
   });
 
   it("sets hover with the pointer position", () => {

@@ -32,7 +32,6 @@ export interface RepoModel {
   fetchedAt: string;          // ISO timestamp
   root: FolderNode;
   stats: RepoStats;
-  history?: HistoryModel;
   deepScan?: { scannedFiles: number; resolvedImports: number };   // set once a deep scan was applied (D-025)
 }
 
@@ -189,36 +188,9 @@ export interface DecorPlacement {
 }
 ```
 
-## 5. History model (Phase 10)
+## 5. History model (removed)
 
-```ts
-export interface HistoryModel {
-  commits: CommitSummary[];                    // oldest first
-  firstSeen: Record<string, number>;           // fileId -> commit index
-  lastChanged: Record<string, number>;         // fileId -> commit index
-  removedAt?: Record<string, number>;          // fileId -> commit index
-  fileStats: Record<string, FileGitStats>;     // path -> stats, files touched in the window only
-  truncated: boolean;                          // true if only a window of history was loaded
-}
-// Records are keyed by file path, not file id (D-024).
-
-export interface CommitSummary {
-  sha: string;
-  date: string;                                // ISO
-  author: string;
-  message: string;                             // first line
-  added: string[];                             // file paths
-  modified: string[];
-  removed: string[];
-}
-
-export interface FileGitStats {
-  firstCommitIndex: number;
-  lastCommitIndex: number;
-  commitCount: number;
-  authorCount: number;
-}
-```
+The commit-history feature and its `HistoryModel` were removed (D-040).
 
 ## 6. UI state (not persisted, not part of RepoModel)
 

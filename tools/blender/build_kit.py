@@ -444,21 +444,6 @@ def make_cloud():
     return p, []
 
 
-def make_scaffold():
-    """A wooden frame of poles, rails and a plank deck around a unit box, for houses under heavy change."""
-    p = Piece("scaffold")
-    pole, plank = "#b07a4c", "#d3a56f"
-    for sx in (-0.5, 0.5):
-        for sz in (-0.5, 0.5):
-            box(p, sx - 0.02, sx + 0.02, -0.5, 0.52, sz - 0.02, sz + 0.02, pole)
-    for y in (-0.12, 0.26):
-        for sz in (-0.5, 0.5):
-            box(p, -0.5, 0.5, y, y + 0.025, sz - 0.015, sz + 0.015, plank)
-        for sx in (-0.5, 0.5):
-            box(p, sx - 0.015, sx + 0.015, y, y + 0.025, -0.5, 0.5, plank)
-    return p, []
-
-
 def finish(piece, occluders):
     """Bakes ambient occlusion into a vertex color layer and returns the Blender object."""
     bm = piece.bm
@@ -550,7 +535,7 @@ def ao_for(bm, occluder_names, strength=AO_STRENGTH):
 def main():
     out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "kit.glb"
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_dormer, make_porch, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall, make_well, make_fountain, make_flowerbed, make_animal, make_cloud, make_scaffold]
+    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_dormer, make_porch, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall, make_well, make_fountain, make_flowerbed, make_animal, make_cloud]
     for build in builders:
         piece, occluders = build()
         finish(piece, occluders)
