@@ -32,7 +32,8 @@ export interface RepoModel {
   fetchedAt: string;          // ISO timestamp
   root: FolderNode;
   stats: RepoStats;
-  history?: HistoryModel;     // Phase 10
+  history?: HistoryModel;
+  deepScan?: { scannedFiles: number; resolvedImports: number };   // set once a deep scan was applied (D-025)
 }
 
 export interface RepoStats {

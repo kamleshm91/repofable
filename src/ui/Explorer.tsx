@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import { RepoLoadFailure, describeFailure, fetchRepo } from "@/lib/client/fetchRepo";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { RepoLoadFailure, describeFailure, fetchRepo, fetchScan } from "@/lib/client/fetchRepo";
+import { applyScan, buildDependencyGraph } from "@/lib/model/applyScan";
 import { hash32, layoutRepo } from "@/lib/layout";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
@@ -9,7 +10,8 @@ import { isQuality, pickInitialQuality } from "@/world/quality";
 import { buildNav, fileOf, focusFromParam, focusToParam } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
 import { CodePanel } from "./CodePanel";
-import { Hud } from "./Hud";
+import { DependencyCard } from "./DependencyCard";
+import { Hud, type ScanUi } from "./Hud";
 import { Landing } from "./Landing";
 import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
 import { Timeline } from "./Timeline";
@@ -25,6 +27,7 @@ type Action =
   | { type: "start"; url: string; ref: string | null }
   | { type: "building" }
   | { type: "ready"; repo: RepoModel; layout: LayoutModel; cached: boolean }
+  | { type: "rescanned"; repo: RepoModel; layout: LayoutModel }
   | { type: "fail"; message: string }
   | { type: "reset"; url?: string };
 
@@ -36,6 +39,8 @@ function reducer(state: State, action: Action): State {
       return state.phase === "loading" ? { ...state, stage: "building" } : state;
     case "ready":
       return { phase: "ready", url: state.url, ref: state.phase === "loading" ? state.ref : null, repo: action.repo, layout: action.layout, cached: action.cached };
+    case "rescanned":
+      return state.phase === "ready" ? { ...state, repo: action.repo, layout: action.layout } : state;
     case "fail":
       return { phase: "idle", url: state.url, ref: state.phase === "loading" ? (state.ref ?? "") : "", error: action.message };
     case "reset":
@@ -53,9 +58,13 @@ function readParams() {
 export function Explorer() {
   const [state, dispatch] = useReducer(reducer, { phase: "idle", url: "", ref: "", error: null } as State);
   const abort = useRef<AbortController | null>(null);
+  const scanAbort = useRef<AbortController | null>(null);
+  const [scanUi, setScanUi] = useState<ScanUi>({ status: "idle" });
 
   const load = useCallback(async (url: string, ref: string | null) => {
     abort.current?.abort();
+    scanAbort.current?.abort();
+    setScanUi({ status: "idle" });
     const controller = new AbortController();
     abort.current = controller;
     dispatch({ type: "start", url, ref });
@@ -97,8 +106,36 @@ export function Explorer() {
     [load],
   );
 
+  // The deep scan runs on the server; the town stays usable meanwhile, and the new town replaces the old one when it arrives.
+  const scan = useCallback(async (repo: RepoModel) => {
+    scanAbort.current?.abort();
+    const controller = new AbortController();
+    scanAbort.current = controller;
+    setScanUi({ status: "running" });
+    try {
+      const result = await fetchScan(repo.source.url, { ref: repo.source.ref, signal: controller.signal });
+      const scanned = applyScan(repo, result);
+      if (!scanned) throw new RepoLoadFailure("UPSTREAM_ERROR", "The scan was for a different version of the repository. Please try again.");
+      await paint();
+      if (controller.signal.aborted) return;
+      const layout = layoutRepo(scanned, { aspect: window.innerWidth / Math.max(1, window.innerHeight) });
+      const store = useWorldStore.getState();
+      const before = store.focus;
+      store.setNav(buildNav(layout, `${scanned.source.owner}/${scanned.source.name}`));
+      const graph = buildDependencyGraph(scanned);
+      store.setDeps(graph);
+      store.focusOn(before); // ignored if that target no longer exists
+      dispatch({ type: "rescanned", repo: scanned, layout });
+      setScanUi({ status: "done", files: result.scannedFiles, links: graph.edgeCount });
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setScanUi({ status: "error", message: e instanceof RepoLoadFailure ? describeFailure(e) : "The deep scan failed." });
+    }
+  }, []);
+
   const back = useCallback(() => {
     abort.current?.abort();
+    scanAbort.current?.abort();
     const next = new URL(window.location.href);
     next.searchParams.delete("repo");
     next.searchParams.delete("ref");
@@ -128,6 +165,7 @@ export function Explorer() {
     return () => {
       window.removeEventListener("popstate", sync);
       abort.current?.abort();
+      scanAbort.current?.abort();
     };
   }, [load]);
 
@@ -177,7 +215,7 @@ export function Explorer() {
   return (
     <div className="relative h-full w-full">
       <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
-      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} />
+      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} />
       <div
         // Centered over the visible town: when the code panel is open (md and up) it covers the right side.
         className={`pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2 ${panelOpen ? "md:left-[calc((100%-min(540px,48vw))/2)]" : ""}`}
@@ -186,6 +224,7 @@ export function Explorer() {
         <SearchBox entries={entries!} />
       </div>
       <Timeline key={state.repo.id} repo={state.repo} />
+      <DependencyCard entries={entries!} />
       <Tooltip entries={entries!} />
       <CodePanel repo={state.repo} entries={entries!} />
     </div>

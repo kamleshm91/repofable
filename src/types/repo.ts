@@ -20,6 +20,8 @@ export interface RepoModel {
   root: FolderNode;
   stats: RepoStats;
   history?: HistoryModel;
+  /** Present once a deep scan has been applied (D-025). */
+  deepScan?: { scannedFiles: number; resolvedImports: number };
 }
 
 export interface RepoStats {

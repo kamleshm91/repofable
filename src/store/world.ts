@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DependencyLinks } from "@/lib/model/applyScan";
 import type { HistoryModel, WorldState } from "@/types";
 import type { InteriorLayout } from "@/world/interiorLayout";
 import { TOWN, focusIdOf, isValidTarget, parentOf, selectedSymbolOf, zoomLevelOf, type FocusTarget, type TownNav } from "@/world/navigation";
@@ -18,6 +19,12 @@ interface WorldStore extends WorldState {
   history: HistoryModel | null;
   setHistory: (history: HistoryModel | null) => void;
   setTimeIndex: (index: number | null) => void;
+  /** Import links between files, once a deep scan has run. */
+  deps: { links: Map<string, DependencyLinks>; edgeCount: number } | null;
+  setDeps: (deps: WorldStore["deps"]) => void;
+  /** Draw every dependency, not only the selected file's. */
+  showDeps: boolean;
+  setShowDeps: (show: boolean) => void;
   night: boolean;
   setNight: (night: boolean) => void;
   setNav: (nav: TownNav | null) => void;
@@ -54,7 +61,9 @@ const initial = {
   qualityLocked: false,
   night: false,
   history: null,
-} as const satisfies Omit<WorldStore, "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
+  deps: null,
+  showDeps: false,
+} as const satisfies Omit<WorldStore, "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -71,6 +80,8 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
   setNight: (night) => set({ night }),
+  setDeps: (deps) => set({ deps }),
+  setShowDeps: (showDeps) => set({ showDeps }),
   setHistory: (history) => set({ history, timeIndex: null }),
   setTimeIndex: (timeIndex) => set({ timeIndex }),
   setInterior: (interior) => set({ interior }),

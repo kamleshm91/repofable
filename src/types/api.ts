@@ -34,3 +34,19 @@ export interface BranchesResponse {
   /** True when the repository has more branches than were listed. */
   truncated: boolean;
 }
+
+/** What a deep scan found for one file. Imports are already resolved to repository paths where possible. */
+export interface ScanFile {
+  loc: number;
+  symbolCount: number;
+  imports: import("./symbols").ImportRef[];
+}
+
+export interface ScanResponse {
+  /** The commit that was scanned, so a result is never applied to a different commit's model. */
+  sha: string;
+  files: Record<string, ScanFile>;
+  scannedFiles: number;
+  /** Files that were supported but not parsed (too large, unreadable, or in a collection). */
+  skippedFiles: number;
+}

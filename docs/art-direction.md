@@ -168,3 +168,13 @@ Not done: saplings and mature trees need file age, which arrives with the Phase 
 | Scaffolding | Changed at least twice in the last 10 commits up to the chosen one (high churn). |
 | Moss on the walls | Stood before the window and no commit in the window touched it (old and stable). |
 Files that were deleted are not drawn: the town is the layout of the current commit, and a deleted file has no lot in it. The slider only hides, scales or tints houses, so nothing moves.
+
+## 11. Dependency visuals (Phase 11)
+| Visual | Meaning |
+|---|---|
+| Blue arched bridge | From the selected file to a file it imports. |
+| Orange arched bridge | From a file that imports the selected file, to it. |
+| House leaning blue / orange / violet | The file is imported by / imports / both with the selected file. |
+| Faint grey-blue arches | "Show all dependencies": every import link, thinned evenly to 4,000 / 2,000 / 600 by tier. |
+| Taller or shorter buildings after a scan | Heights and floors now come from real symbol counts (the layout reads `symbolCount`, D-016). |
+Bridges are arches, not roads on the ground, so they cross districts without cutting through houses. Imports of outside packages are not drawn.

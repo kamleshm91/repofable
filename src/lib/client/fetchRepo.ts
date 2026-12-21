@@ -1,6 +1,6 @@
 import { RepoError } from "@/lib/github/errors";
 import { parseRepoUrl } from "@/lib/github/url";
-import type { ApiErrorBody, BranchesResponse, HistoryModel, RepoErrorCode, RepoModel, RepoResponse } from "@/types";
+import type { ApiErrorBody, BranchesResponse, HistoryModel, RepoErrorCode, RepoModel, RepoResponse, ScanResponse } from "@/types";
 
 /** A failure to load a repo, shaped for display. `NETWORK` means the request never got an answer. */
 export class RepoLoadFailure extends Error {
@@ -151,4 +151,35 @@ export async function fetchHistory(
     throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
   }
   return history;
+}
+
+/** The deep scan through `/api/scan`: the server downloads the source archive and reads every supported file. Can take a while. */
+export async function fetchScan(url: string, options: { ref?: string | null; signal?: AbortSignal; fetchImpl?: typeof fetch } = {}): Promise<ScanResponse> {
+  try {
+    parseRepoUrl(url);
+  } catch (e) {
+    if (e instanceof RepoError) throw new RepoLoadFailure(e.code, e.message);
+    throw e;
+  }
+  const doFetch = options.fetchImpl ?? fetch;
+  let res: Response;
+  try {
+    res = await doFetch(`/api/scan?url=${encodeURIComponent(url)}${options.ref ? `&ref=${encodeURIComponent(options.ref)}` : ""}`, { signal: options.signal });
+  } catch (e) {
+    if (options.signal?.aborted) throw e;
+    throw new RepoLoadFailure("NETWORK", NETWORK_MESSAGE);
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
+  }
+  if (!res.ok) {
+    if (isApiError(body)) throw new RepoLoadFailure(body.error.code, body.error.message, body.error.retryAfterSeconds);
+    throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
+  }
+  const scan = (body as { scan?: ScanResponse } | null)?.scan;
+  if (!scan || typeof scan.sha !== "string" || typeof scan.files !== "object") throw new RepoLoadFailure("UPSTREAM_ERROR", "The server sent an unexpected response. Please try again.");
+  return scan;
 }

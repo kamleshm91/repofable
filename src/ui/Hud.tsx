@@ -12,12 +12,18 @@ interface HudProps {
   showStats: boolean;
   onBack: () => void;
   onSwitchBranch: (ref: string) => void;
+  scan: ScanUi;
+  onScan: () => void;
 }
 
-export function Hud({ repo, cached, showStats, onBack, onSwitchBranch }: HudProps) {
+export type ScanUi = { status: "idle" } | { status: "running" } | { status: "done"; files: number; links: number } | { status: "error"; message: string };
+
+export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onScan }: HudProps) {
   const fps = useWorldStore((s) => s.fps);
   const quality = useWorldStore((s) => s.quality);
   const setQuality = useWorldStore((s) => s.setQuality);
+  const showDeps = useWorldStore((s) => s.showDeps);
+  const setShowDeps = useWorldStore((s) => s.setShowDeps);
   const night = useWorldStore((s) => s.night);
   const setNight = useWorldStore((s) => s.setNight);
   const { stats } = repo;
@@ -58,6 +64,29 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch }: HudProp
               {cached ? " · cached" : ""}
             </div>
           </div>
+        </div>
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-1.5 text-xs shadow">
+          {scan.status === "done" ? (
+            <>
+              <span data-testid="scan-done" className="text-slate-600">
+                Scanned {scan.files.toLocaleString("en-US")} files · {scan.links.toLocaleString("en-US")} links
+              </span>
+              <label className="flex items-center gap-1 text-slate-700">
+                <input type="checkbox" data-testid="show-deps" checked={showDeps} onChange={(e) => setShowDeps(e.target.checked)} />
+                Show all dependencies
+              </label>
+            </>
+          ) : (
+            <button type="button" data-testid="scan-button" disabled={scan.status === "running"} onClick={onScan} className="rounded bg-sky-600 px-2 py-1 font-medium text-white hover:bg-sky-700 disabled:opacity-60">
+              {scan.status === "running" ? "Scanning…" : "🔍 Deep scan"}
+            </button>
+          )}
+          {scan.status === "idle" && <span className="text-slate-500">exact sizes and import links</span>}
+          {scan.status === "error" && (
+            <span role="alert" className="text-red-700">
+              {scan.message}
+            </span>
+          )}
         </div>
         {stats.truncated && (
           <div className="pointer-events-auto max-w-sm rounded-lg bg-amber-100/95 px-3 py-2 text-xs text-amber-900 shadow" role="note">

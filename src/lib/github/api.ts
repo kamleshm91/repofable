@@ -27,6 +27,8 @@ export interface GitHubApi {
   listCommits?(owner: string, name: string, sha: string, limit: number): Promise<{ commits: RawCommit[]; truncated: boolean }>;
   /** Files one commit touched (GitHub reports at most 300). */
   getCommitFiles?(owner: string, name: string, sha: string): Promise<RawCommitFile[]>;
+  /** The commit's source as a gzipped tar stream (GitHub's tarball). For the optional deep scan. */
+  getTarball?(owner: string, name: string, sha: string): Promise<AsyncIterable<Uint8Array>>;
   /** Branch names, at most `limit`. Optional so existing fakes keep working. */
   listBranches?(owner: string, name: string, limit: number): Promise<{ names: string[]; truncated: boolean }>;
 }
@@ -93,6 +95,7 @@ export function mapGitHubError(
 }
 
 const REQUEST_TIMEOUT_MS = 20_000;
+const TARBALL_TIMEOUT_MS = 120_000;
 
 export function createOctokitApi(opts: { token?: string } = {}): GitHubApi {
   const octokit = new Octokit({
@@ -188,6 +191,20 @@ export function createOctokitApi(opts: { token?: string } = {}): GitHubApi {
         return (data.files ?? []).map((f) => ({ path: f.filename, status: f.status as RawCommitFile["status"], previousPath: f.previous_filename }));
       } catch (e) {
         throw mapGitHubError(e, { code: "NOT_FOUND", message: "A commit in the history could not be found." });
+      }
+    },
+
+    async getTarball(owner, name, sha) {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${owner}/${name}/tarball/${sha}`, {
+          headers: { "User-Agent": "repofable", Accept: "application/vnd.github+json", ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}) },
+          redirect: "follow",
+          signal: AbortSignal.timeout(TARBALL_TIMEOUT_MS),
+        });
+        if (!res.ok || !res.body) throw Object.assign(new Error("tarball"), { status: res.status, response: { headers: Object.fromEntries(res.headers) } });
+        return res.body as unknown as AsyncIterable<Uint8Array>;
+      } catch (e) {
+        throw mapGitHubError(e, { code: "NOT_FOUND", message: "The repository's source archive could not be found." });
       }
     },
 

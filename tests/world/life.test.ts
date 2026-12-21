@@ -113,3 +113,21 @@ describe("decor rules", () => {
     for (const f of items.filter((i) => i.piece === "flowerbed")) expect(byName(GARDEN_FOLDERS).some((d) => inside(f, d))).toBe(true);
   });
 });
+
+import { arcPoints, spread } from "@/world/arcs";
+describe("dependency arcs", () => {
+  it("start and end on the two roofs and rise above them", () => {
+    const pts = arcPoints([0, 10, 0], [40, 6, 30]);
+    expect(pts[0]).toEqual([0, 10, 0]);
+    expect(pts[pts.length - 1]).toEqual([40, 6, 30]);
+    expect(Math.max(...pts.map((p) => p[1]))).toBeGreaterThan(10);
+    expect(arcPoints([0, 1, 0], [500, 1, 0]).every((p) => p[1] <= 1 + 60)).toBe(true); // the rise is capped
+  });
+  it("spread keeps an even subset in order", () => {
+    const items = Array.from({ length: 100 }, (_, i) => i);
+    const kept = spread(items, 10);
+    expect(kept).toHaveLength(10);
+    expect([...kept].sort((a, b) => a - b)).toEqual(kept);
+    expect(spread(items, 500)).toEqual(items);
+  });
+});

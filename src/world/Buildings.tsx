@@ -13,7 +13,7 @@ import { facadeFor, selectNear } from "./facade";
 import { lotsInTheWay } from "./interiorLayout";
 import { useKit } from "./kit";
 import { createKitMaterial } from "./materials";
-import { isInFocus } from "./navigation";
+import { fileOf, isInFocus } from "./navigation";
 import { PALETTE } from "./palette";
 import { hour } from "./daynight";
 import { timeViewAt, type TimeView } from "./timeView";
@@ -25,6 +25,11 @@ const NONE: ReadonlySet<string> = new Set();
 const FADE = new Color(GROUND_COLOR);
 const FADE_AMOUNT = 0.8;
 const MOSS = new Color("#8FB562");
+export const LINK_OUT = 1;
+export const LINK_IN = 2;
+const OUT_TINT = new Color("#2F7FE0");
+const IN_TINT = new Color("#F28A1E");
+const BOTH_TINT = new Color("#9B59D0");
 /** Pointer travel (px) above which a press-and-release was a drag, not a click. */
 const CLICK_SLOP = 5;
 
@@ -51,7 +56,20 @@ function useVisibility(lots: readonly LotLayout[], entries: ReadonlyMap<string, 
     });
     return set;
   }, [hidden, time, lots]);
-  return { hidden, lit, time, nearHidden };
+  // Dependency highlight: with a file selected, the files it imports and the files that import it stand out.
+  const deps = useWorldStore((s) => s.deps);
+  const selectedFile = fileOf(focus);
+  const links = useMemo(() => {
+    if (!deps || !selectedFile) return null;
+    const mine = deps.links.get(selectedFile);
+    const kinds = new Uint8Array(lots.length);
+    const byId = new Map(lots.map((lot, i) => [lot.fileId, i] as const));
+    const mark = (ids: readonly string[] | undefined, bit: number) => ids?.forEach((id) => { const i = byId.get(id); if (i !== undefined) kinds[i] |= bit; });
+    mark(mine?.out, LINK_OUT);
+    mark(mine?.in, LINK_IN);
+    return kinds;
+  }, [deps, selectedFile, lots]);
+  return { hidden, lit, time, nearHidden, links };
 }
 
 interface PieceMeshProps {
@@ -62,11 +80,12 @@ interface PieceMeshProps {
   hidden: ReadonlySet<string>;
   lit: boolean[];
   time: TimeView | null;
+  links: Uint8Array | null;
   interactive?: boolean;
 }
 
 /** One draw call for every instance of one kit piece. */
-function PieceMesh({ geometry, material, instances, lots, hidden, lit, time, interactive }: PieceMeshProps) {
+function PieceMesh({ geometry, material, instances, lots, hidden, lit, time, links, interactive }: PieceMeshProps) {
   const ref = useRef<InstancedMesh>(null);
   const lastHover = useRef<string | null>(null);
 
@@ -93,13 +112,17 @@ function PieceMesh({ geometry, material, instances, lots, hidden, lit, time, int
       // Old houses nobody has touched in the window wear moss on their walls.
       if (time && time.mossy[inst.lot] && inst.piece === "body") color.lerp(MOSS, 0.4);
       // Buildings outside the focus fade toward the street color instead of vanishing, so the town keeps its shape.
-      if (!lit[inst.lot]) color.lerp(FADE, FADE_AMOUNT);
+      const link = links ? links[inst.lot] : 0;
+      if (link) {
+        // Connected houses keep their look but lean toward blue (imports) or orange (imported by), or violet for both.
+        color.lerp(link === LINK_OUT ? OUT_TINT : link === LINK_IN ? IN_TINT : BOTH_TINT, inst.piece === "body" ? 0.35 : 0.5);
+      } else if (!lit[inst.lot]) color.lerp(FADE, FADE_AMOUNT);
       mesh.setColorAt(i, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [instances, lots, hidden, lit, time]);
+  }, [instances, lots, hidden, lit, time, links]);
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (e.instanceId === undefined) return;
@@ -145,14 +168,14 @@ export function Buildings({ lots, entries }: { lots: readonly LotLayout[]; entri
     const all = lots.flatMap((lot, i) => piecesForLot(lot, i, appearanceOf(entries.get(lot.fileId) ?? FALLBACK, lot)));
     return groupByPiece(all);
   }, [lots, entries]);
-  const { hidden, lit, time, nearHidden } = useVisibility(lots, entries);
+  const { hidden, lit, time, nearHidden, links } = useVisibility(lots, entries);
   // A new town must not keep the previous hover.
   useEffect(() => () => useWorldStore.getState().clearHoverIf(null), [lots]);
 
   return (
     <group>
       {[...groups.entries()].map(([name, instances]) => (
-        <PieceMesh key={name} geometry={kit[name as PieceName]} material={material} instances={instances} lots={lots} hidden={hidden} lit={lit} time={time} interactive={name === "body"} />
+        <PieceMesh key={name} geometry={kit[name as PieceName]} material={material} instances={instances} lots={lots} hidden={hidden} lit={lit} time={time} links={links} interactive={name === "body"} />
       ))}
       <NearDetails lots={lots} material={material} hidden={nearHidden} />
       <Scaffolds lots={lots} time={time} />

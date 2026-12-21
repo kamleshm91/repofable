@@ -10,6 +10,7 @@ import type { LayoutModel, RepoModel } from "@/types";
 import type { TownEntry } from "./townIndex";
 import { DecorLayer } from "./DecorLayer";
 import { snapshot } from "./snapshot";
+import { Dependencies } from "./Dependencies";
 import { LifeLayer } from "./LifeLayer";
 import { Roads } from "./Roads";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
@@ -99,6 +100,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
         <DecorLayer layout={layout} />
         <LifeLayer layout={layout} entries={entries} />
       </Suspense>
+      <Dependencies lots={layout.lots} />
       <Interior repo={repo} entries={entries} />
       <HoverHighlight entries={entries} />
       <FocusMarker entries={entries} />

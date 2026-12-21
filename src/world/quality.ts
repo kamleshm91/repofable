@@ -20,12 +20,14 @@ export interface QualitySettings {
   animals: number;
   smoke: number;
   clouds: number;
+  /** Most import links drawn when "show all dependencies" is on. */
+  dependencyEdges: number;
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
-  high: { shadows: true, shadowMapSize: 2048, ssao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000, animals: 60, smoke: 200, clouds: 14 },
-  medium: { shadows: true, shadowMapSize: 1024, ssao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000, animals: 30, smoke: 100, clouds: 8 },
-  low: { shadows: false, shadowMapSize: 512, ssao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800, animals: 0, smoke: 0, clouds: 4 },
+  high: { shadows: true, shadowMapSize: 2048, ssao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000, animals: 60, smoke: 200, clouds: 14, dependencyEdges: 4000 },
+  medium: { shadows: true, shadowMapSize: 1024, ssao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000, animals: 30, smoke: 100, clouds: 8, dependencyEdges: 2000 },
+  low: { shadows: false, shadowMapSize: 512, ssao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800, animals: 0, smoke: 0, clouds: 4, dependencyEdges: 600 },
 };
 
 export function isQuality(value: string | null | undefined): value is Quality {
