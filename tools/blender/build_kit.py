@@ -371,6 +371,58 @@ def make_stall(stripes=6):
     return p, ["ground"]
 
 
+def make_well():
+    p = Piece("well")
+    prism(p, 0, 0, 0.42, 0, 0.35, "#b4a898", sides=10)  # stone ring
+    prism(p, 0, 0, 0.3, 0.35, 0.36, "#4fa8d1", sides=10)  # water
+    for x in (-0.38, 0.38):
+        box(p, x - 0.04, x + 0.04, 0.35, 0.95, -0.04, 0.04, "#8f5e3c")
+    # a little gable roof over the well
+    p.quad((-0.5, 0.9, 0.3), (0.5, 0.9, 0.3), (0.5, 1.15, 0), (-0.5, 1.15, 0), "#d94f3a")
+    p.quad((0.5, 0.9, -0.3), (-0.5, 0.9, -0.3), (-0.5, 1.15, 0), (0.5, 1.15, 0), "#c24330")
+    return p, ["ground"]
+
+
+def make_fountain():
+    p = Piece("fountain")
+    prism(p, 0, 0, 0.5, 0, 0.18, "#cfc4b2", sides=14)  # basin wall
+    prism(p, 0, 0, 0.42, 0.18, 0.2, "#6ec6e8", sides=14)  # water, scaled in y at runtime to ripple
+    prism(p, 0, 0, 0.07, 0.18, 0.62, "#cfc4b2", sides=8)  # column
+    prism(p, 0, 0, 0.2, 0.62, 0.68, "#cfc4b2", sides=10)  # upper bowl
+    add_ico(p, (0, 0.78, 0), (0.1, 0.12, 0.1), "#bfe6ff", subdivisions=1)  # spout
+    return p, ["ground"]
+
+
+def make_flowerbed():
+    p = Piece("flowerbed")
+    box(p, -0.5, 0.5, 0, 0.14, -0.5, 0.5, "#8f5e3c")
+    box(p, -0.44, 0.44, 0.1, 0.16, -0.44, 0.44, "#5a3a22")
+    colors = ["#e5484d", "#f5d142", "#ffffff", "#e58fc8"]
+    for i in range(3):
+        for j in range(3):
+            add_ico(p, (-0.3 + 0.3 * i, 0.22, -0.3 + 0.3 * j), (0.09, 0.09, 0.09), colors[(i * 3 + j) % 4], subdivisions=1)
+    return p, ["ground"]
+
+
+def make_animal():
+    """A small four-legged creature facing +z; tinted per instance (white sheep, brown dog, tan goat...)."""
+    p = Piece("animal")
+    box(p, -0.2, 0.2, 0.28, 0.62, -0.42, 0.3, WHITE)  # body
+    box(p, -0.14, 0.14, 0.4, 0.7, 0.28, 0.52, WHITE)  # head
+    box(p, -0.1, 0.1, 0.38, 0.5, 0.5, 0.58, "#e8d8c4")  # snout
+    for x in (-0.14, 0.14):
+        for z in (-0.34, 0.2):
+            box(p, x - 0.04, x + 0.04, 0.0, 0.28, z - 0.04, z + 0.04, "#6b5a4a")
+    return p, ["ground"]
+
+
+def make_cloud():
+    p = Piece("cloud")
+    for cx, cy, r in ((-0.22, 0.45, 0.28), (0.05, 0.55, 0.36), (0.3, 0.42, 0.26), (0.0, 0.38, 0.3)):
+        add_ico(p, (cx, cy, 0), (r, r * 0.7, r * 0.9), WHITE, subdivisions=1)
+    return p, []
+
+
 def finish(piece, occluders):
     """Bakes ambient occlusion into a vertex color layer and returns the Blender object."""
     bm = piece.bm
@@ -462,7 +514,7 @@ def ao_for(bm, occluder_names, strength=AO_STRENGTH):
 def main():
     out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "kit.glb"
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall]
+    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall, make_well, make_fountain, make_flowerbed, make_animal, make_cloud]
     for build in builders:
         piece, occluders = build()
         finish(piece, occluders)

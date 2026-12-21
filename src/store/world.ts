@@ -13,6 +13,9 @@ interface WorldStore extends WorldState {
   focus: FocusTarget;
   /** Lookup tables for the current town. Set when a town is shown, cleared on reset. */
   nav: TownNav | null;
+  /** Night mode (a toggle in the HUD). It is a viewing preference, so it survives a reset like the quality tier. */
+  night: boolean;
+  setNight: (night: boolean) => void;
   setNav: (nav: TownNav | null) => void;
   /** Ignores targets that are not in the current town, so a stale click can never leave the state invalid. */
   focusOn: (target: FocusTarget) => void;
@@ -45,7 +48,8 @@ const initial = {
   nav: null,
   interior: null,
   qualityLocked: false,
-} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
+  night: false,
+} as const satisfies Omit<WorldStore, "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -61,6 +65,7 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     const up = parentOf(nav, focus);
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
+  setNight: (night) => set({ night }),
   setInterior: (interior) => set({ interior }),
   setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),
   selectSymbol: (id) => set({ selectedSymbolId: id }),
@@ -70,5 +75,5 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   },
   setFps: (fps) => set({ fps }),
   // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
-  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked }),
+  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked, night: get().night }),
 }));

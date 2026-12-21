@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BufferGeometry, Color, InstancedMesh, Material, Object3D } from "three";
+import { BufferGeometry, Color, InstancedMesh, Material, MeshToonMaterial, Object3D } from "three";
+import { toonGradient } from "./materials";
 import { useWorldStore } from "@/store/world";
 import type { LotLayout } from "@/types";
 import { appearanceOf } from "./appearance";
@@ -14,6 +15,7 @@ import { useKit } from "./kit";
 import { createKitMaterial } from "./materials";
 import { isInFocus } from "./navigation";
 import { PALETTE } from "./palette";
+import { hour } from "./daynight";
 import { groupByPiece, piecesForLot, type PieceInstance, type PieceName } from "./pieces";
 import { QUALITY_SETTINGS } from "./quality";
 import type { TownEntry } from "./townIndex";
@@ -148,6 +150,9 @@ const MOVE_THRESHOLD = 3;
  */
 function NearDetails({ lots, material, hidden }: { lots: readonly LotLayout[]; material: Material; hidden: ReadonlySet<string> }) {
   const kit = useKit();
+  // Windows have their own material so they can glow at night without lighting the rest of the kit.
+  const windowMaterial = useMemo(() => new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), emissive: "#FFD98A", emissiveIntensity: 0 }), []);
+  useEffect(() => () => windowMaterial.dispose(), [windowMaterial]);
   const windows = useRef<InstancedMesh>(null);
   const doors = useRef<InstancedMesh>(null);
   const camera = useThree((s) => s.camera);
@@ -159,6 +164,7 @@ function NearDetails({ lots, material, hidden }: { lots: readonly LotLayout[]; m
 
   useFrame(() => {
     const w = windows.current;
+    if (w) (w.material as MeshToonMaterial).emissiveIntensity = hour.look.windowGlow;
     const d = doors.current;
     if (!w || !d || !controls) return;
     const now = performance.now();
@@ -214,7 +220,7 @@ function NearDetails({ lots, material, hidden }: { lots: readonly LotLayout[]; m
 
   return (
     <>
-      <instancedMesh ref={windows} args={[kit.window, material, WINDOW_CAP]} count={0} frustumCulled={false} receiveShadow />
+      <instancedMesh ref={windows} args={[kit.window, windowMaterial, WINDOW_CAP]} count={0} frustumCulled={false} receiveShadow />
       <instancedMesh ref={doors} args={[kit.door, material, DOOR_CAP]} count={0} frustumCulled={false} receiveShadow />
     </>
   );

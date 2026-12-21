@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { layoutRepo } from "@/lib/layout";
+import { hour, lookAt, stepNight } from "@/world/daynight";
+import { GARDEN_FOLDERS, SHARED_FOLDERS, planDecor } from "@/world/decor";
+import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, planClouds, planSmoke, puff } from "@/world/life";
+import { QUALITY_SETTINGS } from "@/world/quality";
+import { largeRepo, mediumRepo } from "../fixtures/repos";
+
+const layout = layoutRepo(largeRepo());
+
+describe("animals", () => {
+  it("are deterministic, capped, and stay on their path", () => {
+    const a = planAnimals(layout, 40);
+    expect(a.length).toBe(40);
+    expect(planAnimals(layout, 40)).toEqual(a);
+    expect(planAnimals(layout, 0)).toEqual([]);
+    for (const animal of a) {
+      const xs = animal.path.map((p) => p.x);
+      const zs = animal.path.map((p) => p.z);
+      for (const t of [0, 3.7, 50, 1234.5]) {
+        const p = animalPose(animal, t);
+        expect(p.x).toBeGreaterThanOrEqual(Math.min(...xs) - 1.01);
+        expect(p.x).toBeLessThanOrEqual(Math.max(...xs) + 1.01);
+        expect(p.z).toBeGreaterThanOrEqual(Math.min(...zs) - 1.01);
+        expect(p.z).toBeLessThanOrEqual(Math.max(...zs) + 1.01);
+        expect(Number.isFinite(p.heading)).toBe(true);
+      }
+    }
+  });
+
+  it("walk continuously: a short time step moves a short distance", () => {
+    for (const animal of planAnimals(layout, 20)) {
+      for (let t = 0; t < 200; t += 0.5) {
+        const a = animalPose(animal, t);
+        const b = animalPose(animal, t + 0.5);
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(2.5);
+      }
+    }
+  });
+
+  it("still walk in a town with no streets, around the square", () => {
+    const tiny = layoutRepo(mediumRepo());
+    const a = planAnimals({ roads: [], landmarks: tiny.landmarks }, 5);
+    expect(a.length).toBe(5);
+  });
+});
+
+describe("smoke and clouds", () => {
+  const chimneys = Array.from({ length: 50 }, (_, i) => ({ id: `f${i}`, x: i, y: 5, z: 0 }));
+  it("pick a stable subset of chimneys", () => {
+    const s = planSmoke(chimneys, 10);
+    expect(s.length).toBe(10);
+    expect(planSmoke(chimneys, 10)).toEqual(s);
+    expect(planSmoke(chimneys, 0)).toEqual([]);
+  });
+  it("puffs rise, swell, then vanish before restarting", () => {
+    const src = { x: 0, y: 10, z: 0, phase: 0 };
+    let last = -Infinity;
+    for (let t = 0; t < 3; t += 0.1) {
+      const p = puff(src, 0, t);
+      expect(p.y).toBeGreaterThanOrEqual(10);
+      expect(p.scale).toBeGreaterThanOrEqual(0);
+      last = Math.max(last, p.scale);
+    }
+    expect(last).toBeGreaterThan(0.2);
+    expect(PUFFS_PER_CHIMNEY).toBeGreaterThan(0);
+  });
+  it("clouds drift and wrap inside the sky span", () => {
+    const clouds = planClouds(layout.bounds, 8);
+    expect(planClouds(layout.bounds, 8)).toEqual(clouds);
+    const span = layout.bounds.width * 2.4;
+    for (const c of clouds) for (const t of [0, 100, 1e5]) expect(Math.abs(cloudX(c, t, layout.bounds))).toBeLessThanOrEqual(span / 2 + 1e-6);
+  });
+});
+
+describe("day and night", () => {
+  it("runs from the day look to the night look, and windows only glow at night", () => {
+    const day = lookAt(0);
+    const night = lookAt(1);
+    expect(day.windowGlow).toBe(0);
+    expect(night.windowGlow).toBeGreaterThan(1);
+    expect(night.sunIntensity).toBeLessThan(day.sunIntensity);
+    expect(lookAt(-3)).toEqual(day);
+    expect(lookAt(7)).toEqual(night);
+    expect(hour.look.windowGlow).toBe(0);
+  });
+  it("eases toward the target, never overshoots, and settles", () => {
+    let k = 0;
+    for (let i = 0; i < 400; i++) {
+      const next = stepNight(k, 1, 1 / 60);
+      expect(next).toBeGreaterThanOrEqual(k);
+      expect(next).toBeLessThanOrEqual(1);
+      k = next;
+    }
+    expect(k).toBe(1);
+  });
+});
+
+describe("decor rules", () => {
+  it("puts a fountain in the square and keeps the counts inside each tier's decor budget", () => {
+    for (const tier of Object.values(QUALITY_SETTINGS)) {
+      const items = planDecor(layout, tier.decor);
+      expect(items.length).toBeLessThanOrEqual(tier.decor);
+      if (tier.decor > 0) expect(items.some((i) => i.piece === "fountain")).toBe(true);
+    }
+  });
+  it("places wells and flowerbeds only inside matching folders", () => {
+    const items = planDecor(layout, 6000);
+    const byName = (names: ReadonlySet<string>) =>
+      layout.districts.filter((d) => d.level > 0 && names.has((d.path.slice(d.path.lastIndexOf("/") + 1)).toLowerCase()));
+    const inside = (i: { x: number; z: number }, d: (typeof layout.districts)[number]) => Math.abs(i.x - d.x) <= d.width / 2 && Math.abs(i.z - d.z) <= d.length / 2;
+    for (const w of items.filter((i) => i.piece === "well")) expect(byName(SHARED_FOLDERS).some((d) => inside(w, d))).toBe(true);
+    for (const f of items.filter((i) => i.piece === "flowerbed")) expect(byName(GARDEN_FOLDERS).some((d) => inside(f, d))).toBe(true);
+  });
+});

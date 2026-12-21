@@ -19,6 +19,12 @@ export interface DecorItem {
   color: string;
 }
 
+/** Folder names that read as shared code get a well; docs and examples get flowerbeds; tests get pines. See art-direction section 9. */
+export const SHARED_FOLDERS: ReadonlySet<string> = new Set(["utils", "util", "utilities", "shared", "common", "lib", "helpers", "core", "internal"]);
+export const GARDEN_FOLDERS: ReadonlySet<string> = new Set(["docs", "doc", "documentation", "examples", "example", "samples"]);
+export const TEST_FOLDERS: ReadonlySet<string> = new Set(["test", "tests", "spec", "specs", "__tests__", "e2e"]);
+const lastSegment = (path: string) => (path.includes("/") ? path.slice(path.lastIndexOf("/") + 1) : path).toLowerCase();
+
 const CELL = 24;
 const WHITE = "#ffffff";
 const unit = (seed: string) => (hash32(seed) % 10_000) / 10_000;
@@ -72,6 +78,8 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
 
   if (plaza) {
     const r = PLAZA_MIN_RADIUS;
+    // The square's fountain: the town's meeting place, always there.
+    props.push({ piece: "fountain", x: plaza.x, z: plaza.z, rotationY: 0, scale: [r * 0.9, r * 0.5, r * 0.9], color: WHITE });
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       props.push({ piece: "lamp", x: plaza.x + Math.cos(a) * (r + 0.6), z: plaza.z + Math.sin(a) * (r + 0.6), rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
@@ -85,7 +93,39 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
     }
   }
 
+  /** The free spot nearest a district's middle that is also clear of what was already placed there. */
+  const spotNear = (d: (typeof districts)[number], radius: number, taken: Array<[number, number]>): [number, number] | null => {
+    const reach = Math.min(d.width, d.length) / 2 - 2;
+    for (let ring = 0; ring <= reach; ring += 3) {
+      const samples = ring === 0 ? 1 : Math.ceil((2 * Math.PI * ring) / 3);
+      for (let k = 0; k < samples; k++) {
+        const a = (k / samples) * Math.PI * 2 + hash32(`${d.path}#spot`) / 1e9;
+        const x = d.x + Math.cos(a) * ring;
+        const z = d.z + Math.sin(a) * ring;
+        if (free(x, z, radius, d.level) && taken.every(([tx, tz]) => Math.hypot(x - tx, z - tz) > radius * 2 + 1)) return [x, z];
+      }
+    }
+    return null;
+  };
+
   for (const d of districts) {
+    const name = lastSegment(d.path);
+    const placed: Array<[number, number]> = [];
+    if (SHARED_FOLDERS.has(name) && d.level > 0) {
+      const spot = spotNear(d, 2.4, placed);
+      if (spot) {
+        placed.push(spot);
+        props.push({ piece: "well", x: spot[0], z: spot[1], rotationY: unit(`${d.path}#well`) * 6.28, scale: [4.2, 3.6, 4.2], color: WHITE });
+      }
+    }
+    if (GARDEN_FOLDERS.has(name) && d.level > 0) {
+      for (let i = 0; i < 3; i++) {
+        const spot = spotNear(d, 1.8, placed);
+        if (!spot) break;
+        placed.push(spot);
+        props.push({ piece: "flowerbed", x: spot[0], z: spot[1], rotationY: unit(`${d.path}#bed${i}`) * 3.14, scale: [3.4, 1.6, 3.4], color: WHITE });
+      }
+    }
     const inset = Math.min(2.6, Math.min(d.width, d.length) / 4);
     const x0 = d.x - d.width / 2 + inset;
     const x1 = d.x + d.width / 2 - inset;
@@ -110,8 +150,9 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
         const size = 0.8 + unit(`${id}#s`) * 0.6;
         const color = PALETTE.foliage[hash32(`${id}#c`) % PALETTE.foliage.length];
         let item: DecorItem;
-        if (roll < 0.45) item = { piece: "tree_round", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [3.6 * size, 4.2 * size, 3.6 * size], color };
-        else if (roll < 0.65) item = { piece: "tree_pine", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [3 * size, 5.6 * size, 3 * size], color: PALETTE.foliage[3] };
+        const pinesOnly = TEST_FOLDERS.has(name);
+        if (pinesOnly || (roll >= 0.45 && roll < 0.65)) item = { piece: "tree_pine", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [3 * size, 5.6 * size, 3 * size], color: PALETTE.foliage[3] };
+        else if (roll < 0.45) item = { piece: "tree_round", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [3.6 * size, 4.2 * size, 3.6 * size], color };
         else if (roll < 0.9) item = { piece: "bush", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [2.4 * size, 1.9 * size, 2.4 * size], color };
         else item = { piece: "fence", x, z, rotationY: Math.atan2(-(bz - az), bx - ax), scale: [4, 1.6, 1], color: WHITE };
         if (free(x, z, item.piece === "fence" ? 2 : item.scale[0] / 2, d.level)) scenery.push({ rank: hash32(id), item });

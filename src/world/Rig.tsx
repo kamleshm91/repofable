@@ -4,12 +4,14 @@ import { useEffect, useMemo, useRef } from "react";
 import type { LayoutModel } from "@/types";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MapControls } from "@react-three/drei";
-import { BackSide, Color, ShaderMaterial, type DirectionalLight, type Group, type PerspectiveCamera } from "three";
+import { BackSide, Color, ShaderMaterial, type DirectionalLight, type Group, type HemisphereLight, type PerspectiveCamera } from "three";
 import { useWorldStore } from "@/store/world";
 import { clampPan, type CameraPlan } from "./camera";
 import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameInterior, frameRoom, frameTown, orbitFromCamera, orbitToPosition, sampleOrbit, type Orbit } from "./framing";
 import { fileOf, type FocusTarget } from "./navigation";
+import { lifeStats } from "./LifeLayer";
 import { PALETTE } from "./palette";
+import { hour, lookAt, stepNight } from "./daynight";
 import { QUALITY_SETTINGS, judgeWindow, type GovernorState } from "./quality";
 
 interface Pannable {
@@ -43,9 +45,27 @@ export function CameraControls({ plan }: { plan: CameraPlan }) {
   );
 }
 
+/** Eases the town between day and night when the HUD toggle changes, and publishes the look for lights, sky, fog and windows. */
+export function DayNight() {
+  const scene = useThree((s) => s.scene);
+  const applied = useRef(-1);
+  useFrame((_, delta) => {
+    const target = useWorldStore.getState().night ? 1 : 0;
+    hour.night = stepNight(hour.night, target, Math.min(delta, 0.1));
+    if (hour.night === applied.current) return;
+    applied.current = hour.night;
+    hour.look = lookAt(hour.night);
+    hour.version++;
+    if (scene.fog) scene.fog.color.set(hour.look.fog);
+  });
+  return null;
+}
+
 /** Warm key light and cool fill (art-direction section 10). The shadow box follows what the camera looks at. */
 export function Lighting() {
   const light = useRef<DirectionalLight>(null);
+  const hemi = useRef<HemisphereLight>(null);
+  const seen = useRef(-1);
   const controls = useThree((s) => s.controls) as { target: { x: number; z: number } } | null;
   const camera = useThree((s) => s.camera);
   const quality = useWorldStore((s) => s.quality);
@@ -54,6 +74,15 @@ export function Lighting() {
   useFrame(() => {
     const l = light.current;
     if (!l) return;
+    if (seen.current !== hour.version) {
+      seen.current = hour.version;
+      const look = hour.look;
+      l.color.set(look.sun);
+      l.intensity = look.sunIntensity;
+      hemi.current?.color.set(look.hemiSky);
+      hemi.current?.groundColor.set(look.hemiGround);
+      if (hemi.current) hemi.current.intensity = look.hemiIntensity;
+    }
     const tx = controls?.target.x ?? 0;
     const tz = controls?.target.z ?? 0;
     const distance = Math.hypot(camera.position.x - tx, camera.position.y, camera.position.z - tz);
@@ -76,7 +105,7 @@ export function Lighting() {
 
   return (
     <>
-      <hemisphereLight args={[PALETTE.skyDay.top, PALETTE.grass[0], 1.5]} />
+      <hemisphereLight ref={hemi} args={[PALETTE.skyDay.top, PALETTE.grass[0], 1.5]} />
       {/* Keyed by tier: a different shadow-map size needs a fresh light. */}
       <directionalLight
         key={`${quality}`}
@@ -110,7 +139,14 @@ export function SkyDome({ radius }: { radius: number }) {
     [],
   );
   useEffect(() => () => material.dispose(), [material]);
-  useFrame(() => group.current?.position.copy(camera.position));
+  const seen = useRef(-1);
+  useFrame(() => {
+    group.current?.position.copy(camera.position);
+    if (seen.current === hour.version) return;
+    seen.current = hour.version;
+    material.uniforms.top.value.set(hour.look.skyTop);
+    material.uniforms.horizon.value.set(hour.look.skyHorizon);
+  });
   return (
     <group ref={group}>
       <mesh renderOrder={-1000} frustumCulled={false} material={material}>
@@ -181,6 +217,7 @@ export function RenderStats() {
         memory: { geometries: gl.info.memory.geometries, textures: gl.info.memory.textures },
         camera: [camera.position.x, camera.position.y, camera.position.z],
         target: t ? [t.x, t.y, t.z] : null,
+        lifeMs: lifeStats.avg,
       };
     }, 500);
     return () => window.clearInterval(id);

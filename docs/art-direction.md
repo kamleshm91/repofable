@@ -141,3 +141,21 @@ Don't
 - Use harsh black outlines or photoreal textures.
 - Fill streets with props until the structure is hard to read.
 - Use red or orange for decoration, since they are reserved for signals.
+
+
+## 9. Living world rules (Phase 9)
+Every data-driven item has one rule, so a viewer can learn to read it. Placement is deterministic (hash of the folder path, never `Math.random()`), never on a house, a nested district or the square, and capped by tier.
+| Item | Rule (source in code: `src/world/decor.ts`, `life.ts`) |
+|---|---|
+| Fountain | One in the square, always. |
+| Market stalls and lamps | Six stalls and twelve lamps ring the square; a lamp at two corners of every district of level 2 or less. |
+| Trees, hedges, fences | Every district is lined with them; a folder named test, tests, spec, specs, `__tests__` or e2e gets only pines. |
+| Well | One in each folder named utils, util, utilities, shared, common, lib, helpers, core or internal (shared code). |
+| Flowerbeds | Three in each folder named docs, doc, documentation, examples, example or samples. |
+| Cobblestone roads | The layout's street segments: a pale road with a kerb line either side, on top of the sandy yard of the folder that holds them. Straight only; curves were skipped. |
+| Animals | Walk the streets and the square back and forth (a pure function of time, so deterministic); 60 / 30 / 0 on high / medium / low. |
+| Chimney smoke | Three rising puffs for a stable subset of chimneys: 200 / 100 / 0. |
+| Swaying trees | Vertex sway on trees and bushes (GPU only), phase from position. |
+| Clouds | 14 / 8 / 4 drifting clouds. |
+| Night | HUD toggle eases lights, sky and fog to night over about 1.5 s; windows glow (visible where near detail is on). Lamps do not glow yet. |
+Not done: saplings and mature trees need file age, which arrives with the Phase 10 history data; ambient sound (optional) was skipped; water movement is limited to the fountain's static water.

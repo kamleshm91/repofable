@@ -9,13 +9,15 @@ import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import type { TownEntry } from "./townIndex";
 import { DecorLayer } from "./DecorLayer";
+import { LifeLayer } from "./LifeLayer";
+import { Roads } from "./Roads";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
 import { planCamera } from "./camera";
 import { SKY_COLOR } from "./districtColors";
 import { DistrictLabels, Districts, GroundPlane, Plaza } from "./Ground";
 import { Interior } from "./Interior";
 import { QUALITY_SETTINGS } from "./quality";
-import { CameraControls, CameraRig, FpsMeter, Lighting, PanelViewOffset, QualityGovernor, RenderStats, SkyDome } from "./Rig";
+import { DayNight, CameraControls, CameraRig, FpsMeter, Lighting, PanelViewOffset, QualityGovernor, RenderStats, SkyDome } from "./Rig";
 
 interface TownProps {
   repo: RepoModel;
@@ -64,6 +66,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
     >
       <SkyDome radius={plan.far * 0.6} />
       <fog attach="fog" args={[SKY_COLOR, plan.maxDistance * 0.9, plan.maxDistance * 2.4]} />
+      <DayNight />
       <Lighting />
       <CameraControls plan={plan} />
       <PanelViewOffset />
@@ -71,10 +74,12 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <GroundPlane bounds={layout.bounds} />
       <Districts districts={layout.districts} />
       <Plaza landmarks={layout.landmarks} />
+      <Roads roads={layout.roads} />
       <DistrictLabels districts={layout.districts} />
       <Suspense fallback={null}>
         <Buildings lots={layout.lots} entries={entries} />
         <DecorLayer layout={layout} />
+        <LifeLayer layout={layout} entries={entries} />
       </Suspense>
       <Interior repo={repo} entries={entries} />
       <HoverHighlight entries={entries} />

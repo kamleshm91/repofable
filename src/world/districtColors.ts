@@ -2,7 +2,7 @@ import { clamp } from "@/lib/layout/random";
 import type { DistrictLayout } from "@/types";
 import { PALETTE } from "./palette";
 
-function mixHex(a: string, b: string, t: number): string {
+export function mixHex(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
   const pb = parseInt(b.slice(1), 16);
   const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);

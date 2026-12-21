@@ -18,6 +18,8 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch }: HudProp
   const fps = useWorldStore((s) => s.fps);
   const quality = useWorldStore((s) => s.quality);
   const setQuality = useWorldStore((s) => s.setQuality);
+  const night = useWorldStore((s) => s.night);
+  const setNight = useWorldStore((s) => s.setNight);
   const { stats } = repo;
   const [picking, setPicking] = useState(false);
   const branches = useBranches(repo.source.url, picking, 0);
@@ -66,6 +68,15 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch }: HudProp
       <div className="pointer-events-none absolute bottom-4 left-4 z-10 rounded-lg bg-white/80 px-3 py-1.5 text-xs text-slate-600">
         Drag to pan · right-drag to rotate · scroll to zoom
       </div>
+      <button
+        type="button"
+        aria-pressed={night}
+        data-testid="night-toggle"
+        onClick={() => setNight(!night)}
+        className="pointer-events-auto absolute bottom-4 right-44 z-10 hidden rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-700 hover:bg-white md:block"
+      >
+        {night ? "☀ Day" : "🌙 Night"}
+      </button>
       <label className="pointer-events-auto absolute bottom-4 right-4 z-10 hidden items-center gap-1 rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-600 md:flex">
         Quality
         <select

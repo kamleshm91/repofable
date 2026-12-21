@@ -1,0 +1,141 @@
+import { PLAZA_MIN_RADIUS, hash32, mulberry32 } from "@/lib/layout";
+import type { LayoutModel } from "@/types";
+
+/*
+ * The town's small motions. Everything is a pure function of (plan, time), so animals, smoke and clouds
+ * are deterministic: the same repo shows the same creatures on the same streets, and a test can sample
+ * any moment. No per-frame state is kept, which also keeps the per-frame cost tiny.
+ */
+
+type Point = { x: number; z: number };
+
+export interface Animal {
+  id: string;
+  path: Point[];
+  /** Cumulative length at each path point. */
+  cumulative: number[];
+  length: number;
+  speed: number;
+  /** Where on the path (in units of length) it starts. */
+  offset: number;
+  /** Sideways shift, so animals sharing a street do not walk through each other. */
+  lane: number;
+  scale: number;
+  color: string;
+}
+
+export interface AnimalPose {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+const COATS = [
+  { color: "#ffffff", scale: 2.1 }, // sheep
+  { color: "#8a6a4a", scale: 1.6 }, // dog
+  { color: "#d9b38c", scale: 1.9 }, // goat
+  { color: "#3a3a3a", scale: 1.3 }, // cat
+];
+
+function measure(path: Point[]): { cumulative: number[]; length: number } {
+  const cumulative = [0];
+  for (let i = 1; i < path.length; i++) cumulative.push(cumulative[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
+  return { cumulative, length: cumulative[cumulative.length - 1] };
+}
+
+/** A ring around the square: animals always have somewhere to walk, even in a town with no streets. */
+function plazaRing(layout: Pick<LayoutModel, "landmarks">): Point[] {
+  const square = layout.landmarks.find((l) => l.kind === "square");
+  if (!square) return [];
+  const r = PLAZA_MIN_RADIUS + 1.6;
+  return Array.from({ length: 17 }, (_, i) => ({ x: square.x + Math.cos((i / 16) * Math.PI * 2) * r, z: square.z + Math.sin((i / 16) * Math.PI * 2) * r }));
+}
+
+/** Creatures walking the town's streets (and the square), at most `count`. Streets are the layout's own road segments. */
+export function planAnimals(layout: Pick<LayoutModel, "roads" | "landmarks">, count: number): Animal[] {
+  if (count <= 0) return [];
+  const paths: Point[][] = layout.roads.map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
+  const ring = plazaRing(layout);
+  if (ring.length) paths.push(ring);
+  if (paths.length === 0) return [];
+  const out: Animal[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = `animal:${i}`;
+    const rng = mulberry32(hash32(id));
+    // The square gets its share; the rest spread across the streets.
+    const path = ring.length && i % 6 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
+    const coat = COATS[Math.floor(rng() * COATS.length)];
+    const { cumulative, length } = measure(path);
+    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2, scale: coat.scale, color: coat.color });
+  }
+  return out;
+}
+
+/** Walks the path back and forth: position is a triangle wave of time, and the heading flips at each end. */
+export function animalPose(a: Animal, time: number): AnimalPose {
+  const span = a.length * 2;
+  const travelled = (((a.offset + time * a.speed) % span) + span) % span;
+  const forward = travelled <= a.length;
+  const s = forward ? travelled : span - travelled;
+  let i = 1;
+  while (i < a.cumulative.length - 1 && a.cumulative[i] < s) i++;
+  const p0 = a.path[i - 1];
+  const p1 = a.path[i];
+  const segLen = Math.max(1e-6, a.cumulative[i] - a.cumulative[i - 1]);
+  const t = Math.min(1, Math.max(0, (s - a.cumulative[i - 1]) / segLen));
+  const dx = (p1.x - p0.x) / segLen;
+  const dz = (p1.z - p0.z) / segLen;
+  const dir = forward ? 1 : -1;
+  return {
+    x: p0.x + (p1.x - p0.x) * t - dz * a.lane,
+    z: p0.z + (p1.z - p0.z) * t + dx * a.lane,
+    heading: Math.atan2(dx * dir, dz * dir),
+  };
+}
+
+export interface Cloud {
+  x0: number;
+  z: number;
+  y: number;
+  scale: number;
+  speed: number;
+}
+
+/** A sky's worth of clouds over the town; they drift in x and wrap around, so there is always cloud cover somewhere. */
+export function planClouds(bounds: { width: number; depth: number }, count: number): Cloud[] {
+  const span = Math.max(bounds.width, bounds.depth);
+  return Array.from({ length: count }, (_, i) => {
+    const rng = mulberry32(hash32(`cloud:${i}`));
+    return { x0: (rng() - 0.5) * span * 2.2, z: (rng() - 0.5) * span * 1.6, y: 90 + rng() * 60 + span * 0.05, scale: 30 + rng() * 40 + span * 0.04, speed: 1.2 + rng() * 1.8 };
+  });
+}
+
+export function cloudX(c: Cloud, time: number, bounds: { width: number }, span = Math.max(1, bounds.width) * 2.4): number {
+  const raw = c.x0 + time * c.speed + span / 2;
+  return (((raw % span) + span) % span) - span / 2;
+}
+
+export interface Puff {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+}
+
+export const PUFFS_PER_CHIMNEY = 3;
+
+/** One puff of one chimney's smoke: it rises, drifts downwind and swells, then thins to nothing before it restarts. */
+export function puff(source: { x: number; y: number; z: number; phase: number }, index: number, time: number): Puff {
+  const life = (((time * 0.3 + source.phase + index / PUFFS_PER_CHIMNEY) % 1) + 1) % 1;
+  return { x: source.x + life * 1.6, y: source.y + 0.4 + life * 3.2, z: source.z + life * 0.4, scale: Math.sin(Math.PI * Math.min(1, life * 1.15)) * (0.35 + life * 0.55) };
+}
+
+/** Which chimneys smoke (a stable subset, at most `max`) and where their tops are. */
+export function planSmoke(chimneys: ReadonlyArray<{ id: string; x: number; y: number; z: number }>, max: number): Array<{ x: number; y: number; z: number; phase: number }> {
+  if (max <= 0) return [];
+  return chimneys
+    .map((c) => ({ rank: hash32(`${c.id}#smoke`), c }))
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, max)
+    .map(({ c }) => ({ x: c.x, y: c.y, z: c.z, phase: (hash32(`${c.id}#phase`) % 1000) / 1000 }));
+}
