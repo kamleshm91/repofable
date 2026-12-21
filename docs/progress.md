@@ -3,10 +3,10 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 6 — Code inspection panel (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0` to `phase-6`. Phase 4's FPS target still needs a manual check (see Known issues).
+- **Current phase:** Phase 7 — Interiors (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0` to `phase-7`. Phase 4's FPS target still needs a manual check (see Known issues).
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 7 — Interiors (read `docs/phases.md`). Symbols are parsed per file on open (`src/lib/code/inspection.ts`) and kept in a session cache, not in the RepoModel (D-019); interiors need the same data, so reuse `inspectFile` and its cache.
+- **Next step:** Start Phase 8 — Stylized look. First read `docs/art-direction.md` and settle the audience question in `docs/design.md` section 8 (record it in `decisions.md`); this is an open question that blocks the phase and needs the user's answer.
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
@@ -16,7 +16,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - [x] Phase 4 — Grey-box town
 - [x] Phase 5 — Navigation and zoom levels
 - [x] Phase 6 — Code inspection panel
-- [ ] Phase 7 — Interiors
+- [x] Phase 7 — Interiors
 - [ ] Phase 8 — Stylized look (Pixar-inspired)
 - [ ] Phase 9 — Living world
 - [ ] Phase 10 — Git history and time travel
@@ -44,6 +44,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 5 verified in headless Chrome on flask: click on ground focuses a district (breadcrumb `pallets/flask / tests`), repeat click goes one level deeper, double-click goes to the deepest, click on a house focuses it (`pallets/flask / docs / config.rst`), Esc x6 returns the camera exactly to the home pose, 25 rapid clicks and Escapes left finite camera values and camera y > 259, search `config.rst` + Enter flew to the house (target y 4.8), the root crumb flew back home, Esc inside the search box only clears it. Fading of unrelated districts seen in screenshots. No page errors.
 - Phase 6: `src/lib/code/{inspect,highlight,inspection}.ts` (symbol list, GitHub links, Shiki tokens, load-and-parse), `src/lib/client/fetchFile.ts` (typed errors, `FileCache`), `src/ui/CodePanel.tsx`, store `selectSymbol`. 269 tests. Decision D-019 logged.
 - Phase 6 verified in headless Chrome on flask: `src/flask/helpers.py` shows all 679 lines identical to `/api/file` (1,466 colored tokens, 22 symbols); clicking a symbol highlights exactly its lines (57-60 and 676-679) and scrolls them into view; the GitHub link pins the commit and `#L676-L679`; Esc closes; an `.html` file renders only DIV and SPAN elements with the markup as text; simulated BINARY_FILE shows a note with an Open on GitHub link; a simulated network failure shows an error and Try again loads the file; at 390 px width the panel fills the screen. No unexpected console errors.
+- Phase 7: pure `src/world/interiorLayout.ts` (floors, rooms, props, boxes, hidden neighbours), `src/world/Interior.tsx` (one InstancedMesh for the whole interior, hover and click, labels), `src/lib/code/useInspection.ts` (shared load and parse), room focus target in `navigation.ts`/store, `frameInterior`/`frameRoom`, `PanelViewOffset` and tooltip for rooms. 285 tests. Decision D-020 logged.
+- Phase 7 verified in headless Chrome on flask: `helpers.py` opens as a 4-floor dollhouse with 22 rooms and the panel says 22 symbols; hovering a room shows name, kind, lines and signature; clicking it focuses the room (breadcrumb `... / helpers.py / _CollectErrors`) and the panel highlights lines 654-679, the same as the room; Esc goes room, building, district and the interior disappears; clicking a symbol in the panel flies into its room. A synthetic 300-function file (served through an intercepted `/api/file`) gave 302 rooms on 39 floors, ready in 0.5 s, 59 draw calls, panel "302 symbols", and the last room is reachable from the panel. 50 enters and exits (twice, 100 cycles): three.js geometries 58 and textures 53 before and after, JS heap 32, 31 and 32 MB.
 
 ## In progress
 Nothing.
@@ -84,9 +86,15 @@ Nothing.
 - Phase 6: no real binary file was opened in the browser, because the ignore rules already drop images from the town. The binary path was checked with an intercepted response and the server side by unit tests.
 - Phase 6: symbol search (searching function names) is not done; the search box still covers files and folders.
 
+- Phase 7: the interior is a flat box-built model at real scale, placed over the entered house; houses it would cut through are hidden while it is open. In a very tall file (300 rooms is 125 units high) the way to reach a far floor is the panel's symbol list or zooming; panning only moves along the ground. Nothing like an elevator exists yet.
+- Phase 7: only 40 rooms get a floor label (the biggest); every room is named by hover and the panel. Props follow simple rules from params, exports and doc comments (D-020), not complexity, which is not computed.
+- Phase 7: software rendering gave 9.5 fps with the 300-room interior; this is not a GPU number. Check with `?stats=1` on real hardware.
+- Phase 7: rooms for symbols in files whose symbols were not parsed (Markdown, JSON, other languages) are one open room.
+
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 7 | Added interiors: dollhouse of floors (classes) and rooms (symbols) from real parse data, room focus level, room hover and click, camera framing, open room for files without symbols, pagination of big floors, dispose check over 100 cycles. 285 tests (D-020). |
 | 2026-12-21 | 6 | Added code panel: fetch and parse on open, Shiki tokens rendered as React text, symbol list with scroll and line highlight, GitHub links, loading/error/binary states, mobile overlay. 269 tests; browser-verified on flask (D-019). |
 | 2026-12-21 | 5 | Added focus state machine, eased interruptible camera flights, click and double-click focus, breadcrumb, Esc and up button, file and folder search, fading of unfocused districts. 252 tests; browser-verified on flask (D-018). |
 | 2026-12-21 | 4 | Built grey-box town: landing, loading and error states, InstancedMesh buildings (9 archetypes), district tiles, labels, map controls with limits, hover tooltip, shadow rig, FPS and debug flags. 234 tests; browser-verified on flask and vscode (D-017). |

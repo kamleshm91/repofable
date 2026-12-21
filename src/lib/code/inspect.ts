@@ -50,3 +50,8 @@ export const SYMBOL_KIND_LABEL: Record<SymbolNode["symbolKind"], string> = {
   enum: "enum",
   constant: "const",
 };
+
+/** Number of symbols shown to the user: nested ones count, the whole-file stand-in does not. */
+export function symbolCount(symbols: readonly SymbolNode[]): number {
+  return symbols.reduce((n, s) => n + (s.name === "(file)" ? 0 : 1) + symbolCount(s.children ?? []), 0);
+}

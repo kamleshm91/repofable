@@ -1,7 +1,12 @@
 import type { DistrictLayout, LayoutModel, ZoomLevel } from "@/types";
 
 /** Where the user is looking. Rooms arrive with interiors in Phase 7. */
-export type FocusTarget = { kind: "town" } | { kind: "district"; id: string } | { kind: "building"; id: string };
+export type FocusTarget =
+  | { kind: "town" }
+  | { kind: "district"; id: string }
+  | { kind: "building"; id: string }
+  /** `id` is the symbol id (or `{fileId}#open`), `fileId` the building it is in. */
+  | { kind: "room"; id: string; fileId: string };
 
 export const TOWN: FocusTarget = { kind: "town" };
 
@@ -47,11 +52,23 @@ export function buildNav(layout: LayoutModel, rootLabel: string): TownNav | null
 
 export function isValidTarget(nav: TownNav, t: FocusTarget): boolean {
   if (t.kind === "town") return true;
-  return t.kind === "district" ? nav.districts.has(t.id) : nav.lots.has(t.id);
+  if (t.kind === "district") return nav.districts.has(t.id);
+  if (t.kind === "building") return nav.lots.has(t.id);
+  return nav.lots.has(t.fileId) && t.id.startsWith(`${t.fileId}#`);
+}
+
+/** The building a focus is in or at, if any. */
+export function fileOf(t: FocusTarget): string | null {
+  return t.kind === "building" ? t.id : t.kind === "room" ? t.fileId : null;
 }
 
 export function zoomLevelOf(t: FocusTarget): ZoomLevel {
   return t.kind;
+}
+
+/** Selected symbol implied by a focus: only a room selects one. */
+export function selectedSymbolOf(t: FocusTarget): string | null {
+  return t.kind === "room" ? t.id : null;
 }
 
 export function focusIdOf(t: FocusTarget): string | null {
@@ -61,6 +78,7 @@ export function focusIdOf(t: FocusTarget): string | null {
 /** One level up: building to its district, district to its parent, top-level district to the town. */
 export function parentOf(nav: TownNav, t: FocusTarget): FocusTarget {
   if (t.kind === "town") return TOWN;
+  if (t.kind === "room") return { kind: "building", id: t.fileId };
   if (t.kind === "building") {
     const d = nav.lotDistrict.get(t.id);
     return d ? { kind: "district", id: d } : TOWN;
@@ -90,8 +108,9 @@ export function districtChain(nav: TownNav, x: number, z: number): DistrictLayou
 /** The focus's own district path: the focused district, or the district of the focused building. */
 function focusDistrictPath(nav: TownNav, focus: FocusTarget): string[] {
   if (focus.kind === "district") return districtPath(nav, focus.id);
-  if (focus.kind === "building") {
-    const d = nav.lotDistrict.get(focus.id);
+  const file = fileOf(focus);
+  if (file) {
+    const d = nav.lotDistrict.get(file);
     return d ? districtPath(nav, d) : [];
   }
   return [];
@@ -119,23 +138,31 @@ export function deepestDistrictAt(nav: TownNav, x: number, z: number): FocusTarg
   return deepest ? { kind: "district", id: deepest.folderId } : null;
 }
 
+/** `{fileId}#Class.method@12` becomes `Class.method`. */
+export function roomLabel(roomId: string): string {
+  const name = roomId.slice(roomId.lastIndexOf("#") + 1).replace(/@\d+$/, "");
+  return name === "(file)" || name === "open" ? "whole file" : name;
+}
+
 /** repo / folder / folder / file. Every crumb but the last is a jump target. */
 export function breadcrumb(nav: TownNav, focus: FocusTarget): Crumb[] {
   const crumbs: Crumb[] = [{ label: nav.rootLabel, target: TOWN }];
-  const ids = focus.kind === "district" ? districtPath(nav, focus.id) : focus.kind === "building" ? focusDistrictPath(nav, focus) : [];
+  const ids = focus.kind === "district" ? districtPath(nav, focus.id) : focusDistrictPath(nav, focus);
   for (const id of ids) crumbs.push({ label: nav.districts.get(id)?.label ?? id, target: { kind: "district", id } });
-  if (focus.kind === "building") {
-    const name = focus.id.slice(focus.id.lastIndexOf("/") + 1);
-    crumbs.push({ label: name, target: focus });
+  const file = fileOf(focus);
+  if (file) {
+    const target: FocusTarget = { kind: "building", id: file };
+    crumbs.push({ label: file.slice(file.lastIndexOf("/") + 1), target });
   }
+  if (focus.kind === "room") crumbs.push({ label: roomLabel(focus.id), target: focus });
   return crumbs;
 }
 
 /** The district a focus is about: the focused district, or the district a focused building stands in. `null` at town level. */
 export function scopeOf(nav: TownNav, focus: FocusTarget): string | null {
   if (focus.kind === "district") return focus.id;
-  if (focus.kind === "building") return nav.lotDistrict.get(focus.id) ?? null;
-  return null;
+  const file = fileOf(focus);
+  return file ? (nav.lotDistrict.get(file) ?? null) : null;
 }
 
 /** True when a lot stays fully visible under this focus; everything else is faded to cut clutter. */

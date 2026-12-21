@@ -1,26 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileCache, fetchFile } from "@/lib/client/fetchFile";
-import { RepoLoadFailure, describeFailure } from "@/lib/client/fetchRepo";
 import { highlightLines, grammarFor, plainLines, type Token } from "@/lib/code/highlight";
-import { inspectFile, type Inspection } from "@/lib/code/inspection";
-import { SYMBOL_KIND_LABEL, findSymbol, flattenSymbols, githubFileUrl, isLineInRange } from "@/lib/code/inspect";
+import type { Inspection } from "@/lib/code/inspection";
+import { useInspection } from "@/lib/code/useInspection";
+import { SYMBOL_KIND_LABEL, findSymbol, flattenSymbols, githubFileUrl, isLineInRange, symbolCount } from "@/lib/code/inspect";
 import { useWorldStore } from "@/store/world";
 import type { RepoModel, SymbolNode } from "@/types";
+import { fileOf } from "@/world/navigation";
 import { describeEntry, formatBytes, languageLabel, type TownEntry } from "@/world/townIndex";
-
-/** Files already opened this session. A commit's files never change, so nothing here goes stale. */
-const inspections = new FileCache<Inspection>();
 
 /** Beyond this the page would crawl; the rest is one click away on GitHub. */
 const MAX_RENDER_LINES = 10_000;
 
-type LoadState = { status: "loading" } | { status: "error"; message: string; code: string } | { status: "ready"; inspection: Inspection };
-
 export function CodePanel({ repo, entries }: { repo: RepoModel; entries: Map<string, TownEntry> }) {
   const focus = useWorldStore((s) => s.focus);
-  const entry = focus.kind === "building" ? entries.get(focus.id) : undefined;
+  const fileId = fileOf(focus);
+  const entry = fileId ? entries.get(fileId) : undefined;
   if (!entry) return null;
   // Keyed by file, so opening another building starts with fresh state.
   return <PanelShell key={entry.id} repo={repo} entry={entry} />;
@@ -61,30 +57,11 @@ function CollectionInfo({ entry }: { entry: TownEntry }) {
 }
 
 function FileView({ repo, entry }: { repo: RepoModel; entry: TownEntry }) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
+  const { state, retry } = useInspection({ repoId: repo.id, id: entry.id, path: entry.path, language: entry.language ?? "other" });
+  const focusOn = useWorldStore((s) => s.focusOn);
   const selectedId = useWorldStore((s) => s.selectedSymbolId);
-  const selectSymbol = useWorldStore((s) => s.selectSymbol);
-
-  useEffect(() => {
-    let cancelled = false;
-    const language = entry.language ?? "other";
-    inspections
-      .get(entry.id, () => inspectFile(repo.id, { id: entry.id, path: entry.path, language }, { fetchFile: (id, path) => fetchFile(id, path) }))
-      .then(
-        (inspection) => {
-          if (!cancelled) setState({ status: "ready", inspection });
-        },
-        (e: unknown) => {
-          if (cancelled) return;
-          const failure = e instanceof RepoLoadFailure ? e : null;
-          setState({ status: "error", code: failure?.code ?? "INTERNAL", message: failure ? describeFailure(failure) : "Could not open this file." });
-        },
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [repo.id, entry, attempt]);
+  // Choosing a symbol in the list moves into its room, so the list, the 3D view and the breadcrumb always agree.
+  const select = (id: string | null) => focusOn(id ? { kind: "room", id, fileId: entry.id } : { kind: "building", id: entry.id });
 
   if (state.status === "loading") {
     return (
@@ -106,10 +83,7 @@ function FileView({ repo, entry }: { repo: RepoModel; entry: TownEntry }) {
           <div>
             <button
               type="button"
-              onClick={() => {
-                setState({ status: "loading" });
-                setAttempt((a) => a + 1);
-              }}
+              onClick={retry}
               className="rounded-md bg-emerald-600 px-3 py-1 text-white hover:bg-emerald-700"
             >
               Try again
@@ -125,7 +99,7 @@ function FileView({ repo, entry }: { repo: RepoModel; entry: TownEntry }) {
   return (
     <>
       <Meta repo={repo} entry={entry} inspection={inspection} selected={selected} />
-      <SymbolList symbols={inspection.parse.symbols} selectedId={selectedId} onSelect={selectSymbol} />
+      <SymbolList symbols={inspection.parse.symbols} selectedId={selectedId} onSelect={select} />
       <CodeView entry={entry} content={inspection.content} range={selected ? { startLine: selected.startLine, endLine: selected.endLine } : null} />
     </>
   );
@@ -143,7 +117,7 @@ function Meta({ repo, entry, inspection, selected }: { repo: RepoModel; entry: T
   return (
     <div className="space-y-1 border-b border-slate-200 px-4 py-2 text-xs text-slate-600">
       <div data-testid="meta">
-        {languageLabel(entry.language ?? "other", entry.ext)} · {parse.loc.toLocaleString("en-US")} lines of code · {formatBytes(entry.bytes)} · {countSymbols(parse.symbols)} symbols
+        {languageLabel(entry.language ?? "other", entry.ext)} · {parse.loc.toLocaleString("en-US")} lines of code · {formatBytes(entry.bytes)} · {symbolCount(parse.symbols)} symbols
       </div>
       {selected && <SymbolDetail symbol={selected} />}
       {notes.map((n) => (
@@ -156,10 +130,6 @@ function Meta({ repo, entry, inspection, selected }: { repo: RepoModel; entry: T
       </a>
     </div>
   );
-}
-
-function countSymbols(symbols: readonly SymbolNode[]): number {
-  return symbols.filter((s) => s.name !== "(file)").length + symbols.reduce((n, s) => n + countSymbols(s.children ?? []), 0);
 }
 
 function SymbolDetail({ symbol }: { symbol: SymbolNode }) {

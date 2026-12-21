@@ -93,7 +93,7 @@ const FADE = new Color(GROUND_COLOR);
 
 const TEXTURE_HEIGHT = 64;
 
-function labelTexture(text: string, aspect: number): CanvasTexture {
+export function labelTexture(text: string, aspect: number): CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.height = TEXTURE_HEIGHT;
   canvas.width = Math.max(64, Math.min(2048, Math.round(TEXTURE_HEIGHT * aspect)));

@@ -7,15 +7,17 @@ import { useWorldStore } from "@/store/world";
 import type { LotLayout } from "@/types";
 import { GROUND_COLOR } from "./districtColors";
 import { ARCHETYPES, groupLotsByArchetype, lotTransform } from "./instances";
+import { lotsInTheWay } from "./interiorLayout";
 import { isInFocus } from "./navigation";
 import type { TownEntry } from "./townIndex";
 
+const NONE: ReadonlySet<string> = new Set();
 const FADE = new Color(GROUND_COLOR);
 const FADE_AMOUNT = 0.8;
 /** Pointer travel (px) above which a press-and-release was a drag, not a click. */
 const CLICK_SLOP = 5;
 
-function ArchetypeMesh({ lots }: { lots: LotLayout[] }) {
+function ArchetypeMesh({ lots, hidden }: { lots: LotLayout[]; hidden: ReadonlySet<string> }) {
   const ref = useRef<InstancedMesh>(null);
   const nav = useWorldStore((s) => s.nav);
   const focus = useWorldStore((s) => s.focus);
@@ -30,7 +32,9 @@ function ArchetypeMesh({ lots }: { lots: LotLayout[] }) {
       const t = lotTransform(lot);
       dummy.position.set(...t.position);
       dummy.rotation.set(0, t.rotationY, 0);
-      dummy.scale.set(...t.scale);
+      // A hidden building (the one entered, or one in the way of its interior) shrinks to nothing: it cannot be seen or hit.
+      if (hidden.has(lot.fileId)) dummy.scale.set(0, 0, 0);
+      else dummy.scale.set(...t.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       color.set(lot.style.wallColor);
@@ -41,7 +45,7 @@ function ArchetypeMesh({ lots }: { lots: LotLayout[] }) {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [lots, nav, focus]);
+  }, [lots, nav, focus, hidden]);
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (e.instanceId === undefined) return;
@@ -82,12 +86,19 @@ function ArchetypeMesh({ lots }: { lots: LotLayout[] }) {
 /** One InstancedMesh per archetype: nine draw calls for the whole town. */
 export function Buildings({ lots }: { lots: readonly LotLayout[] }) {
   const groups = useMemo(() => groupLotsByArchetype(lots), [lots]);
+  const interior = useWorldStore((s) => s.interior);
+  const nav = useWorldStore((s) => s.nav);
+  const hidden = useMemo(() => {
+    const entered = interior ? nav?.lots.get(interior.fileId) : undefined;
+    if (!interior || !entered) return NONE;
+    return new Set([entered.fileId, ...lotsInTheWay(interior, entered, lots)]);
+  }, [interior, nav, lots]);
   // A new town must not keep the previous hover.
   useEffect(() => () => useWorldStore.getState().clearHoverIf(null), [lots]);
   return (
     <group>
       {ARCHETYPES.map((a) => (
-        <ArchetypeMesh key={a} lots={groups[a]} />
+        <ArchetypeMesh key={a} lots={groups[a]} hidden={hidden} />
       ))}
     </group>
   );
@@ -113,7 +124,9 @@ export function HoverHighlight({ entries }: { entries: Map<string, TownEntry> })
 /** A soft white box around the building the camera is focused on. */
 export function FocusMarker({ entries }: { entries: Map<string, TownEntry> }) {
   const focus = useWorldStore((s) => s.focus);
-  const lot = focus.kind === "building" ? entries.get(focus.id)?.lot : undefined;
+  const interior = useWorldStore((s) => s.interior);
+  // Once the interior is open the outside box is hidden, so there is nothing to outline.
+  const lot = focus.kind === "building" && !interior ? entries.get(focus.id)?.lot : undefined;
   if (!lot) return null;
   return (
     <mesh position={[lot.x, lot.height / 2, lot.z]} rotation-y={lot.rotationY} scale={[lot.width * 1.06, lot.height * 1.06, lot.length * 1.06]} renderOrder={9}>

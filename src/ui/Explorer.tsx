@@ -5,7 +5,7 @@ import { RepoLoadFailure, describeFailure, fetchRepo } from "@/lib/client/fetchR
 import { hash32, layoutRepo } from "@/lib/layout";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
-import { buildNav } from "@/world/navigation";
+import { buildNav, fileOf } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
 import { CodePanel } from "./CodePanel";
 import { Hud } from "./Hud";
@@ -66,7 +66,11 @@ export function Explorer() {
       useWorldStore.getState().reset();
       useWorldStore.getState().setNav(buildNav(layout, `${repo.source.owner}/${repo.source.name}`));
       // ?debug=1 only: lets a test compare two loads of the same repo without comparing pixels.
-      if (readParams().debug) (window as unknown as { __layoutHash?: number }).__layoutHash = hash32(JSON.stringify(layout));
+      if (readParams().debug) {
+        const w = window as unknown as { __layoutHash?: number; __world?: typeof useWorldStore };
+        w.__layoutHash = hash32(JSON.stringify(layout));
+        w.__world = useWorldStore;
+      }
       dispatch({ type: "ready", repo, layout, cached });
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -113,7 +117,7 @@ export function Explorer() {
 
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
   useEscapeUp();
-  const panelOpen = useWorldStore((s) => s.focus.kind === "building");
+  const panelOpen = useWorldStore((s) => fileOf(s.focus) !== null);
   const flags = typeof window === "undefined" ? { stats: false, debug: false } : readParams();
 
   if (state.phase === "idle") return <Landing key={state.url + (state.error ?? "")} initialUrl={state.url} error={state.error} onSubmit={submit} />;
@@ -132,7 +136,7 @@ export function Explorer() {
 
   return (
     <div className="relative h-full w-full">
-      <TownLoader layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+      <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
       <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} />
       <div
         // Centered over the visible town: when the code panel is open (md and up) it covers the right side.

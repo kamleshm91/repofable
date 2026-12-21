@@ -4,11 +4,11 @@ import { useEffect, useRef } from "react";
 import type { LayoutModel } from "@/types";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MapControls } from "@react-three/drei";
-import type { DirectionalLight } from "three";
+import type { DirectionalLight, PerspectiveCamera } from "three";
 import { useWorldStore } from "@/store/world";
 import { clampPan, type CameraPlan } from "./camera";
-import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameTown, orbitFromCamera, orbitToPosition, sampleOrbit, type Orbit } from "./framing";
-import type { FocusTarget } from "./navigation";
+import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameInterior, frameRoom, frameTown, orbitFromCamera, orbitToPosition, sampleOrbit, type Orbit } from "./framing";
+import { fileOf, type FocusTarget } from "./navigation";
 
 interface Pannable {
   target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
@@ -106,12 +106,33 @@ export function RenderStats() {
       (window as unknown as { __renderStats?: unknown }).__renderStats = {
         calls,
         triangles,
+        memory: { geometries: gl.info.memory.geometries, textures: gl.info.memory.textures },
         camera: [camera.position.x, camera.position.y, camera.position.z],
         target: t ? [t.x, t.y, t.z] : null,
       };
     }, 500);
     return () => window.clearInterval(id);
   }, [gl, camera, controls]);
+  return null;
+}
+
+/** Width the code panel covers on desktop (it is a full-screen overlay below `md`, 768 px). Keep in step with CodePanel's classes. */
+export function panelWidth(viewportWidth: number): number {
+  return viewportWidth >= 768 ? Math.min(540, viewportWidth * 0.48) : 0;
+}
+
+/** While the code panel is open, shift the picture left so the focused thing sits in the visible part, not under the panel. */
+export function PanelViewOffset() {
+  const open = useWorldStore((s) => fileOf(s.focus) !== null);
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  useEffect(() => {
+    const cam = camera as PerspectiveCamera;
+    const shift = open ? panelWidth(size.width) / 2 : 0;
+    if (shift > 0) cam.setViewOffset(size.width, size.height, shift, 0, size.width, size.height);
+    else cam.clearViewOffset();
+    return () => cam.clearViewOffset();
+  }, [open, camera, size.width, size.height]);
   return null;
 }
 
@@ -142,18 +163,26 @@ export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutMo
   useEffect(() => {
     if (!controls) return;
     const current = (): Orbit => orbitFromCamera([camera.position.x, camera.position.y, camera.position.z], [controls.target.x, controls.target.y, controls.target.z]);
-    const aspectNow = () => {
+    const aspectNow = (panelOpen: boolean) => {
       const { width, height } = store().size; // read at flight time so a resized window is respected
-      return width / Math.max(1, height);
+      return (width - (panelOpen ? panelWidth(width) : 0)) / Math.max(1, height);
     };
     const destination = (focus: FocusTarget, from: Orbit): Orbit | null => {
       if (focus.kind === "town") return frameTown(plan, from.azimuth);
       if (focus.kind === "district") {
         const d = layout.districts.find((x) => x.folderId === focus.id);
-        return d ? frameDistrict(d, plan, aspectNow(), from) : null;
+        return d ? frameDistrict(d, plan, aspectNow(false), from) : null;
       }
-      const lot = layout.lots.find((x) => x.fileId === focus.id);
-      return lot ? frameBuilding(lot, plan, aspectNow(), from) : null;
+      const fileId = focus.kind === "building" ? focus.id : focus.fileId;
+      const lot = layout.lots.find((x) => x.fileId === fileId);
+      if (!lot) return null;
+      const interior = useWorldStore.getState().interior;
+      if (interior && interior.fileId === fileId) {
+        const room = focus.kind === "room" ? interior.rooms.find((r) => r.id === focus.id) : undefined;
+        return room ? frameRoom(room, lot, plan, aspectNow(true)) : frameInterior(interior, lot, plan, aspectNow(true));
+      }
+      // Interior not loaded yet (or this file has none): look at the outside of the house.
+      return frameBuilding(lot, plan, aspectNow(true), from);
     };
     const fly = (focus: FocusTarget) => {
       const from = current();
@@ -165,7 +194,8 @@ export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutMo
     };
     controls.addEventListener("start", cancel);
     const unsubscribe = useWorldStore.subscribe((state, prev) => {
-      if (state.focus !== prev.focus) fly(state.focus);
+      // The interior arrives a moment after the click, so its appearance re-aims the flight at the inside.
+      if (state.focus !== prev.focus || state.interior !== prev.interior) fly(state.focus);
     });
     return () => {
       controls.removeEventListener("start", cancel);

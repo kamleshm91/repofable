@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { WorldState } from "@/types";
-import { TOWN, focusIdOf, isValidTarget, parentOf, zoomLevelOf, type FocusTarget, type TownNav } from "@/world/navigation";
+import type { InteriorLayout } from "@/world/interiorLayout";
+import { TOWN, focusIdOf, isValidTarget, parentOf, selectedSymbolOf, zoomLevelOf, type FocusTarget, type TownNav } from "@/world/navigation";
 
 /** UI and camera state (docs/architecture.md section 2). Layout data never lives here. */
 interface WorldStore extends WorldState {
@@ -18,6 +19,9 @@ interface WorldStore extends WorldState {
   goUp: () => void;
   /** Selects a symbol in the open file; cleared whenever the focus changes. */
   selectSymbol: (id: string | null) => void;
+  /** The open building's interior, published by the Interior component while it is mounted. */
+  interior: InteriorLayout | null;
+  setInterior: (interior: InteriorLayout | null) => void;
   setHover: (id: string, x: number, y: number) => void;
   /** Clears hover only if it still points at `id`, so a late "pointer out" cannot erase a newer hover. */
   clearHoverIf: (id: string | null) => void;
@@ -36,7 +40,8 @@ const initial = {
   fps: null,
   focus: TOWN,
   nav: null,
-} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol">;
+  interior: null,
+} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -44,14 +49,15 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   focusOn: (target) => {
     const { nav } = get();
     if (!nav || !isValidTarget(nav, target)) return;
-    set({ focus: target, zoomLevel: zoomLevelOf(target), focusId: focusIdOf(target), hoverId: null, selectedSymbolId: null });
+    set({ focus: target, zoomLevel: zoomLevelOf(target), focusId: focusIdOf(target), hoverId: null, selectedSymbolId: selectedSymbolOf(target) });
   },
   goUp: () => {
     const { nav, focus } = get();
     if (!nav || focus.kind === "town") return;
     const up = parentOf(nav, focus);
-    set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: null });
+    set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
+  setInterior: (interior) => set({ interior }),
   selectSymbol: (id) => set({ selectedSymbolId: id }),
   setHover: (id, x, y) => set({ hoverId: id, pointer: { x, y } }),
   clearHoverIf: (id) => {

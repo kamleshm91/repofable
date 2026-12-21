@@ -20,6 +20,8 @@ Navigation: click the ground to step into a district, double-click to jump to th
 
 Clicking a house opens the source in a side panel (a full-screen overlay on phones): metadata, a symbol list that scrolls to and highlights the chosen lines, and links to the file or lines on GitHub at the exact commit.
 
+Clicking a house also opens its inside: a dollhouse with a floor per class and a room per function or method. Hover a room for its details, click it to jump to its code, and press `Esc` to climb back out.
+
 ## Scripts
 
 | Command | Purpose |

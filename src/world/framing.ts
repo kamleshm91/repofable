@@ -1,6 +1,7 @@
 import type { DistrictLayout, LotLayout } from "@/types";
 import { clamp } from "@/lib/layout/random";
 import type { CameraPlan } from "./camera";
+import { ROOM_HEIGHT, SLAB, roomWorldCenter, type InteriorLayout, type RoomLayout } from "./interiorLayout";
 
 /** A camera pose as it is looked at: where, how far, and from which side. Easier to tween than raw positions. */
 export interface Orbit {
@@ -79,4 +80,20 @@ export function sampleOrbit(from: Orbit, to: Orbit, t: number): Orbit {
     azimuth: from.azimuth + da * k,
     polar: lerp(from.polar, to.polar),
   };
+}
+
+/** Inside views look from the open front, slightly to the side and nearly level, so floors read as a dollhouse. */
+const INSIDE_POLAR = 1.15;
+const INSIDE_AZIMUTH = 0.35;
+
+/** The whole interior: wide enough to see every floor. */
+export function frameInterior(layout: InteriorLayout, lot: Pick<LotLayout, "x" | "z">, plan: CameraPlan, aspect: number): Orbit {
+  const { width, height, depth } = layout.bounds;
+  const radius = Math.hypot(width, height, depth) / 2;
+  return constrain({ target: [lot.x, height / 2, lot.z], distance: fitDistance(radius * 1.05, aspect), azimuth: INSIDE_AZIMUTH, polar: INSIDE_POLAR }, plan);
+}
+
+export function frameRoom(room: RoomLayout, lot: Pick<LotLayout, "x" | "z">, plan: CameraPlan, aspect: number): Orbit {
+  const radius = Math.hypot(room.width, room.depth, ROOM_HEIGHT + SLAB) * 0.75;
+  return constrain({ target: roomWorldCenter(room, lot), distance: fitDistance(radius, aspect), azimuth: INSIDE_AZIMUTH, polar: INSIDE_POLAR }, plan);
 }

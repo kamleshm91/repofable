@@ -1,14 +1,18 @@
 "use client";
 
 import { useWorldStore } from "@/store/world";
+import { SYMBOL_KIND_LABEL } from "@/lib/code/inspect";
+import type { RoomLayout } from "@/world/interiorLayout";
 import { describeEntry, type TownEntry } from "@/world/townIndex";
 
 export function Tooltip({ entries }: { entries: Map<string, TownEntry> }) {
   const hoverId = useWorldStore((s) => s.hoverId);
   const pointer = useWorldStore((s) => s.pointer);
-  const entry = hoverId ? entries.get(hoverId) : undefined;
-  if (!entry) return null;
-  const content = describeEntry(entry);
+  const interior = useWorldStore((s) => s.interior);
+  const room = hoverId ? interior?.rooms.find((r) => r.id === hoverId) : undefined;
+  const entry = hoverId && !room ? entries.get(hoverId) : undefined;
+  if (!entry && !room) return null;
+  const content = room ? describeRoom(room) : describeEntry(entry!);
   return (
     <div
       role="tooltip"
@@ -25,4 +29,12 @@ export function Tooltip({ entries }: { entries: Map<string, TownEntry> }) {
       ))}
     </div>
   );
+}
+
+function describeRoom(room: RoomLayout) {
+  const kind = room.kind === "open" ? "Open room" : SYMBOL_KIND_LABEL[room.kind];
+  const lines = [`${kind} · lines ${room.startLine}–${room.endLine}`];
+  if (room.signature) lines.push(room.signature);
+  if (room.params.length > 0) lines.push(`Parameters: ${room.params.join(", ")}`);
+  return { title: room.name === "Whole file" ? "Whole file" : room.name, subtitle: undefined as string | undefined, lines };
 }
