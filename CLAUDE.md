@@ -1,7 +1,7 @@
-# CLAUDE.md — Codeville
+# CLAUDE.md — RepoFable
 
 ## What this project is
-Codeville turns a public GitHub repository into an explorable, Pixar-inspired 3D cartoon town.
+RepoFable turns a public GitHub repository into an explorable, Pixar-inspired 3D cartoon town.
 Folders become neighborhoods, files become houses, classes become floors, functions become rooms.
 Users zoom from the whole town down to the real source code of a single function.
 
@@ -37,7 +37,7 @@ These are set up in Phase 0. Keep these names stable.
 
 ## Folder structure
 ```
-codeville/
+repofable/
 ├─ CLAUDE.md
 ├─ docs/                      # the planning docs
 ├─ .claude/commands/          # custom slash commands

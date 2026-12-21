@@ -1,4 +1,4 @@
-# Codeville — Decisions
+# RepoFable — Decisions
 
 Short records of choices and the reasons behind them, so they do not get re-debated. Add new entries at the bottom. If a decision is reversed, add a new entry instead of editing the old one.
 
@@ -6,9 +6,9 @@ Format: **ID — Title** · Status · Context · Decision · Consequences
 
 ---
 
-**D-001 — Project name "Codeville"** · Proposed
+**D-001 — Project name "RepoFable"** · Proposed
 Context: The name came from a brainstorming chat and is a working title, not a researched brand.
-Decision: Use "Codeville" as the working name.
+Decision: Use "RepoFable" as the working name.
 Consequences: Check domain, GitHub org, and existing products before building a public brand.
 
 **D-002 — Mapping: folders = neighborhoods, files = houses, classes = floors, functions = rooms** · Proposed (confirm)

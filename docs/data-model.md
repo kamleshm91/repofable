@@ -1,4 +1,4 @@
-# Codeville — Data Model
+# RepoFable — Data Model
 
 This file is the source of truth for shared types. Mirror these in `src/types`. If you change anything here, update the types and log it in `decisions.md`.
 
