@@ -22,6 +22,7 @@ import { Effects } from "../Town";
 import { buildCollision } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
+import { GlbBuildings } from "./GlbBuildings";
 import { decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { clickTarget } from "./input";
@@ -58,7 +59,13 @@ export default function WalkTown({ layout, entries, debug }: Props) {
   const island = useMemo(() => planIsland(layout.bounds, plan.maxDistance), [layout, plan.maxDistance]);
   const seed = useMemo(() => hash32(layout.repoId), [layout.repoId]);
   const [nearLots, setNearLots] = useState<LotLayout[]>([]);
-  const onLots = useCallback((lots: LotLayout[]) => setNearLots(lots), []);
+  const [farLots, setFarLots] = useState<LotLayout[]>([]);
+  const onLots = useCallback((near: LotLayout[], far: LotLayout[]) => {
+    setNearLots(near);
+    setFarLots(far);
+  }, []);
+  // ?models=box keeps the old procedural kit and grey far boxes as a fallback (D-032).
+  const glb = useWorldStore((s) => s.buildingModels) !== "box";
   const quality = useWorldStore((s) => s.quality);
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
   const collision = useMemo(() => buildCollision(layout, decorFootprints(planDecor(layout, QUALITY_SETTINGS[quality].decor))), [layout, quality]);
@@ -113,9 +120,9 @@ export default function WalkTown({ layout, entries, debug }: Props) {
       >
         <planeGeometry args={[island.width, island.depth]} />
       </mesh>
-      <ChunkRenderer layout={layout} onLots={onLots} />
+      <ChunkRenderer layout={layout} onLots={onLots} glb={glb} />
       <Suspense fallback={null}>
-        <Buildings lots={nearLots} entries={entries} />
+        {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
         <DecorLayer layout={layout} />
         <LifeLayer layout={layout} entries={entries} />
       </Suspense>

@@ -10,7 +10,7 @@ from .palette import (FLOWERS, GLASS, GOLD, LEAF, LEAF_LIGHT, SLOT_ACCENT, SLOT_
 WALL_ALB = grey(0.96)
 
 
-def roof_slope(b, M, R, r, d, n, u0, u1, Ls, stride, tooth=0.8, lift=0.05, thick=0.05, tail=0.06):
+def roof_slope(b, M, R, r, d, n, u0, u1, Ls, stride, tooth=0.8, lift=0.05, thick=0.05, tail=0.06, span=None):
     """Rows of overlapping scalloped shingles on one roof plane.
     R ridge origin, r ridge direction, d down-slope, n outward normal; u along r, v along d."""
     rng = b.rng
@@ -25,11 +25,13 @@ def roof_slope(b, M, R, r, d, n, u0, u1, Ls, stride, tooth=0.8, lift=0.05, thick
         vt = max(0.0, vb - st * 1.55)
         phase = (i % 2) * tooth / 2
         bottom = []
-        a = u0 - phase - tooth
-        while a < u1:
+        t0, t1 = span(vt) if span else (u0, u1)
+        a0, a1 = span(vb) if span else (u0, u1)
+        a = a0 - phase - tooth
+        while a < a1:
             w = tooth
             for fu, fv in ((0.07, 0), (0.17, tail), (0.83, tail), (0.93, 0)):
-                u = min(max(a + fu * w, u0), u1)
+                u = min(max(a + fu * w, a0), a1)
                 bottom.append((u, vb + fv))
             a += tooth
         clean = []
@@ -39,25 +41,25 @@ def roof_slope(b, M, R, r, d, n, u0, u1, Ls, stride, tooth=0.8, lift=0.05, thick
         g = 0.93 + 0.04 * rng.choice((-1, 0, 1)) + (0.03 if i % 2 else 0)
 
         def build(bm, clean=clean, vt=vt, vb=vb):
-            top = [(u0, vt, 0.0), (u1, vt, 0.0)] + [(u, v, lift) for (u, v) in reversed(clean)]
+            top = [(t0, vt, 0.0), (t1, vt, 0.0)] + [(u, v, lift) for (u, v) in reversed(clean)]
             tv = [bm.verts.new(P(*p)) for p in top]
             bm.faces.new(tv)
-            mid = P((u0 + u1) / 2, (vt + vb) / 2, -0.5)
+            mid = P((t0 + t1) / 2, (vt + vb) / 2, -0.5)
             low = [bm.verts.new(P(u, v, lift - thick)) for (u, v) in reversed(clean)]
             # skirt along the scalloped lower edge and both ends
             up = tv[2:]
             for k in range(len(up) - 1):
                 bm.faces.new((up[k], up[k + 1], low[k + 1], low[k]))
-            bm.faces.new((tv[0], tv[1], bm.verts.new(P(u1, vt, -thick)), bm.verts.new(P(u0, vt, -thick))))
-            bm.faces.new((tv[1], up[0], low[0], bm.verts.new(P(u1, vt, -thick))))
-            bm.faces.new((up[-1], tv[0], bm.verts.new(P(u0, vt, -thick)), low[-1]))
+            bm.faces.new((tv[0], tv[1], bm.verts.new(P(t1, vt, -thick)), bm.verts.new(P(t0, vt, -thick))))
+            bm.faces.new((tv[1], up[0], low[0], bm.verts.new(P(t1, vt, -thick))))
+            bm.faces.new((up[-1], tv[0], bm.verts.new(P(t0, vt, -thick)), low[-1]))
             for f in bm.faces:
                 geo.orient(f, mid)
 
         b.add(SLOT_ROOF, grey(g), build, matrix=M, closed=False)
 
 
-def gable_block(b, M, W, D, H, pitch_deg, ovh=0.14, ovx=0.2, stride=0.36, door=True, name="main", frame=True, tooth=0.8):
+def gable_block(b, M, W, D, H, pitch_deg, ovh=0.14, ovx=0.2, stride=0.36, door=True, name="main", frame=True, tooth=0.8, roof=True, walls=True, trim=True):
     """Foundation, bulging walls, timber, deck, shingles, barge boards, ridge cap. Returns key heights."""
     th = math.tan(math.radians(pitch_deg))
     cs, sn = math.cos(math.radians(pitch_deg)), math.sin(math.radians(pitch_deg))
@@ -68,6 +70,7 @@ def gable_block(b, M, W, D, H, pitch_deg, ovh=0.14, ovx=0.2, stride=0.36, door=T
     # stone foundation
     b.add(SLOT_FIXED, STONE, lambda bm: geo.cube(bm, (0, 0, 0.11), (W + 0.1, D + 0.1, 0.22)), matrix=M,
           bevel=0.04, seg=1, smooth=True, noise=0.05)
+    walls_on = walls
     # walls: subdivided box, bulged a little and jittered so nothing is a perfect box
     def walls(bm):
         geo.cube(bm, (0, 0, H / 2), (W, D, H))
@@ -78,26 +81,29 @@ def gable_block(b, M, W, D, H, pitch_deg, ovh=0.14, ovx=0.2, stride=0.36, door=T
             v.co.x *= 1 + 0.012 * t
             v.co.y *= 1 + 0.02 * t
             v.co += Vector(((rng.random() - 0.5) * 0.012, (rng.random() - 0.5) * 0.012, (rng.random() - 0.5) * 0.008))
-    b.add(SLOT_WALL, WALL_ALB, walls, matrix=M, bevel=0.06, seg=1, smooth=True, noise=0.025)
+    if walls_on:
+        b.add(SLOT_WALL, WALL_ALB, walls, matrix=M, bevel=0.06, seg=1, smooth=True, noise=0.025)
     # gable triangles (wall color) under the roof
     apex = zr - 0.12
-    b.add(SLOT_WALL, WALL_ALB,
-          lambda bm: geo.prism(bm, [(-D / 2, H - 0.02), (D / 2, H - 0.02), (0, apex)], "x", -W / 2 + 0.01, W / 2 - 0.01),
-          matrix=M, bevel=0.03, seg=1, smooth=True, noise=0.025)
+    if roof:
+      b.add(SLOT_WALL, WALL_ALB,
+            lambda bm: geo.prism(bm, [(-D / 2, H - 0.02), (D / 2, H - 0.02), (0, apex)], "x", -W / 2 + 0.01, W / 2 - 0.01),
+            matrix=M, bevel=0.03, seg=1, smooth=True, noise=0.025)
 
     # timber: corner posts, top plates, sill band, gable king post and braces
     def posts(bm):
         for sx in (-1, 1):
             for sy in (-1, 1):
                 geo.cube(bm, (sx * W / 2, sy * D / 2, H / 2 + 0.02), (0.13, 0.13, H - 0.02))
-    b.add(SLOT_FIXED, WOOD, posts, matrix=M, bevel=0.03, seg=1, smooth=True)
+    if trim:
+        b.add(SLOT_FIXED, WOOD, posts, matrix=M, bevel=0.03, seg=1, smooth=True)
 
     def plates(bm):
         for sy in (-1, 1):
             geo.cube(bm, (0, sy * D / 2, H - 0.07), (W + 0.12, 0.11, 0.13))
         for sx in (-1, 1):
             geo.cube(bm, (sx * W / 2, 0, H - 0.07), (0.11, D + 0.12, 0.13))
-    if frame:
+    if frame and trim:
         b.add(SLOT_FIXED, WOOD, plates, matrix=M)
 
     def gable_frame(bm):
@@ -107,11 +113,11 @@ def gable_block(b, M, W, D, H, pitch_deg, ovh=0.14, ovx=0.2, stride=0.36, door=T
             geo.beam(bm, (x, 0, H - 0.01), (x, 0, apex - 0.02), 0.1, 0.07, nrm)
             for sy in (-1, 1):
                 geo.beam(bm, (x, sy * (D / 2 - 0.06), H - 0.01), (x, sy * 0.1, H + (apex - H) * 0.6), 0.08, 0.06, nrm)
-    if frame:
+    if frame and roof and trim:
         b.add(SLOT_FIXED, WOOD_DARK, gable_frame, matrix=M)
 
     # roof deck (two thick slabs) and shingle rows
-    for s in (-1, 1):
+    for s in ((-1, 1) if roof else ()):
         d = Vector((0, s * cs, -sn))
         n = Vector((0, s * sn, cs))
         R = Vector((0, 0, zr))
@@ -129,7 +135,8 @@ def gable_block(b, M, W, D, H, pitch_deg, ovh=0.14, ovx=0.2, stride=0.36, door=T
                          (0.05, Ls + 0.02, 0.11))
         b.add(SLOT_FIXED, WOOD_DARK, fascia, matrix=M)
     # ridge cap
-    b.add(SLOT_ROOF, grey(0.78),
+    if roof:
+      b.add(SLOT_ROOF, grey(0.78),
           lambda bm: geo.cylinder(bm, (-(W / 2 + ovx) - 0.02, 0, zr + 0.02), (W / 2 + ovx + 0.02, 0, zr + 0.02), 0.1, seg=6),
           matrix=M, smooth=True)
     return dict(zr=zr, apex=apex, th=th, cs=cs, sn=sn, H=H, W=W, D=D)

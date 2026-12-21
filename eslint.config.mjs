@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored Draco decoder (copied from three, minified).
+    "public/draco/**",
     // Parser test inputs: deliberately incomplete source files, not project code.
     "tests/fixtures/samples/**",
   ]),

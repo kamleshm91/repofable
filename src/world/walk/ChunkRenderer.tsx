@@ -61,7 +61,7 @@ function disposeGroup(g: Group) {
  * Streams the town around the player: plans rings each frame, queues builds and disposals, runs them inside a time
  * budget. Chunks in rings 0 to 2 report their lots through `onLots` (drawn by the kit buildings); ring 3 draws boxes.
  */
-export function ChunkRenderer({ layout, onLots }: { layout: LayoutModel; onLots: (lots: LotLayout[]) => void }) {
+export function ChunkRenderer({ layout, onLots, glb }: { layout: LayoutModel; onLots: (near: LotLayout[], far: LotLayout[]) => void; glb: boolean }) {
   const root = useRef<Group>(null);
   const index = useMemo(() => buildChunkIndex(layout), [layout]);
   const planner = useMemo(() => new StreamPlanner(index), [index]);
@@ -78,7 +78,7 @@ export function ChunkRenderer({ layout, onLots }: { layout: LayoutModel; onLots:
       for (const g of retire.current) disposeGroup(g);
       map.clear();
       retire.current = [];
-      onLots([]);
+      onLots([], []);
     };
   }, [onLots]);
 
@@ -103,7 +103,7 @@ export function ChunkRenderer({ layout, onLots }: { layout: LayoutModel; onLots:
           }
           if (ch.to === null) live.current.delete(key);
           else {
-            const group = ch.to === 2 ? buildChunk(layout, ch.chunk) : null;
+            const group = ch.to === 2 && !glb ? buildChunk(layout, ch.chunk) : null;
             if (group) root.current?.add(group);
             live.current.set(key, { lod: ch.to, chunk: ch.chunk, group });
             walkStats.built++;
@@ -123,16 +123,19 @@ export function ChunkRenderer({ layout, onLots }: { layout: LayoutModel; onLots:
       dirty.current = false;
       lastEmit.current = t0;
       const lots: LotLayout[] = [];
+      const far: LotLayout[] = [];
       let boxes = 0;
       for (const l of live.current.values()) {
         if (l.lod < 2) for (const i of l.chunk.lots) lots.push(layout.lots[i]);
+        else if (glb) for (const i of l.chunk.lots) far.push(layout.lots[i]);
         else boxes += l.chunk.lots.length;
       }
-      onLots(lots);
+      onLots(lots, far);
       for (const g of retire.current) disposeGroup(g);
       retire.current = [];
       walkStats.instances = boxes;
       walkStats.kitLots = lots.length;
+      walkStats.farLots = far.length;
     }
   });
 
