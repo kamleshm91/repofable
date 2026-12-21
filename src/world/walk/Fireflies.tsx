@@ -17,6 +17,11 @@ export function fireflyBase(i: number): { x: number; z: number; y: number; phase
   return { x: h("x") * CELL, z: h("z") * CELL, y: 0.8 + h("y") * 4, phase: h("p") * Math.PI * 2 };
 }
 
+/** 0 in daylight and golden hour; ramps up only once the sky is really dusk or night. Pure so the audit can prove "no fireflies by day". */
+export function fireflyStrength(night: number): number {
+  return Math.min(1, Math.max(0, (night - 0.55) / 0.45));
+}
+
 /** Soft yellow-green lights drifting near the ground after dark. They fade in with the hour and cost nothing by day. */
 export function Fireflies() {
   const mesh = useRef<InstancedMesh>(null);
@@ -25,7 +30,7 @@ export function Fireflies() {
   useFrame(({ clock }) => {
     const m = mesh.current;
     if (!m) return;
-    const night = Math.max(0, (hour.night - 0.35) / 0.65);
+    const night = fireflyStrength(hour.night);
     m.visible = night > 0.01;
     if (!m.visible) return;
     const t = clock.elapsedTime;

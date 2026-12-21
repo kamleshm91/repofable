@@ -238,3 +238,12 @@ Consequences: R1 limits (below) are known and logged in docs/progress.md.
 
 **D-050 — River valley carved on lookup; bridges span the banks** · Accepted
 Decision: the baked heightfield (5 m) holds meadow and hills only. `groundHeight` cuts the river valley (3 m steep bank) from the distance to the river center line, so banks stay sharp at any mesh resolution and houses and roads ask the same function the renderer uses. Bridges are 20 m long (`BRIDGE_HALF` 10) so decks start beyond the bank crest; main-street bridges carry the sidewalks.
+
+**D-051 — Setting is a Mediterranean coastal hillside old town (program G0-G9)** · Accepted
+Context: the river-village rebuild (R0-R2) was rejected on look and feel. Decision: replace the setting (docs/design.md mapping stays): pastel stucco, tile roofs, a hillside rising from a beach in the south, a bell-tower town hall with a tiled dome, harbor = dependencies, promenade/beach = docs, lighthouse = build/CI config. The R1 planner's audit and occupancy grid are kept; the comb-block layout is replaced by a skeleton-first planner (D-052). Milestones G0-G9 supersede R3-R8. Mood references are never named in product, UI or assets.
+
+**D-052 — Roads first, folders second** · Accepted
+Decision: the road graph (boulevard, ring, arterials, lanes, promenade) is planned from the file count alone; blocks are the faces between roads; folders are bin-packed onto blocks in tree order; plots line the roads inside blocks with doors facing the street. Road shape never depends on folder depth.
+
+**D-053 — Fireflies are gated by a pure function** · Accepted
+Decision: `fireflyStrength(night)` is 0 until night > 0.55; a test covers 6:30-17:30.
