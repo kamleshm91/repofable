@@ -30,7 +30,7 @@ interface TownProps {
 }
 
 /** Post effects by tier: ambient occlusion (N8AO) and bloom on high, bloom alone on medium, none on low (art-direction section 12). */
-function Effects() {
+export function Effects() {
   const quality = useWorldStore((s) => s.quality);
   const { ao, bloom } = QUALITY_SETTINGS[quality];
   if (ao) {

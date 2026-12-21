@@ -18,13 +18,13 @@ export interface WalkState {
   speed: number;
 }
 
-/** The layout's houses are 5 to 20 units wide (made for the orbit view), so the walker is drawn and driven at this multiple of a real person (D-029). */
-export const PLAYER_SCALE = 2.4;
+/** The layout's houses are 5 to 20 units wide (made for the orbit view), so the walker is drawn and driven at this multiple of the 1.3-unit courier model (D-029, D-031). */
+export const PLAYER_SCALE = 3.2;
 
 export const walkState: WalkState = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, facing: 0, running: false, y: 0, jumpT: 0, emote: null, speed: 0 };
 
 /** Counters shown with ?stats=1 and read by tests through window.__walk. */
-export const walkStats = { chunks: 0, instances: 0, pending: 0, planMs: 0, buildMs: 0, maxBuildMs: 0, built: 0, disposed: 0 };
+export const walkStats = { chunks: 0, instances: 0, pending: 0, planMs: 0, buildMs: 0, maxBuildMs: 0, built: 0, disposed: 0, kitLots: 0 };
 
 export function forward(yaw: number): [number, number] {
   return [-Math.sin(yaw), -Math.cos(yaw)];

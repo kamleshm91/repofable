@@ -15,11 +15,13 @@ interface HudProps {
   onSwitchBranch: (ref: string) => void;
   scan: ScanUi;
   onScan: () => void;
+  /** Walk mode has its own controls hint, so the orbit hint is hidden. */
+  walk?: boolean;
 }
 
 export type ScanUi = { status: "idle" } | { status: "running" } | { status: "done"; files: number; links: number } | { status: "error"; message: string };
 
-export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onScan }: HudProps) {
+export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onScan, walk }: HudProps) {
   const fps = useWorldStore((s) => s.fps);
   const quality = useWorldStore((s) => s.quality);
   const setQuality = useWorldStore((s) => s.setQuality);
@@ -95,9 +97,11 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onS
           </div>
         )}
       </div>
-      <div className="pointer-events-none absolute bottom-4 left-4 z-10 rounded-lg bg-white/80 px-3 py-1.5 text-xs text-slate-600">
-        Drag to pan · right-drag to rotate · scroll to zoom
-      </div>
+      {!walk && (
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 rounded-lg bg-white/80 px-3 py-1.5 text-xs text-slate-600">
+          Drag to pan · right-drag to rotate · scroll to zoom
+        </div>
+      )}
       {FEEDBACK_URL && (
         <a href={FEEDBACK_URL} target="_blank" rel="noreferrer" className="pointer-events-auto absolute right-4 top-24 z-10 hidden rounded-lg bg-white/80 px-2 py-1 text-xs text-slate-600 hover:bg-white md:block">
           Feedback

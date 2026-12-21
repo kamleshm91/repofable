@@ -62,8 +62,9 @@ describe("animation choice", () => {
   it("picks the clip from the walk state, jump first", async () => {
     const { chooseClip } = await import("@/world/walk/animController");
     expect(chooseClip(base).clip).toBe("idle");
-    expect(chooseClip({ ...base, speed: 4.5 })).toEqual({ clip: "walk", timeScale: 1 });
-    expect(chooseClip({ ...base, speed: 11, running: true })).toEqual({ clip: "run", timeScale: 1 });
+    const { WALK_CYCLE_SPEED, RUN_CYCLE_SPEED } = await import("@/world/walk/animController");
+    expect(chooseClip({ ...base, speed: WALK_CYCLE_SPEED })).toEqual({ clip: "walk", timeScale: 1 });
+    expect(chooseClip({ ...base, speed: RUN_CYCLE_SPEED * 2, running: true })).toEqual({ clip: "run", timeScale: 2 });
     expect(chooseClip({ ...base, emote: "sit" }).clip).toBe("sit");
     expect(chooseClip({ ...base, emote: "wave", speed: 5, jumpT: 0.2 }).clip).toBe("jump");
   });

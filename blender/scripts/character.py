@@ -210,8 +210,8 @@ def build_animations(rig):
             "hips_loc": Vector((0, 0, 0.006 * s)),
         }))
     make_action(rig, "idle", (1, 61), poses)
-    gait(rig, "walk", 24, 28, 38, 24, 14, 0.018, 3, False)
-    gait(rig, "run", 16, 52, 70, 48, 80, 0.035, 14, True)
+    gait(rig, "walk", 24, 36, 44, 28, 14, 0.018, 3, False)
+    gait(rig, "run", 16, 56, 74, 50, 80, 0.035, 14, True)
     # jump: crouch, launch, apex with arms up, tuck, land
     def jp(leg, knee, arm, tor, z, head=0):
         return {"leg_up.L": [(FWD, leg)], "leg_up.R": [(FWD, leg)], "leg_lo.L": [(FWD, knee)], "leg_lo.R": [(FWD, knee)],

@@ -1,13 +1,14 @@
 import { LoopOnce, LoopRepeat, type AnimationAction } from "three";
-import type { WalkState } from "./state";
+import { PLAYER_SCALE, type WalkState } from "./state";
 
 export type Clip = "idle" | "walk" | "run" | "jump" | "wave" | "look" | "sit" | "interact";
 const ONE_SHOT = new Set<Clip>(["jump", "wave", "look", "interact"]);
 /** After a few quiet seconds the courier looks around, then waves, and so on (no randomness, so it is the same every visit). */
 const FIDGETS: Clip[] = ["look", "wave"];
 export const FIDGET_AFTER = 7;
-export const WALK_CYCLE_SPEED = 4.5;
-export const RUN_CYCLE_SPEED = 11;
+/** Ground covered per second by each gait at timeScale 1: two steps per cycle of 4 * leg length (0.42) * sin(swing) * PLAYER_SCALE, over the clip length (walk 1 s, run 0.667 s). Keeps feet from sliding. */
+export const WALK_CYCLE_SPEED = 4 * 0.42 * Math.sin((36 * Math.PI) / 180) * PLAYER_SCALE;
+export const RUN_CYCLE_SPEED = (4 * 0.42 * Math.sin((56 * Math.PI) / 180) * PLAYER_SCALE) / (16 / 24);
 
 /** Chooses the clip from the walk state. Pure: returns the clip and time scale without touching three.js. */
 export function chooseClip(s: Pick<WalkState, "jumpT" | "emote" | "speed" | "running">): { clip: Clip; timeScale: number } {

@@ -1,19 +1,18 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { MathUtils, type Group, type PerspectiveCamera } from "three";
-import type { LayoutModel } from "@/types";
-import { planIsland } from "../island";
-import { buildCollision, cameraClearance, resolveMove } from "../stream/collision";
+import type { IslandPlan } from "../island";
+import { cameraClearance, resolveMove, type CollisionWorld } from "../stream/collision";
 import { Courier } from "./Courier";
 import { dustQueue } from "./Dust";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
 import { playStep } from "./sound";
 import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
-const WALK = 2.5 * PLAYER_SCALE;
-const RUN = 5 * PLAYER_SCALE;
+const WALK = 1.9 * PLAYER_SCALE;
+const RUN = 3.9 * PLAYER_SCALE;
 const RADIUS = 0.3 * PLAYER_SCALE;
 const JUMP_TIME = 0.8;
 const JUMP_HEIGHT = 0.9 * PLAYER_SCALE;
@@ -21,10 +20,8 @@ const JUMP_HEIGHT = 0.9 * PLAYER_SCALE;
 const STRIDE = 0.55 * PLAYER_SCALE;
 
 /** Player: keyboard, gamepad, touch stick and click-to-walk; sliding collision; damped third-person camera that stops at walls. */
-export function Player({ layout, maxDistance }: { layout: LayoutModel; maxDistance: number }) {
+export function Player({ world, island }: { world: CollisionWorld; island: IslandPlan }) {
   const body = useRef<Group>(null);
-  const world = useMemo(() => buildCollision(layout), [layout]);
-  const island = useMemo(() => planIsland(layout.bounds, maxDistance), [layout, maxDistance]);
   const keys = useRef(new Set<string>());
   const camDist = useRef(7 * PLAYER_SCALE);
   const stride = useRef(0);
@@ -160,7 +157,8 @@ export function Player({ layout, maxDistance }: { layout: LayoutModel; maxDistan
     camera.position.x += (tx - camera.position.x) * c;
     camera.position.y += (ty - camera.position.y) * c;
     camera.position.z += (tz - camera.position.z) * c;
-    camera.lookAt(walkState.x, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z);
+    // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
+    camera.lookAt(walkState.x + fx * 1.6 * PLAYER_SCALE, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * 1.6 * PLAYER_SCALE);
     const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));

@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { BoxGeometry, Color, Group, InstancedMesh, MeshLambertMaterial, Object3D } from "three";
-import type { LayoutModel } from "@/types";
+import type { LayoutModel, LotLayout } from "@/types";
 import { buildChunkIndex, chunkKey, type Chunk } from "../stream/chunkIndex";
 import { StreamPlanner, type Lod } from "../stream/rings";
 import { TimeSlicer } from "../stream/scheduler";
@@ -15,10 +15,10 @@ const FRAME_BUDGET_MS = 2;
 const box = new BoxGeometry(1, 1, 1);
 const material = new MeshLambertMaterial({ color: "#ffffff" });
 
-/** Builds one chunk's buildings as a single InstancedMesh. Far chunks use the same boxes; real LODs come with the kit (M4). */
-function buildChunk(layout: LayoutModel, chunk: Chunk, lod: Lod): Group {
+/** Far chunks (ring 3) are plain colored boxes in one InstancedMesh; nearer chunks hand their lots to the kit buildings instead. */
+function buildChunk(layout: LayoutModel, chunk: Chunk): Group {
   const group = new Group();
-  group.name = `chunk:${chunk.cx},${chunk.cz}:lod${lod}`;
+  group.name = `chunk:${chunk.cx},${chunk.cz}:far`;
   if (chunk.lots.length === 0) return group;
   const mesh = new InstancedMesh(box, material, chunk.lots.length);
   const o = new Object3D();
@@ -40,27 +40,47 @@ function buildChunk(layout: LayoutModel, chunk: Chunk, lod: Lod): Group {
   return group;
 }
 
-/** Streams the town around the player: plans rings each frame, queues builds and disposals, runs them inside a time budget. */
-export function ChunkRenderer({ layout }: { layout: LayoutModel }) {
+/** How often (ms) the set of detailed lots is handed to the kit renderer: it rebuilds its instances each time. */
+const EMIT_EVERY_MS = 150;
+
+interface Live {
+  lod: Lod;
+  chunk: Chunk;
+  /** Far boxes only; near and mid chunks have none. */
+  group: Group | null;
+}
+
+function disposeGroup(g: Group) {
+  g.removeFromParent();
+  g.traverse((o) => {
+    if (o instanceof InstancedMesh) o.dispose();
+  });
+}
+
+/**
+ * Streams the town around the player: plans rings each frame, queues builds and disposals, runs them inside a time
+ * budget. Chunks in rings 0 to 2 report their lots through `onLots` (drawn by the kit buildings); ring 3 draws boxes.
+ */
+export function ChunkRenderer({ layout, onLots }: { layout: LayoutModel; onLots: (lots: LotLayout[]) => void }) {
   const root = useRef<Group>(null);
   const index = useMemo(() => buildChunkIndex(layout), [layout]);
   const planner = useMemo(() => new StreamPlanner(index), [index]);
   const slicer = useMemo(() => new TimeSlicer(), []);
-  const live = useRef(new Map<number, Group>());
+  const live = useRef(new Map<number, Live>());
+  const retire = useRef<Group[]>([]);
+  const dirty = useRef(false);
+  const lastEmit = useRef(0);
 
   useEffect(() => {
-    const groups = live.current;
+    const map = live.current;
     return () => {
-      // Leaving the scene: free every chunk that is still loaded.
-      for (const g of groups.values()) {
-        g.removeFromParent();
-        g.traverse((o) => {
-          if (o instanceof InstancedMesh) o.dispose();
-        });
-      }
-      groups.clear();
+      for (const l of map.values()) if (l.group) disposeGroup(l.group);
+      for (const g of retire.current) disposeGroup(g);
+      map.clear();
+      retire.current = [];
+      onLots([]);
     };
-  }, []);
+  }, [onLots]);
 
   useFrame(() => {
     const t0 = performance.now();
@@ -70,25 +90,25 @@ export function ChunkRenderer({ layout }: { layout: LayoutModel }) {
       const key = chunkKey(ch.chunk.cx, ch.chunk.cz);
       slicer.enqueue({
         id: key,
-        // Loads run before unloads, nearest first. Unloads get a large offset so holes never open under the player.
+        // Loads run before unloads, nearest first, so no hole opens under the player.
         priority: ch.to === null ? 1e6 + ch.distance : ch.distance,
         run: () => {
           const b0 = performance.now();
           const old = live.current.get(key);
-          if (old) {
-            old.removeFromParent();
-            old.traverse((o) => {
-              if (o instanceof InstancedMesh) o.dispose();
-            });
-            live.current.delete(key);
+          if (old?.group) {
+            // A far box going to near detail stays until the kit has drawn the same lots (next emit).
+            if (ch.to !== null && ch.to < 2) retire.current.push(old.group);
+            else disposeGroup(old.group);
             walkStats.disposed++;
           }
-          if (ch.to !== null) {
-            const g = buildChunk(layout, ch.chunk, ch.to);
-            root.current?.add(g);
-            live.current.set(key, g);
+          if (ch.to === null) live.current.delete(key);
+          else {
+            const group = ch.to === 2 ? buildChunk(layout, ch.chunk) : null;
+            if (group) root.current?.add(group);
+            live.current.set(key, { lod: ch.to, chunk: ch.chunk, group });
             walkStats.built++;
           }
+          dirty.current = true;
           const ms = performance.now() - b0;
           walkStats.buildMs = ms;
           walkStats.maxBuildMs = Math.max(walkStats.maxBuildMs, ms);
@@ -98,9 +118,22 @@ export function ChunkRenderer({ layout }: { layout: LayoutModel }) {
     slicer.runFrame(FRAME_BUDGET_MS);
     walkStats.pending = slicer.pending;
     walkStats.chunks = live.current.size;
-    let n = 0;
-    for (const g of live.current.values()) for (const ch of g.children) if (ch instanceof InstancedMesh) n += ch.count;
-    walkStats.instances = n;
+
+    if (dirty.current && t0 - lastEmit.current > EMIT_EVERY_MS) {
+      dirty.current = false;
+      lastEmit.current = t0;
+      const lots: LotLayout[] = [];
+      let boxes = 0;
+      for (const l of live.current.values()) {
+        if (l.lod < 2) for (const i of l.chunk.lots) lots.push(layout.lots[i]);
+        else boxes += l.chunk.lots.length;
+      }
+      onLots(lots);
+      for (const g of retire.current) disposeGroup(g);
+      retire.current = [];
+      walkStats.instances = boxes;
+      walkStats.kitLots = lots.length;
+    }
   });
 
   return <group ref={root} />;

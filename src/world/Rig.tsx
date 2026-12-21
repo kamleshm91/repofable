@@ -95,7 +95,7 @@ export function DayNight() {
 export const SHADOW_MAX_EXTENT = 220;
 
 /** Warm key light and cool fill (art-direction section 10). The shadow box follows what the camera looks at. */
-export function Lighting() {
+export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
   const light = useRef<DirectionalLight>(null);
   const hemi = useRef<HemisphereLight>(null);
   const seen = useRef(-1);
@@ -116,11 +116,11 @@ export function Lighting() {
       hemi.current?.groundColor.set(look.hemiGround);
       if (hemi.current) hemi.current.intensity = look.hemiIntensity;
     }
-    const tx = controls?.target.x ?? 0;
-    const tz = controls?.target.z ?? 0;
+    const tx = follow?.x ?? controls?.target.x ?? 0;
+    const tz = follow?.z ?? controls?.target.z ?? 0;
     const distance = Math.hypot(camera.position.x - tx, camera.position.y, camera.position.z - tz);
     // Shadows cover only the focused area (about what fits on screen), so they stay crisp and soft instead of one blurry town-wide map.
-    const extent = Math.min(SHADOW_MAX_EXTENT, Math.max(40, distance * 0.45));
+    const extent = follow ? 45 : Math.min(SHADOW_MAX_EXTENT, Math.max(40, distance * 0.45));
     l.position.set(tx + 0.5 * extent, 0.9 * extent, tz + 0.35 * extent);
     l.target.position.set(tx, 0, tz);
     l.target.updateMatrixWorld();

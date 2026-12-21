@@ -241,7 +241,7 @@ export function Explorer() {
           This repository has no files the town can show yet (it may be empty, or hold only binary or generated files).
         </div>
       )}
-      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} />
+      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} walk={flags.walk} />
       <div
         // Centered over the visible town: when the code panel is open (md and up) it covers the right side.
         className={`pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2 ${panelOpen ? "md:left-[calc((100%-min(540px,48vw))/2)]" : ""}`}

@@ -1,17 +1,34 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
-import { Fog, Color } from "three";
-import type { LayoutModel, RepoModel } from "@/types";
-import type { TownEntry } from "../townIndex";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Color, Fog, NeutralToneMapping } from "three";
+import { useWorldStore } from "@/store/world";
+import type { LayoutModel, LotLayout, RepoModel } from "@/types";
+import { Buildings } from "../Buildings";
 import { planCamera, mainDistrict } from "../camera";
+import { DecorLayer } from "../DecorLayer";
+import { planDecor } from "../decor";
 import { SKY_COLOR } from "../districtColors";
+import { DistrictLabels, Districts, GroundPlane, Plaza } from "../Ground";
+import { planIsland } from "../island";
+import { LifeLayer } from "../LifeLayer";
+import { QUALITY_SETTINGS } from "../quality";
+import { Roads } from "../Roads";
+import { DayNight, Lighting, QualityGovernor, SkyDome } from "../Rig";
+import { hash32 } from "@/lib/layout/random";
+import type { TownEntry } from "../townIndex";
+import { Effects } from "../Town";
+import { buildCollision } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
+import { decorFootprints } from "./footprints";
+import { Hills } from "./Hills";
 import { clickTarget } from "./input";
 import { Player } from "./Player";
+import { Skyline } from "./Skyline";
 import { PLAYER_SCALE, walkState, walkStats } from "./state";
+import { Water } from "./Water";
 
 interface Props {
   repo: RepoModel;
@@ -21,19 +38,30 @@ interface Props {
   debug: boolean;
 }
 
+const FOG: [number, number] = [170, 640];
+
 /** Where the player starts: the square, or the origin. A shared link (?p=x,z&r=yaw) overrides it. */
 function startPose(layout: LayoutModel) {
   const sq = layout.landmarks.find((l) => l.kind === "square");
-  const p = new URLSearchParams(window.location.search).get("p")?.split(",").map(Number);
-  const r = Number(new URLSearchParams(window.location.search).get("r"));
-  walkState.x = p && p.length === 2 && p.every(Number.isFinite) ? p[0] : (sq?.x ?? 0);
-  walkState.z = p && p.length === 2 && p.every(Number.isFinite) ? p[1] : (sq?.z ?? 0) + 6 * PLAYER_SCALE;
+  const q = new URLSearchParams(window.location.search);
+  const p = q.get("p")?.split(",").map(Number);
+  const r = Number(q.get("r"));
+  const ok = p && p.length === 2 && p.every(Number.isFinite);
+  walkState.x = ok ? p[0] : (sq?.x ?? 0);
+  walkState.z = ok ? p[1] : (sq?.z ?? 0) + 6 * PLAYER_SCALE;
   walkState.yaw = Number.isFinite(r) ? r : 0;
   walkState.vx = walkState.vz = 0;
 }
 
-export default function WalkTown({ layout, debug }: Props) {
+export default function WalkTown({ layout, entries, debug }: Props) {
   const plan = useMemo(() => planCamera(layout.bounds, mainDistrict(layout)), [layout]);
+  const island = useMemo(() => planIsland(layout.bounds, plan.maxDistance), [layout, plan.maxDistance]);
+  const seed = useMemo(() => hash32(layout.repoId), [layout.repoId]);
+  const [nearLots, setNearLots] = useState<LotLayout[]>([]);
+  const onLots = useCallback((lots: LotLayout[]) => setNearLots(lots), []);
+  const quality = useWorldStore((s) => s.quality);
+  // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
+  const collision = useMemo(() => buildCollision(layout, decorFootprints(planDecor(layout, QUALITY_SETTINGS[quality].decor))), [layout, quality]);
   useMemo(() => startPose(layout), [layout]);
 
   useEffect(() => {
@@ -44,26 +72,38 @@ export default function WalkTown({ layout, debug }: Props) {
       u.searchParams.set("r", walkState.yaw.toFixed(2));
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island };
     return () => window.clearInterval(id);
-  }, [debug]);
+  }, [debug, island]);
 
+  const settings = QUALITY_SETTINGS[quality];
   return (
     <Canvas
       key={layout.repoId}
-      dpr={[1, 1.5]}
-      camera={{ position: [walkState.x, 5 * PLAYER_SCALE, walkState.z + 8 * PLAYER_SCALE], near: 0.5, far: 700, fov: 50 }}
-      gl={{ antialias: true, preserveDrawingBuffer: debug }}
+      shadows="percentage"
+      dpr={settings.dpr}
+      camera={{ position: [walkState.x, 5 * PLAYER_SCALE, walkState.z + 8 * PLAYER_SCALE], near: 0.5, far: 1600, fov: 50 }}
+      gl={{ antialias: true, preserveDrawingBuffer: debug, toneMapping: NeutralToneMapping }}
       onCreated={({ scene }) => {
         scene.background = new Color(SKY_COLOR);
-        scene.fog = new Fog(SKY_COLOR, 90, 170);
+        scene.fog = new Fog(SKY_COLOR, FOG[0], FOG[1]);
       }}
     >
-      <hemisphereLight args={["#bfe6ff", "#8ccb5e", 1.1]} />
-      <directionalLight position={[40, 80, 30]} intensity={1.6} color="#ffe6b3" />
+      <SkyDome radius={1200} />
+      <DayNight />
+      <Lighting follow={walkState} />
+      <GroundPlane bounds={layout.bounds} maxDistance={plan.maxDistance} />
+      <Water plan={island} fogRange={FOG} />
+      <Hills plan={island} seed={seed} />
+      <Districts districts={layout.districts} />
+      <Plaza layout={layout} />
+      <Roads roads={layout.roads} />
+      <DistrictLabels districts={layout.districts} />
+      <Skyline layout={layout} />
       <mesh
         rotation-x={-Math.PI / 2}
         position={[0, -0.02, 0]}
+        visible={false}
         onClick={(e) => {
           // A drag turns the camera; only a real click sets a walk target.
           if (e.delta > 6) return;
@@ -71,12 +111,18 @@ export default function WalkTown({ layout, debug }: Props) {
           clickTarget.z = e.point.z;
         }}
       >
-        <planeGeometry args={[4000, 4000]} />
-        <meshLambertMaterial color="#7fd639" />
+        <planeGeometry args={[island.width, island.depth]} />
       </mesh>
-      <ChunkRenderer layout={layout} />
+      <ChunkRenderer layout={layout} onLots={onLots} />
+      <Suspense fallback={null}>
+        <Buildings lots={nearLots} entries={entries} />
+        <DecorLayer layout={layout} />
+        <LifeLayer layout={layout} entries={entries} />
+      </Suspense>
       <Dust />
-      <Player layout={layout} maxDistance={plan.maxDistance} />
+      <Player world={collision} island={island} />
+      <Effects />
+      <QualityGovernor />
     </Canvas>
   );
 }

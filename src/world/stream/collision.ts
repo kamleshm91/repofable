@@ -37,9 +37,9 @@ export function buildFootprints(layout: LayoutModel): Footprint[] {
 }
 
 /** Spatial hash over chunks, so a move only tests footprints in the cells it touches. */
-export function buildCollision(layout: LayoutModel): CollisionWorld {
+export function buildCollision(layout: LayoutModel, extra: readonly Footprint[] = []): CollisionWorld {
   const grid = new Map<number, Footprint[]>();
-  const all = buildFootprints(layout);
+  const all = [...buildFootprints(layout), ...extra];
   for (const f of all) {
     const r = Math.hypot(f.hw, f.hd);
     for (let cx = chunkCoord(f.x - r); cx <= chunkCoord(f.x + r); cx++) {
