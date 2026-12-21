@@ -19,7 +19,8 @@ import { SceneBoundary } from "./SceneBoundary";
 import { ShortcutsOverlay } from "./ShortcutsOverlay";
 import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
-import { TownLoader } from "./TownLoader";
+import { Minimap } from "./Minimap";
+import { TownLoader, WalkLoader } from "./TownLoader";
 
 type State =
   | { phase: "idle"; url: string; ref: string; error: string | null }
@@ -55,7 +56,7 @@ const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
 
 function readParams() {
   const p = new URLSearchParams(window.location.search);
-  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", quality: p.get("quality"), models: p.get("models") };
+  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", walk: p.get("walk") === "1", quality: p.get("quality"), models: p.get("models") };
 }
 
 export function Explorer() {
@@ -201,7 +202,7 @@ export function Explorer() {
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
   useEscapeUp();
   const panelOpen = useWorldStore((s) => fileOf(s.focus) !== null);
-  const flags = typeof window === "undefined" ? { stats: false, debug: false } : readParams();
+  const flags = typeof window === "undefined" ? { stats: false, debug: false, walk: false } : readParams();
 
   if (state.phase === "idle") return <Landing key={state.url + state.ref + (state.error ?? "")} initialUrl={state.url} initialRef={state.ref} error={state.error} onSubmit={submit} />;
 
@@ -221,9 +222,14 @@ export function Explorer() {
     <div className="relative h-full w-full">
       <div role="img" aria-label={`3D town of ${state.repo.source.owner}/${state.repo.source.name}: ${state.repo.stats.fileCount} files in ${state.repo.stats.folderCount} folders. Use the search box to move around with the keyboard.`} className="h-full w-full">
         <SceneBoundary onBack={back}>
-          <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+          {flags.walk ? (
+            <WalkLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+          ) : (
+            <TownLoader repo={state.repo} layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+          )}
         </SceneBoundary>
       </div>
+      {flags.walk && <Minimap layout={state.layout} />}
       {state.layout.lots.length === 0 && (
         <div role="status" className="pointer-events-none absolute inset-x-0 top-1/3 z-10 mx-auto w-fit max-w-sm rounded-xl bg-white/95 px-5 py-4 text-center text-sm text-slate-700 shadow">
           This repository has no files the town can show yet (it may be empty, or hold only binary or generated files).

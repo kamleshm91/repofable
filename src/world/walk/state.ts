@@ -1,0 +1,39 @@
+/** Mutable player pose shared by the scene and the minimap. A plain object, not React state: it changes every frame. */
+export interface WalkState {
+  x: number;
+  z: number;
+  /** Heading of the camera in radians. 0 looks toward -z. */
+  yaw: number;
+  vx: number;
+  vz: number;
+  /** Facing of the character model. */
+  facing: number;
+  running: boolean;
+}
+
+export const walkState: WalkState = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, facing: 0, running: false };
+
+/** Counters shown with ?stats=1 and read by tests through window.__walk. */
+export const walkStats = { chunks: 0, instances: 0, pending: 0, planMs: 0, buildMs: 0, maxBuildMs: 0, built: 0, disposed: 0 };
+
+export function forward(yaw: number): [number, number] {
+  return [-Math.sin(yaw), -Math.cos(yaw)];
+}
+
+export function right(yaw: number): [number, number] {
+  return [Math.cos(yaw), -Math.sin(yaw)];
+}
+
+/** Camera-relative input to a world direction. `ix` is right/left (+1 right), `iz` is forward/back (+1 forward). */
+export function inputToWorld(yaw: number, ix: number, iz: number): [number, number] {
+  const [fx, fz] = forward(yaw);
+  const [rx, rz] = right(yaw);
+  return [fx * iz + rx * ix, fz * iz + rz * ix];
+}
+
+/** Moves `current` toward `target` by at most `maxDelta`, taking the shortest way round the circle. */
+export function turnToward(current: number, target: number, maxDelta: number): number {
+  let d = ((target - current + Math.PI) % (2 * Math.PI)) - Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return current + Math.max(-maxDelta, Math.min(maxDelta, d));
+}
