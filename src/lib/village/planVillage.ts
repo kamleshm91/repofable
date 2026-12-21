@@ -5,7 +5,7 @@ import { hash32, round3 } from "../layout/random";
 import { compareStrings } from "../layout/sort";
 import { buildBlock, composeBlock, makeItem, streetEdge, streetHalf, trunkPlots, type Block, type Item, type StreetKind } from "./blocks";
 import { Cell, OccupancyGrid } from "./occupancy";
-import { WATER_LEVEL, buildTerrain, riverShape, sampleHeight } from "./terrain";
+import { WATER_LEVEL, buildTerrain, groundHeight, riverShape } from "./terrain";
 import type { FolderNode, RepoModel, Vec2, VillageBuffer, VillageBuilding, VillageDistrict, VillagePlan, VillagePlot, VillageProp, VillageStreet } from "@/types";
 
 /*
@@ -31,7 +31,7 @@ const shift = (f: Frame, x: number, z: number): Frame => {
 };
 
 const RING_SIDES = 48;
-const BRIDGE_HALF = 7;
+const BRIDGE_HALF = 10; // the deck spans the banks as well as the water
 const LAMP_STEP = 12.5;
 const specOf = (k: StreetKind) => (k === "main" ? STREET.main : STREET.lane);
 
@@ -120,6 +120,7 @@ export function planVillage(repo: RepoModel): VillagePlan {
   const props: VillageProp[] = [];
   const buffers: VillageBuffer[] = [];
   const junctions: Junction[] = [];
+  const patches: Array<{ x: number; z: number; r: number }> = [];
   const bridgeEnds: Array<{ at: Vec2; dir: number }> = [];
 
   /** A lane or street along constant world z that may cross the river band: becomes road, bridge or ford, road. */
@@ -142,7 +143,7 @@ export function planVillage(repo: RepoModel): VillagePlan {
       streets.push({
         id: `${id}~${i}`, kind: cross ? (ford ? "ford" : "bridge") : kind, points: pts,
         width: cross ? (kind === "main" ? STREET.main.carriageway : STREET.bridge.carriageway) : spec.carriageway,
-        sidewalk: cross ? 0 : spec.sidewalk, name, folderId,
+        sidewalk: cross ? (kind === "main" ? STREET.main.sidewalk : 0) : spec.sidewalk, name, folderId,
       });
       if (cross) bridgeEnds.push({ at: pts[0], dir: -1 }, { at: pts[1], dir: 1 });
     });
@@ -168,8 +169,12 @@ export function planVillage(repo: RepoModel): VillagePlan {
       const b = toWorld(f, row.x1, row.z);
       emitHorizontal(`${block.id}#lane${k}`, a.z, a.x, b.x, row.kind, block.level === 0 ? `${block.id.endsWith("north") ? "North" : "South"} Row ${k + 1}` : block.name, block.folderId ?? undefined);
       junctions.push({ at: toWorld(f, 0, row.z), trunkHw: trunkSpec.carriageway / 2, laneHw: specOf(row.kind).carriageway / 2 });
+      const crossing = toWorld(f, 0, row.z);
+      patches.push({ x: crossing.x, z: crossing.z, r: round3(Math.max(trunkSpec.carriageway, specOf(row.kind).carriageway) * 0.68) });
       for (const ch of row.children) {
         const cf = shift(f, ch.x, row.z);
+        const mouth = toWorld(cf, 0, 0);
+        patches.push({ x: mouth.x, z: mouth.z, r: round3(specOf(ch.block.kind).carriageway * 0.68) });
         const isTop = block.level === 0 && !ch.block.virtual;
         const childTop = isTop ? (ch.block.folderId as string) : block.level === 0 ? "(root)" : topId;
         emitBlock(ch.block, cf, childTop);
@@ -360,8 +365,9 @@ export function planVillage(repo: RepoModel): VillagePlan {
     const k = grid.at(x, z);
     return k === Cell.Road || k === Cell.Yard || k === Cell.Building || k === Cell.Prop;
   };
-  const terrain = buildTerrain({ seed, bounds: { minX, minZ, maxX, maxZ }, river, developed });
-  for (const b of placed) b.y = round3(Math.round(sampleHeight(terrain, b.x, b.z) * 20) / 20);
+  const terrain = buildTerrain({ seed, bounds: { minX, minZ, maxX, maxZ }, developed });
+  const riverOut = { center: riverPts, halfWidth: river.halfWidth, band: river.band, level: WATER_LEVEL };
+  for (const b of placed) b.y = round3(Math.round(groundHeight({ terrain, river: riverOut }, b.x, b.z) * 20) / 20);
 
   return {
     schemaVersion: 1,
@@ -375,7 +381,8 @@ export function planVillage(repo: RepoModel): VillagePlan {
     districts: districts.sort((a, b) => compareStrings(a.id, b.id)),
     props,
     buffers,
-    river: { center: riverPts, halfWidth: river.halfWidth, band: river.band, level: WATER_LEVEL },
+    junctions: patches,
+    river: riverOut,
     forest: { minX: minX - 40, minZ: minZ - 40, maxX: maxX + 40, maxZ: maxZ + 40 },
     terrain,
     dropped,

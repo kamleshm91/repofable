@@ -1,0 +1,10 @@
+Third-party assets used by RepoFable (everything else is original work).
+
+Textures, all CC0 1.0 (public domain), from Poly Haven (https://polyhaven.com), 1k JPG: diffuse, GL normal, roughness.
+See public/textures/SOURCES.md for the mapping. Fetch them again with: python3 scripts/fetch-textures.py
+
+  cobblestone_floor_04, cobblestone_square, gravel_floor_02, large_sandstone_blocks_01,
+  leafy_grass, brown_mud_leaves_01, coast_sand_rocks_02, dirt
+
+Fonts, libraries and code: see package.json (MIT/Apache/ISC licenses of the npm packages).
+Blender-built models in public/models and the courier are original (rebuild with blender -b -P blender/build_all.py).

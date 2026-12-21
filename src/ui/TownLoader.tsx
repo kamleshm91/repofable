@@ -13,3 +13,9 @@ export const WalkLoader = dynamic(() => import("@/world/walk/WalkTown"), {
   ssr: false,
   loading: () => <div className="grid h-full w-full place-items-center bg-sky-100 text-sm text-slate-600">Loading the village…</div>,
 });
+
+/** Village planner scene (R2 onward): the street-based plan with real ground, roads and water. Opened with ?village=1. */
+export const VillageLoader = dynamic(() => import("@/world/village/VillageScene"), {
+  ssr: false,
+  loading: () => <div className="grid h-full w-full place-items-center bg-sky-100 text-sm text-slate-600">Planning the village…</div>,
+});

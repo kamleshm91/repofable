@@ -1,0 +1,10 @@
+# Texture sources (all CC0)
+
+- public/textures/cobble_main_*.jpg: Poly Haven 'cobblestone_floor_04', CC0 (https://polyhaven.com/a/cobblestone_floor_04)
+- public/textures/cobble_plaza_*.jpg: Poly Haven 'cobblestone_square', CC0 (https://polyhaven.com/a/cobblestone_square)
+- public/textures/gravel_lane_*.jpg: Poly Haven 'gravel_floor_02', CC0 (https://polyhaven.com/a/gravel_floor_02)
+- public/textures/flagstone_*.jpg: Poly Haven 'large_sandstone_blocks_01', CC0 (https://polyhaven.com/a/large_sandstone_blocks_01)
+- public/textures/grass_*.jpg: Poly Haven 'leafy_grass', CC0 (https://polyhaven.com/a/leafy_grass)
+- public/textures/mud_*.jpg: Poly Haven 'brown_mud_leaves_01', CC0 (https://polyhaven.com/a/brown_mud_leaves_01)
+- public/textures/riverbed_*.jpg: Poly Haven 'coast_sand_rocks_02', CC0 (https://polyhaven.com/a/coast_sand_rocks_02)
+- public/textures/path_*.jpg: Poly Haven 'dirt', CC0 (https://polyhaven.com/a/dirt)

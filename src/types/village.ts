@@ -107,6 +107,8 @@ export interface VillagePlan {
   districts: VillageDistrict[];
   props: VillageProp[];
   buffers: VillageBuffer[];
+  /** Round paving patches where streets meet (corner radii are cut by these). */
+  junctions: Array<{ x: number; z: number; r: number }>;
   river: { center: Vec2[]; halfWidth: number; band: number; level: number };
   forest: { minX: number; minZ: number; maxX: number; maxZ: number };
   terrain: Heightfield;

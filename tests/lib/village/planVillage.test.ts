@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runAudit } from "@/lib/audit";
 import { planVillage } from "@/lib/village/planVillage";
-import { sampleHeight } from "@/lib/village/terrain";
+import { groundHeight } from "@/lib/village/terrain";
 import { smallRepo, tinyRepo, mediumRepo } from "../../fixtures/repos";
 import { villageWorld } from "../../../scripts/villageWorld";
 import { BUILDING_CLASSES, inRange } from "@/lib/scale/bible";
@@ -43,6 +43,6 @@ describe("planVillage", { timeout: 60_000 }, () => {
       expect(plan.props.some((p) => p.kind === "signpost" && p.districtId === d.id)).toBe(true);
       expect(plan.buffers.some((b) => b.districtId === d.id)).toBe(true);
     }
-    for (const b of plan.buildings.slice(0, 50)) expect(Math.abs(b.y - sampleHeight(plan.terrain, b.x, b.z))).toBeLessThan(0.05);
+    for (const b of plan.buildings.slice(0, 50)) expect(Math.abs(b.y - groundHeight(plan, b.x, b.z))).toBeLessThan(0.05);
   });
 });
