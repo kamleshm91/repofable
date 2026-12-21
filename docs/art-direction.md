@@ -1,0 +1,144 @@
+# Codeville — Art Direction
+
+## 1. Style statement
+Codeville is a warm, Pixar-inspired 3D cartoon world: rounded shapes, soft light, saturated but balanced color, and small details that reward close inspection. It aims for the *feel* of a polished animated film, within what a solo developer can build and run in real time in a browser.
+
+We are inspired by the general look of modern 3D animation. We do not copy any studio's characters, props, logos, or recognizable designs, and we avoid naming any film or studio in the product.
+
+Default setting: **European countryside village** (cozy cottages, hills, gardens, stone paths). This is a practical default because it is forgiving for procedural generation and matches the "old town" idea. See `decisions.md`.
+
+Overall mood: **bright, colorful and cozy**, with a warm golden-hour feel.
+
+## 2. Realistic target
+What we build: stylized real-time rendering with soft toon-leaning shading, baked ambient occlusion, rounded modular models, warm lighting, and a tight palette.
+What we do not build: offline-quality path-traced rendering, hand-sculpted unique buildings, or fur and subsurface effects.
+
+## 3. Readability rules
+1. Structure first. Size, height, and color must communicate data at a glance from the aerial view.
+2. Silhouettes first. Each archetype must be recognizable by silhouette alone.
+3. Detail appears with zoom. Small props only exist at close range.
+4. Keep the ground calm. Mid-saturation greens and warm stone tones, so buildings stand out.
+5. Reserve strong accent colors (red, orange, bright yellow) for meaningful signals such as construction or warnings.
+6. Never let decoration hide a building or a street.
+
+## 4. Palette
+Define these as design tokens in `src/world/palette.ts`.
+
+| Role | Colors (hex) |
+|---|---|
+| Grass | `#8CCB5E`, `#79B84F`, `#A3D977` |
+| Stone path | `#D9CFC1`, `#C9BDAA` |
+| Water | `#6EC6E8`, `#4FA8D1` |
+| Sky (day) | gradient `#BFE6FF` → `#FFF1D6` |
+| Sky (night) | gradient `#1B2145` → `#3B2F63` |
+| Wood | `#B9835A`, `#8F5E3C` |
+| Wall pastels | `#F6E3C4`, `#F2C9C0`, `#CFE3F2`, `#D8EBC9`, `#F5DFA6`, `#E4D3F0` |
+| Roof tones | `#C8553D`, `#B5483A`, `#4B6FA5`, `#6E8B5B`, `#8E5A8C`, `#E0A03A` |
+| Accent / signal | construction `#F29E38`, warning `#E5484D`, new `#6AD07A` |
+
+Per building, pick wall and roof colors from these lists using the seeded PRNG, and weight the choice by archetype and by district tint so neighborhoods feel related.
+
+## 5. File type → building archetype
+| File type | Archetype | Notes |
+|---|---|---|
+| React components (`.tsx`, `.jsx`) | cottage | Round windows, flower box, warm wall colors |
+| Plain TypeScript/JavaScript modules | townhouse | Narrow, taller, tidy rooflines |
+| Python modules | cabin | Timber look, green accents |
+| API / server / route files | hall | Wide, columns or arch front |
+| Database / schema / model files | library | Tall windows, many shelves visible |
+| Tests | workshop | Workbench and tools motif, desaturated |
+| Config / build files | barn | Wide, plain, red or ochre |
+| Styles / assets | shop | Awning, bright stripes |
+| Docs / markdown | cottage with chimney variant, or small chapel | Calm blue or white tones |
+| Entry point (main/index/app) | town hall | Clock tower, central position |
+| Very large files | tower | Added height, extra floors |
+| Everything else | cottage | Default |
+
+Archetype is chosen deterministically from language, path keywords, and size. Document any new rule here.
+
+## 6. Modular building kit
+Build once in Blender, export as GLB, and assemble procedurally.
+
+Pieces
+- Wall segments: plain, with window, with door, with arch
+- Corner pieces (rounded)
+- Roofs: gable, hip, cone (tower), flat with parapet, dome
+- Roof extras: chimney, dormer, weathervane
+- Porch, steps, awning, balcony, flower box
+- Foundations (stone base) and optional scaffolding set
+- Signboard (for district entrances and the town hall)
+
+Rules
+- All pieces snap to a 1-unit grid. Wall height = 1 floor = 1.2 units.
+- Rounded edges only, no sharp 90 degree hard corners on exteriors.
+- Share one material atlas where possible. One or two materials per building.
+- Bake ambient occlusion into vertex colors or a shared texture.
+
+## 7. Decor kit
+- Trees: three variants (round canopy, tall rounded, pine), puffy foliage, slight sway
+- Bushes, flowerbeds, hedges
+- Wells, fountains, benches, market stalls
+- Fences (wood), lamp posts, signposts
+- Bridges (stone arch), small boats
+- Rocks, grass tufts (instanced)
+
+Data-driven decor rules (keep in sync with `design.md`)
+- Tree next to a building: file has not changed in a long time (needs Phase 10), else tree by seeded rule only in parks.
+- Well in a courtyard: a module imported by many others (needs Phase 11), else a well at the town square.
+- Sapling: file added within the recent window (needs Phase 10).
+- Scaffolding: high churn (needs Phase 10).
+
+## 8. Animals and characters
+- Small set only: sheep, chickens, a cat, a dog, a rabbit, a fox, and ducks near water.
+- Simple rigs or vertex animation: idle, walk. No complex skeletal animation in the MVP.
+- Villagers are optional in later phases, and always original designs.
+- Wander along paths using simple steering. Cap counts by quality tier (high: 60, medium: 25, low: 0).
+
+## 9. Interiors
+- Dollhouse cutaway: front wall hidden, floors stacked, warm interior light.
+- Room templates: study (desk, lamp, shelf), workshop (bench, tools), archive (shelves, scrolls), lounge (sofa, rug). Chosen by function characteristics (for example, long functions get an archive).
+- Wood furniture in warm tones, soft rugs, hanging lamps.
+- Props reflect data lightly (parameters as items on the desk, length as room size), and each mapping must be documented here once implemented.
+
+## 10. Lighting and rendering
+- Key light: warm directional sun (`#FFE6B3`), soft shadows, only for the focused area.
+- Fill: cool hemisphere light (sky `#BFE6FF`, ground `#8CCB5E`).
+- Materials: `MeshToonMaterial` with a soft gradient map, or a custom lightweight shader. Avoid expensive PBR chains.
+- Baked ambient occlusion in assets. Optional SSAO at `high` quality only.
+- Bloom: subtle, mainly at night for windows and lamps.
+- Fog: light distance fog to hide the edge of the world and add depth.
+- Day and night: gradual transition, windows light up at dusk.
+- Tone mapping: ACES or neutral, tested so the pastels do not wash out.
+
+## 11. Performance budgets
+| Item | Budget |
+|---|---|
+| Building (far LOD) | ≤ 150 triangles |
+| Building (near LOD) | ≤ 3,000 triangles |
+| Tree | ≤ 600 triangles |
+| Animal | ≤ 1,500 triangles |
+| Whole interior (entered) | ≤ 60,000 triangles |
+| Draw calls, aerial view | ≤ 300 |
+| Texture memory | ≤ 150 MB total, KTX2 compressed |
+| Initial scene download | ≤ 12 MB (GLB with Draco or meshopt) |
+
+## 12. Quality tiers
+| Feature | high | medium | low |
+|---|---|---|---|
+| Shadows | soft, focused area | simple | off |
+| SSAO / bloom | on | bloom only | off |
+| Animals | up to 60 | up to 25 | none |
+| Tree sway and smoke | on | on | off |
+| Pixel ratio cap | 2 | 1.5 | 1 |
+
+## 13. Do and don't
+Do
+- Keep rounded forms, soft light, and warm colors.
+- Make every decorative element either meaningful or clearly neutral.
+- Test every new asset in the aerial view and at close range.
+
+Don't
+- Reproduce any film's specific characters, buildings, or props.
+- Use harsh black outlines or photoreal textures.
+- Fill streets with props until the structure is hard to read.
+- Use red or orange for decoration, since they are reserved for signals.
