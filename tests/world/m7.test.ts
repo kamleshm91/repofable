@@ -139,3 +139,16 @@ describe("colour grade", () => {
     }
   });
 });
+
+import { starDirections } from "@/world/walk/Stars";
+
+describe("stars", () => {
+  it("are the same every night, on the upper sky, unit length", () => {
+    const a = starDirections(50);
+    expect(Array.from(starDirections(50))).toEqual(Array.from(a));
+    for (let i = 0; i < 50; i++) {
+      expect(a[i * 3 + 1]).toBeGreaterThan(0.04);
+      expect(Math.hypot(a[i * 3], a[i * 3 + 1], a[i * 3 + 2])).toBeCloseTo(1);
+    }
+  });
+});

@@ -33,6 +33,7 @@ import { PropLayer } from "./PropLayer";
 import { WalkAnimals } from "./WalkAnimals";
 import type { Mesh } from "three";
 import { hour } from "../daynight";
+import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
 import { planSignposts, planWindmill, SIGNPOST_BLOCK } from "./propPlan";
@@ -168,6 +169,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb && <WalkAnimals layout={layout} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
       </Suspense>
+      <Stars />
       <SkyClouds />
       <SunSky onSun={setSun} />
       <Fireflies />

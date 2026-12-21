@@ -13,6 +13,7 @@ import { snapshot } from "./snapshot";
 import { Dependencies } from "./Dependencies";
 import { LifeLayer } from "./LifeLayer";
 import { Roads } from "./Roads";
+import { Stars } from "./walk/Stars";
 import { PropLayer } from "./walk/PropLayer";
 import { WalkAnimals } from "./walk/WalkAnimals";
 import { chimneyWorld } from "./walk/buildingKit";
@@ -102,6 +103,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <SkyDome radius={plan.far * 0.6} />
       <fog attach="fog" args={[SKY_COLOR, plan.maxDistance * 1.1, plan.maxDistance * 2.6]} />
       <DayNight />
+      <Stars radius={plan.far * 0.55} />
       <Lighting />
       <CameraControls plan={plan} />
       <PanelViewOffset />
