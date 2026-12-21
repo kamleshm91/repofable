@@ -46,7 +46,7 @@ export function createTintMaterial(sway = false, cut = false): MeshToonMaterial 
         .replace("#include <common>", "#include <common>\nvarying float vGlow;\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
         .replace(
           "#include <color_vertex>",
-          "#include <color_vertex>\n#ifdef USE_COLOR\n// Window glass (pale blue) and lamp lanterns (gold) are the fixed-color parts that light up at night.\nfloat glass = step(vColor.r * 1.6, vColor.b) * step(vColor.b, vColor.r * 2.8) * step(vColor.r * 1.3, vColor.g) * step(0.25, vColor.b);\nfloat gold = step(0.4, vColor.r) * step(vColor.b, vColor.r * 0.15) * step(vColor.r * 0.45, vColor.g);\nvGlow = aSlot < 0.5 ? max(glass, gold) : 0.0;\nvColor.rgb *= aSlot < 0.5 ? vec3(1.0) : 1.25 * (aSlot < 1.5 ? aWall : (aSlot < 2.5 ? aRoof : aAccent));\n#endif",
+          "#include <color_vertex>\n#ifdef USE_COLOR\n// Window glass (pale blue) and lamp lanterns (gold) are the fixed-color parts that light up at night.\nfloat glass = step(vColor.r * 1.6, vColor.b) * step(vColor.b, vColor.r * 2.8) * step(vColor.r * 1.3, vColor.g) * step(0.25, vColor.b);\nfloat gold = step(0.4, vColor.r) * step(vColor.b, vColor.r * 0.15) * step(vColor.r * 0.45, vColor.g);\nvGlow = aSlot < 0.5 ? max(glass, gold) : 0.0;\nvColor.rgb *= aSlot < 0.5 ? vec3(1.0) : 1.9 * (aSlot < 1.5 ? aWall : (aSlot < 2.5 ? aRoof : aAccent));\n#endif",
         )
         .replace(
           "#include <begin_vertex>",

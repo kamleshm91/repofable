@@ -36,10 +36,10 @@ function useGeometries(names: readonly string[]): boolean {
  * Scenery from the Blender kit: the decor plan's trees, hedges, fences, lamps, wells, stalls, fountain and flowerbeds, plus benches, crates,
  * haystacks and carts, and one windmill with turning blades. One InstancedMesh per asset; positions and sizes match the collision footprints.
  */
-export function PropLayer({ layout, island }: { layout: LayoutModel; island: IslandPlan }) {
+export function PropLayer({ layout, island }: { layout: LayoutModel; island: IslandPlan | null }) {
   const budget = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
   const items = useMemo(() => [...decorToProps(planDecor(layout, budget)), ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planSignposts(layout, PLAYER_SCALE)] : [])], [layout, budget]);
-  const windmill = useMemo(() => (budget > 0 ? planWindmill(layout, island) : null), [layout, island, budget]);
+  const windmill = useMemo(() => (budget > 0 && island ? planWindmill(layout, island) : null), [layout, island, budget]);
   const names = useMemo(() => [...new Set([...items.map((i) => i.asset), ...(windmill ? ["windmill", "windmill-blades"] : [])])].sort(), [items, windmill]);
   const ready = useGeometries(names);
   const root = useRef<Group>(null);

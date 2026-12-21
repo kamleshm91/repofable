@@ -13,6 +13,9 @@ import { snapshot } from "./snapshot";
 import { Dependencies } from "./Dependencies";
 import { LifeLayer } from "./LifeLayer";
 import { Roads } from "./Roads";
+import { PropLayer } from "./walk/PropLayer";
+import { WalkAnimals } from "./walk/WalkAnimals";
+import { chimneyWorld } from "./walk/buildingKit";
 import { OrbitBuildings } from "./OrbitBuildings";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
 import { FOV_DEGREES, mainDistrict, planCamera } from "./camera";
@@ -85,6 +88,8 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
   const quality = useWorldStore((s) => s.quality);
   const settings = QUALITY_SETTINGS[quality];
   const models = useWorldStore((s) => s.buildingModels);
+  // Chimney smoke from the GLB houses' chimney sockets (the whole town, capped by the tier).
+  const smokeSources = useMemo(() => (models === "box" ? undefined : layout.lots.flatMap((l) => chimneyWorld(l) ?? [])), [models, layout]);
   return (
     // Keyed by repo so a different town gets fresh controls and lights.
     <Canvas
@@ -108,8 +113,9 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <DistrictLabels districts={layout.districts} />
       <Suspense fallback={null}>
         {models === "box" ? <Buildings lots={layout.lots} /> : <OrbitBuildings layout={layout} />}
-        <DecorLayer layout={layout} />
-        <LifeLayer layout={layout} entries={entries} />
+        {models === "box" ? <DecorLayer layout={layout} /> : <PropLayer layout={layout} island={null} />}
+        {models !== "box" && <WalkAnimals layout={layout} />}
+        <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={models !== "box"} skipClouds={models !== "box"} />
       </Suspense>
       <Dependencies lots={layout.lots} />
       <Interior repo={repo} entries={entries} />
