@@ -6,16 +6,18 @@ import type { Group } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
 import { propPath } from "../assets";
-import { planAnimals } from "../life";
+import { planAnimals, planVillagers, populationFor } from "../life";
 import { QUALITY_SETTINGS } from "../quality";
 import { loadGeometry } from "./glbKit";
 import { Herd, SPECIES } from "./herd";
 
-/** Sheep, dogs, cats and hens on the streets. Routes come from `planAnimals`, so the same repo always has the same creatures. */
+/** Sheep, dogs, cats, hens and townspeople on the streets. Routes come from `planAnimals`, so the same repo always has the same creatures. */
 export function WalkAnimals({ layout }: { layout: LayoutModel }) {
   const count = useWorldStore((s) => QUALITY_SETTINGS[s.quality].animals);
   const reduced = useWorldStore((s) => s.reducedMotion);
-  const animals = useMemo(() => (reduced ? [] : planAnimals(layout, count)), [layout, count, reduced]);
+  const folk = useWorldStore((s) => QUALITY_SETTINGS[s.quality].villagers);
+  // Animals and townspeople share one herd: same routes, same batching.
+  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count), ...planVillagers(layout, populationFor(layout.lots.length, folk))]), [layout, count, folk, reduced]);
   const [ready, setReady] = useState(false);
   const root = useRef<Group>(null);
   const herd = useMemo(() => new Herd(), []);

@@ -81,6 +81,7 @@ export function leaveBuilding() {
   walkState.x = world.outside.x;
   walkState.z = world.outside.z;
   walkState.yaw = world.outside.yaw;
+  walkState.facing = world.outside.yaw + Math.PI;
   walkState.vx = walkState.vz = 0;
   world.stage = null;
   world.stageWorld = null;
@@ -94,6 +95,8 @@ export function teleportTo(x: number, z: number, yaw: number) {
   walkState.x = x;
   walkState.z = z;
   walkState.yaw = yaw;
+  // Face the way the camera looks (the model's front is +Z, and forward at yaw is (-sin, -cos)).
+  walkState.facing = yaw + Math.PI;
   walkState.vx = walkState.vz = 0;
   walkState.emote = null;
   world.snapCamera = true;

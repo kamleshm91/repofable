@@ -123,6 +123,59 @@ function insideLot(lot: LayoutModel["lots"][number], x: number, z: number, pad: 
   return Math.abs(lx) < lot.width / 2 + pad && Math.abs(lz) < lot.length / 2 + pad;
 }
 
+/**
+ * Furniture along the streets, so a road reads as part of an old town: lamp posts on alternating sides at an even spacing, with benches, flower
+ * beds and crates between them. Stations are walked along each street's own polyline, offset to the verge, and any spot inside a lot is skipped.
+ * `max` caps the total (the quality tier's decor budget).
+ */
+export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scale: number, max: number): PropItem[] {
+  const out: PropItem[] = [];
+  if (max <= 0) return out;
+  const spacing = 9 * scale;
+  const roads = layout.roads.filter((r) => r.kind !== "bridge");
+  for (const road of roads) {
+    let carried = (hash32(road.id + "#start") % 1000) / 1000 * spacing;
+    let n = 0;
+    for (let i = 0; i + 1 < road.points.length; i++) {
+      const a = road.points[i];
+      const b = road.points[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 1e-6) continue;
+      const dx = (b.x - a.x) / len;
+      const dz = (b.z - a.z) / len;
+      for (let d = carried; d < len; d += spacing) {
+        const cx = a.x + dx * d;
+        const cz = a.z + dz * d;
+        const seed = `${road.id}:${n}`;
+        const h = hash32(seed);
+        // Lamps alternate sides; the other things go on the opposite verge, so the two never crowd each other.
+        const side = n % 2 === 0 ? 1 : -1;
+        const verge = road.width * 0.5 + 1.1 * scale;
+        const kinds: Array<[string, number, number, number]> = [["lamp", 1, side, 1]];
+        const extra = h % 5;
+        if (extra === 0) kinds.push(["bench", 0.95, -side, 1.2]);
+        else if (extra === 1) kinds.push(["flowers-a", 1.4, -side, 1.1]);
+        else if (extra === 2 && n % 3 === 0) kinds.push(["crates", 1, -side, 1.3]);
+        for (const [asset, k, sd, off] of kinds) {
+          const x = cx + -dz * sd * verge * off;
+          const z = cz + dx * sd * verge * off;
+          if (layout.lots.some((l) => insideLot(l, x, z, 0.4 * scale))) continue;
+          // Faces the street: the model's front is +Z.
+          const rotationY = Math.atan2(cx - x, cz - z);
+          out.push({ asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[h % ACCENTS.length] : WHITE });
+        }
+        n++;
+        if (out.length >= max) return out.slice(0, max);
+      }
+      carried = (carried + Math.ceil((len - carried) / spacing) * spacing) - len;
+    }
+  }
+  return out;
+}
+
+/** Half sizes of what blocks the courier, per street-side asset (before the item's scale). Flowers are walk-through. */
+export const STREETSIDE_BLOCK: Record<string, { hw: number; hd: number }> = { lamp: { hw: 0.1, hd: 0.1 }, bench: { hw: 0.45, hd: 0.2 }, crates: { hw: 0.3, hd: 0.3 } };
+
 export const SIGNPOST_BLOCK = 0.3;
 const MAX_SIGNPOSTS = 40;
 

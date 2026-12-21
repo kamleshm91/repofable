@@ -23,7 +23,9 @@ export interface Animal {
   scale: number;
   color: string;
   /** Which GLB creature stands for it in walk mode. */
-  species: "sheep" | "dog" | "cat" | "chicken";
+  species: "sheep" | "dog" | "cat" | "chicken" | "villager-a" | "villager-b" | "villager-c" | "villager-d";
+  /** Shirt, hat and trousers tints for townspeople (animals use `color` for everything). */
+  outfit?: [string, string, string];
 }
 
 export interface AnimalPose {
@@ -70,6 +72,53 @@ export function planAnimals(layout: Pick<LayoutModel, "roads" | "landmarks">, co
     const coat = COATS[Math.floor(rng() * COATS.length)];
     const { cumulative, length } = measure(path);
     out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2, scale: coat.scale, color: coat.color, species: coat.species });
+  }
+  return out;
+}
+
+const SHIRTS = ["#E0402C", "#2F78E0", "#FF9A1F", "#9A4FBF", "#1FB5A8", "#F2D14A", "#E87AA6", "#5FB04A"] as const;
+const HATS = ["#8A4B2A", "#3B5BA8", "#C9553B", "#5C3B7A", "#2F7D5B", "#D9B36A"] as const;
+const TROUSERS = ["#4A5A7A", "#6B4A33", "#3C3C46", "#7A6A4A", "#46603C"] as const;
+const FOLK = ["villager-a", "villager-b", "villager-c", "villager-d"] as const;
+
+/**
+ * How many townspeople the town holds: about one for every five files, never fewer than a handful in a town with houses,
+ * and capped by the quality tier. A bigger repo is a busier town.
+ */
+export function populationFor(lots: number, cap: number): number {
+  if (lots <= 0 || cap <= 0) return 0;
+  return Math.min(cap, Math.max(Math.min(5, cap), Math.round(lots / 5)));
+}
+
+/** Townspeople strolling the same streets and the square as the animals, each with a seeded outfit and pace. */
+export function planVillagers(layout: Pick<LayoutModel, "roads" | "landmarks">, count: number): Animal[] {
+  if (count <= 0) return [];
+  const paths: Point[][] = layout.roads.filter((r) => r.kind !== "bridge").map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
+  const ring = plazaRing(layout);
+  if (ring.length) paths.push(ring);
+  if (paths.length === 0) return [];
+  const out: Animal[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = `villager:${i}`;
+    const rng = mulberry32(hash32(id));
+    // A quarter of them gather round the square.
+    const path = ring.length && i % 4 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
+    const { cumulative, length } = measure(path);
+    const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
+    const shirt = pick(SHIRTS);
+    out.push({
+      id,
+      path,
+      cumulative,
+      length,
+      speed: 0.9 + rng() * 0.9,
+      offset: rng() * length,
+      lane: (rng() - 0.5) * 3,
+      scale: 1.1,
+      color: shirt,
+      species: pick(FOLK),
+      outfit: [shirt, pick(HATS), pick(TROUSERS)],
+    });
   }
   return out;
 }

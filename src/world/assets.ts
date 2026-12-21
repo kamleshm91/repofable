@@ -146,6 +146,10 @@ export const PROP_ASSETS: readonly PropAsset[] = [
   { name: "dog", tris: 362, width: 0.22, depth: 0.76, height: 0.48 },
   { name: "cat", tris: 298, width: 0.16, depth: 0.56, height: 0.39 },
   { name: "chicken", tris: 220, width: 0.20, depth: 0.37, height: 0.41 },
+  { name: "villager-a", tris: 728, width: 0.64, depth: 0.41, height: 1.40 },
+  { name: "villager-b", tris: 708, width: 0.64, depth: 0.54, height: 1.48 },
+  { name: "villager-c", tris: 764, width: 0.64, depth: 0.40, height: 1.43 },
+  { name: "villager-d", tris: 764, width: 0.64, depth: 0.43, height: 1.40 },
 ];
 export const propPath = (name: string) => `/models/${name}.glb`;
 

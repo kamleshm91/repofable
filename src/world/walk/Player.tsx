@@ -116,7 +116,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     walkState.x = r.x;
     walkState.z = r.z;
     walkState.speed = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 1e-4);
-    if (walkState.speed > 0.3 && Math.hypot(walkState.vx, walkState.vz) > 0.3) walkState.facing = turnToward(walkState.facing, Math.atan2(-walkState.vx, -walkState.vz), 14 * dt);
+    if (walkState.speed > 0.3 && Math.hypot(walkState.vx, walkState.vz) > 0.3) walkState.facing = turnToward(walkState.facing, Math.atan2(walkState.vx, walkState.vz), 14 * dt);
 
     // Jump: a parabola over JUMP_TIME; the animation clip ends it too.
     if (intent.jump && walkState.jumpT === 0 && walkState.emote !== "sit") walkState.jumpT = 1e-3;
@@ -181,11 +181,13 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
     // Holding R tips the view up to the sky (clouds, sun, rays) and lets go back to the usual framing when released.
     look.current += ((keys.current.has("KeyR") && !scene.stage && !aerial ? 1 : 0) - look.current) * (1 - Math.exp(-4 * dt));
-    camera.lookAt(walkState.x + fx * (aerial ? 0 : 1.6) * PLAYER_SCALE, (1.3 + look.current * 6) * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * (aerial ? 0 : 1.6) * PLAYER_SCALE);
+    const ahead = aerial ? 0 : 1.6;
+    camera.lookAt(walkState.x + fx * ahead * PLAYER_SCALE, (1.3 + look.current * 6) * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * ahead * PLAYER_SCALE);
     refreshPrompt();
     cutaway.cam.value.copy(camera.position);
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
-    cutaway.radius.value = 2.2 * PLAYER_SCALE;
+    // No cutaway hole: it carved a visible sphere out of walls. The camera is pulled in by walls instead (cameraClearance).
+    cutaway.radius.value = 0;
     const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));

@@ -88,6 +88,8 @@ export function layoutStage(layout: InteriorLayout, k: number): Stage {
   box(-(DOOR_GAP / 2 + side / 2), H / 2, WALL / 2, side, H, WALL, "#efe3cf", true);
   box(DOOR_GAP / 2 + side / 2, H / 2, WALL / 2, side, H, WALL, "#efe3cf", true);
   box(0, H - 0.35, WALL / 2, DOOR_GAP, 0.7, WALL, ACCENT, false);
+  // Nothing is built outside the front door (the stage stands in open water), so an invisible plug stops the courier stepping out of the doorway: leaving is the key's job.
+  footprints.push({ x: STAGE_X, z: 0.75 * k, hw: (DOOR_GAP / 2 + 0.3) * k, hd: 0.3 * k, rotationY: 0, kind: "building" });
 
   layout.rooms.forEach((room) => {
     const front = fronts[room.floor] ?? fronts[fronts.length - 1];

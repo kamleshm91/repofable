@@ -36,7 +36,7 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { planSignposts, planWindmill, SIGNPOST_BLOCK } from "./propPlan";
+import { planSignposts, planStreetside, planWindmill, SIGNPOST_BLOCK, STREETSIDE_BLOCK } from "./propPlan";
 import { decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { clickTarget } from "./input";
@@ -62,6 +62,7 @@ function startPose(layout: LayoutModel) {
   walkState.x = link.x ?? sq?.x ?? 0;
   walkState.z = link.z ?? (sq?.z ?? 0) + 6 * PLAYER_SCALE;
   walkState.yaw = link.yaw ?? 0;
+  walkState.facing = walkState.yaw + Math.PI;
   walkState.vx = walkState.vz = 0;
 }
 
@@ -88,6 +89,12 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
     if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
     if (glb && decor > 0) for (const sp of planSignposts(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: SIGNPOST_BLOCK * sp.scale, hd: SIGNPOST_BLOCK * sp.scale, rotationY: 0, kind: "tree" });
+    if (glb && decor > 0) {
+      for (const it of planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))) {
+        const b = STREETSIDE_BLOCK[it.asset];
+        if (b) extra.push({ x: it.x, z: it.z, hw: b.hw * it.scale, hd: b.hd * it.scale, rotationY: it.rotationY, kind: "tree" });
+      }
+    }
     return buildCollision(layout, extra);
   }, [layout, quality, glb, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);

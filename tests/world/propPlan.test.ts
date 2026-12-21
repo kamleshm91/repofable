@@ -80,3 +80,58 @@ describe("signposts", () => {
     }
   });
 });
+
+import { planVillagers, populationFor } from "@/world/life";
+import { planStreetside } from "@/world/walk/propPlan";
+import { layoutStage } from "@/world/walk/walkInterior";
+
+describe("street furniture", () => {
+  const items = planStreetside(layout, 2.4, 600);
+  it("lines the streets with lamps, deterministically, within the cap", () => {
+    expect(items.filter((i) => i.asset === "lamp").length).toBeGreaterThan(5);
+    expect(planStreetside(layout, 2.4, 600)).toEqual(items);
+    expect(planStreetside(layout, 2.4, 10)).toHaveLength(10);
+    expect(planStreetside(layout, 2.4, 0)).toHaveLength(0);
+    for (const i of items) expect(PROP_ASSETS.some((a) => a.name === i.asset)).toBe(true);
+  });
+  it("never stands inside a lot", () => {
+    for (const s of items) {
+      for (const l of layout.lots) {
+        const c = Math.cos(l.rotationY);
+        const n = Math.sin(l.rotationY);
+        const lx = (s.x - l.x) * c - (s.z - l.z) * n;
+        const lz = (s.x - l.x) * n + (s.z - l.z) * c;
+        expect(Math.abs(lx) < l.width / 2 && Math.abs(lz) < l.length / 2).toBe(false);
+      }
+    }
+  });
+});
+
+describe("townspeople", () => {
+  it("grow with the size of the town, within the tier cap", () => {
+    expect(populationFor(0, 40)).toBe(0);
+    expect(populationFor(10, 40)).toBe(5);
+    expect(populationFor(200, 40)).toBe(40);
+    expect(populationFor(200, 14)).toBe(14);
+    expect(populationFor(100, 40)).toBeGreaterThan(populationFor(30, 40));
+  });
+  it("walk the streets with seeded outfits", () => {
+    const folk = planVillagers(layout, 12);
+    expect(folk).toHaveLength(12);
+    expect(planVillagers(layout, 12)).toEqual(folk);
+    for (const v of folk) {
+      expect(v.species.startsWith("villager-")).toBe(true);
+      expect(v.outfit).toHaveLength(3);
+      expect(PROP_ASSETS.some((a) => a.name === v.species)).toBe(true);
+    }
+  });
+});
+
+describe("interior doorway", () => {
+  it("is plugged outside the door so the courier cannot walk out into open water", () => {
+    const stage = layoutStage({ floors: [{ label: "Top level", depth: 4 }], rooms: [{ id: "r", name: "Whole file", kind: "function", x: 0, width: 4, depth: 4, floor: 0, props: { windows: 0, desks: 0, shelves: 0, lamps: 0 } }], bounds: { width: 6, depth: 8 } } as never, 2.4);
+    const plug = stage.footprints.find((f) => f.z > 1);
+    expect(plug).toBeTruthy();
+    expect(Math.abs((plug?.x ?? 0) - stage.exit.x)).toBeLessThan(1);
+  });
+});

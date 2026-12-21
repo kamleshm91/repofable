@@ -275,6 +275,40 @@ def chicken(name, seed):
     return b
 
 
+def villager(name, seed, hat="cap"):
+    """A townsperson about 1.3 units tall, like the courier. Shirt takes the wall tint, hat or hood the roof tint, trousers the accent tint."""
+    b = Builder(name, seed)
+    skin, shoe, hair = rgb("#F0C9A0"), rgb("#4A3322"), rgb("#4B3524")
+    for s in (-1, 1):
+        cyl(b, SLOT_ACCENT, grey(0.85), (s * 0.07, 0, 0.08), (s * 0.07, 0, 0.55), 0.065, 0.06, 8)
+        ball(b, SLOT_FIXED, shoe, (s * 0.07, -0.03, 0.05), (0.075, 0.11, 0.06), 7, 4)
+    ball(b, SLOT_WALL, grey(1.0), (0, 0, 0.8), (0.19, 0.13, 0.27), 10, 6)
+    cyl(b, SLOT_FIXED, rgb("#5A3B22"), (0, 0, 0.62), (0, 0, 0.67), 0.2, 0.2, 10)
+    for s in (-1, 1):
+        cyl(b, SLOT_WALL, grey(0.95), (s * 0.2, 0, 0.98), (s * 0.27, -0.04, 0.68), 0.055, 0.05, 6)
+        ball(b, SLOT_FIXED, skin, (s * 0.27, -0.045, 0.64), 0.05, 6, 4)
+    cyl(b, SLOT_FIXED, skin, (0, 0, 1.0), (0, 0, 1.08), 0.05, 0.05, 6)
+    ball(b, SLOT_FIXED, skin, (0, 0, 1.2), (0.15, 0.14, 0.15), 10, 7)
+    for s in (-1, 1):
+        ball(b, SLOT_FIXED, rgb("#1D1612"), (s * 0.055, -0.125, 1.22), (0.022, 0.014, 0.03), 5, 3)
+        ball(b, SLOT_FIXED, rgb("#F0A59A"), (s * 0.095, -0.115, 1.16), 0.025, 5, 3)
+    ball(b, SLOT_FIXED, rgb("#E8B58A"), (0, -0.145, 1.17), 0.022, 5, 3)
+    if hat == "cap":
+        ball(b, SLOT_ROOF, grey(1.0), (0, 0.01, 1.3), (0.16, 0.16, 0.1), 9, 5)
+        cyl(b, SLOT_ROOF, grey(0.9), (0, -0.1, 1.27), (0, -0.2, 1.26), 0.09, 0.08, 8)
+    elif hat == "wide":
+        cyl(b, SLOT_ROOF, grey(0.95), (0, 0, 1.3), (0, 0, 1.33), 0.27, 0.27, 12)
+        cyl(b, SLOT_ROOF, grey(1.0), (0, 0, 1.32), (0, 0, 1.48), 0.14, 0.1, 10)
+    elif hat == "bun":
+        ball(b, SLOT_FIXED, hair, (0, 0.02, 1.27), (0.16, 0.16, 0.1), 9, 5)
+        ball(b, SLOT_FIXED, hair, (0, 0.1, 1.36), 0.07, 6, 4)
+        cyl(b, SLOT_ACCENT, grey(1.0), (0, 0, 0.96), (0, 0, 1.0), 0.13, 0.13, 8)
+    else:  # hood
+        ball(b, SLOT_ROOF, grey(1.0), (0, 0.05, 1.22), (0.18, 0.18, 0.18), 10, 6)
+        cyl(b, SLOT_ROOF, grey(0.95), (0, 0, 0.95), (0, 0, 1.03), 0.16, 0.17, 10)
+    return b
+
+
 ASSETS = {}
 for i, (bl, th, sp) in enumerate([(5, 0.7, 0.45), (7, 0.9, 0.55), (4, 0.55, 0.4)]):
     v = "abc"[i]
@@ -288,7 +322,7 @@ ASSETS["rock-a"] = (lambda n, s: rock(n, s, 1), 350)
 ASSETS["rock-b"] = (lambda n, s: rock(n, s, 3), 351)
 for nm, fn, sd in [("lamp", lamp, 360), ("well", well, 361), ("bench", bench, 362), ("fence", fence, 363), ("stall", stall, 364), ("crates", crates, 365),
                    ("fountain", fountain, 366), ("signpost", signpost, 367), ("haystack", haystack, 368), ("windmill", windmill, 369),
-                   ("windmill-blades", windmill_blades, 370), ("cart", cart, 371), ("sheep", sheep, 380), ("dog", dog, 381), ("cat", cat, 382), ("chicken", chicken, 383)]:
+                   ("windmill-blades", windmill_blades, 370), ("cart", cart, 371), ("villager-a", lambda n, s: villager(n, s, "cap"), 390), ("villager-b", lambda n, s: villager(n, s, "wide"), 391), ("villager-c", lambda n, s: villager(n, s, "bun"), 392), ("villager-d", lambda n, s: villager(n, s, "hood"), 393), ("sheep", sheep, 380), ("dog", dog, 381), ("cat", cat, 382), ("chicken", chicken, 383)]:
     ASSETS[nm] = (fn, sd)
 PREVIEW = dict(wall="#5FB04A", roof="#C9553B", accent="#E0402C")
 

@@ -4,12 +4,12 @@ import { animalPose, type Animal } from "../life";
 import { commit, createBatch, createTintMaterial, resolvedGeo, writeInstance } from "./glbKit";
 import { PLAYER_SCALE } from "./state";
 
-export const SPECIES = ["sheep", "dog", "cat", "chicken"] as const;
+export const SPECIES = ["sheep", "dog", "cat", "chicken", "villager-a", "villager-b", "villager-c", "villager-d"] as const;
 type Species = (typeof SPECIES)[number];
 const UP = new Vector3(0, 1, 0);
 const FRONT = new Vector3(0, 0, 1);
 /** Species size relative to the courier model's scale. */
-const SIZE: Record<Species, number> = { sheep: 1.15, dog: 1.0, cat: 1.0, chicken: 1.0 };
+const SIZE: Record<Species, number> = { sheep: 1.15, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
 
 /** The walk scene's creatures: one InstancedMesh per species, repositioned each frame from `animalPose` (a pure function of time). Plain class so the frame loop stays out of React. */
 export class Herd {
@@ -32,7 +32,7 @@ export class Herd {
       mesh.castShadow = true;
       mesh.raycast = () => null;
       // Species coats are the instance's wall tint; everything else on the model is fixed color.
-      list.forEach((a, i) => writeInstance(mesh, i, this.m.identity(), a.color, a.color, a.color));
+      list.forEach((a, i) => writeInstance(mesh, i, this.m.identity(), a.outfit?.[0] ?? a.color, a.outfit?.[1] ?? a.color, a.outfit?.[2] ?? a.color));
       commit(mesh, list.length);
       parent.add(mesh);
       this.groups.set(sp, { mesh, list });
@@ -44,12 +44,14 @@ export class Herd {
       const size = SIZE[sp] * PLAYER_SCALE;
       list.forEach((a, i) => {
         const pose = animalPose(a, t);
-        const step = t * a.speed * 5 + i;
+        const step = t * a.speed * (a.outfit ? 4 : 5) + i;
         // A waddle (roll) and a hop, both in time with the steps.
         this.q.setFromAxisAngle(UP, pose.heading);
-        this.qz.setFromAxisAngle(FRONT, Math.sin(step) * 0.08);
+        const person = a.outfit !== undefined;
+        // People sway and bob a little; animals waddle and hop more.
+        this.qz.setFromAxisAngle(FRONT, Math.sin(step) * (person ? 0.05 : 0.08));
         this.q.multiply(this.qz);
-        this.p.set(pose.x, Math.abs(Math.sin(step)) * 0.12 * size, pose.z);
+        this.p.set(pose.x, Math.abs(Math.sin(step)) * (person ? 0.07 : 0.12) * size, pose.z);
         this.m.compose(this.p, this.q, this.s.setScalar(size * (0.9 + (a.scale - 1.1) * 0.15)));
         mesh.setMatrixAt(i, this.m);
       });
