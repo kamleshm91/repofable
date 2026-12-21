@@ -47,8 +47,8 @@ export function Effects({ sun, walk = false }: { sun?: Mesh | null; walk?: boole
         {walk ? <WalkDepthOfField /> : <></>}
         <Bloom intensity={0.25} luminanceThreshold={0.92} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-        {walk ? <Grade /> : <></>}
-        {walk ? <Vignette offset={0.32} darkness={0.5} /> : <></>}
+        <Grade />
+        <Vignette offset={0.32} darkness={0.5} />
       </EffectComposer>
     );
   }
@@ -58,8 +58,8 @@ export function Effects({ sun, walk = false }: { sun?: Mesh | null; walk?: boole
         {sun ? <GodRays sun={sun} samples={36} density={0.92} decay={0.93} weight={0.32} exposure={0.45} clampMax={0.9} blur /> : <></>}
         <Bloom intensity={0.25} luminanceThreshold={0.92} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-        {walk ? <Grade /> : <></>}
-        {walk ? <Vignette offset={0.32} darkness={0.5} /> : <></>}
+        <Grade />
+        <Vignette offset={0.32} darkness={0.5} />
       </EffectComposer>
     );
   }

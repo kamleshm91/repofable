@@ -85,7 +85,7 @@ export function gradeAt(night: number, warm: number): Grade {
     shadowAmount: lerp(0.14, 0.3, k) + w * 0.04,
     highlight: mixHex(mixHex("#FFD79A", "#9DB4FF", k), "#FF9650", w * 0.85),
     highlightAmount: lerp(0.14, 0.1, k) + w * 0.12,
-    saturation: lerp(1.14, 0.86, k) + w * 0.05,
+    saturation: lerp(1.05, 0.86, k) + w * 0.05,
     contrast: lerp(1.06, 1.03, k),
   };
 }
