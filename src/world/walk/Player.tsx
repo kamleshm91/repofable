@@ -1,35 +1,57 @@
 "use client";
 
-import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
-import { MathUtils, Vector3, type Group } from "three";
+import { useFrame } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo, useRef } from "react";
+import { MathUtils, type Group, type PerspectiveCamera } from "three";
 import type { LayoutModel } from "@/types";
 import { planIsland } from "../island";
-import { buildCollision, resolveMove } from "../stream/collision";
+import { buildCollision, cameraClearance, resolveMove } from "../stream/collision";
+import { Courier } from "./Courier";
+import { dustQueue } from "./Dust";
+import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
+import { playStep } from "./sound";
 import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
-const WALK = 4.5 * PLAYER_SCALE;
-const RUN = 8 * PLAYER_SCALE;
-const RADIUS = 0.4 * PLAYER_SCALE;
+const WALK = 2.5 * PLAYER_SCALE;
+const RUN = 5 * PLAYER_SCALE;
+const RADIUS = 0.3 * PLAYER_SCALE;
+const JUMP_TIME = 0.8;
+const JUMP_HEIGHT = 0.9 * PLAYER_SCALE;
+/** Ground covered per footfall, for dust and sound. */
+const STRIDE = 0.55 * PLAYER_SCALE;
 
-/** Grey-box player: keyboard movement with sliding collision and a damped third-person camera. Real character in M2. */
+/** Player: keyboard, gamepad, touch stick and click-to-walk; sliding collision; damped third-person camera that stops at walls. */
 export function Player({ layout, maxDistance }: { layout: LayoutModel; maxDistance: number }) {
   const body = useRef<Group>(null);
   const world = useMemo(() => buildCollision(layout), [layout]);
   const island = useMemo(() => planIsland(layout.bounds, maxDistance), [layout, maxDistance]);
   const keys = useRef(new Set<string>());
-  const camera = useThree((s) => s.camera);
-  const want = useMemo(() => new Vector3(), []);
+  const camDist = useRef(7 * PLAYER_SCALE);
+  const stride = useRef(0);
+  const steps = useRef(0);
+  const time = useRef(0);
+  const dragging = useRef(false);
+  /** A Space press is remembered until the next frame, so a quick tap on a slow frame is not lost. */
+  const jumpQueued = useRef(false);
 
   useEffect(() => {
-    const down = (e: KeyboardEvent) => keys.current.add(e.code);
+    const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
+      keys.current.add(e.code);
+      if (e.code === "Space") jumpQueued.current = true;
+      if (e.code === "KeyH" && walkState.jumpT === 0) walkState.emote = "wave";
+      if (e.code === "KeyC") walkState.emote = walkState.emote === "sit" ? null : "sit";
+      if (e.code === "KeyF" && walkState.jumpT === 0) walkState.emote = "interact";
+      if (["Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
+    };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
     const blur = () => keys.current.clear();
-    let drag = false;
-    const pd = () => (drag = true);
-    const pu = () => (drag = false);
+    const pd = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === "CANVAS") dragging.current = true;
+    };
+    const pu = () => (dragging.current = false);
     const pm = (e: PointerEvent) => {
-      if (drag) walkState.yaw -= e.movementX * 0.005;
+      if (dragging.current) walkState.yaw -= e.movementX * 0.005;
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -47,51 +69,110 @@ export function Player({ layout, maxDistance }: { layout: LayoutModel; maxDistan
     };
   }, []);
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
+    const camera = state.camera as PerspectiveCamera;
     const dt = Math.min(rawDt, 0.05); // a long frame must not tunnel through a wall
+    time.current += dt;
     const k = keys.current;
-    const ix = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
-    const iz = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
-    walkState.yaw += ((k.has("KeyQ") ? 1 : 0) - (k.has("KeyE") ? 1 : 0)) * 1.8 * dt;
-    walkState.running = k.has("ShiftLeft") || k.has("ShiftRight");
-    const speed = walkState.running ? RUN : WALK;
-    const [wx, wz] = inputToWorld(walkState.yaw, ix, iz);
-    const len = Math.hypot(wx, wz) || 1;
-    const tx = (wx / len) * speed * (ix || iz ? 1 : 0);
-    const tz = (wz / len) * speed * (ix || iz ? 1 : 0);
-    const a = 1 - Math.exp(-12 * dt);
-    walkState.vx += (tx - walkState.vx) * a;
-    walkState.vz += (tz - walkState.vz) * a;
-    const r = resolveMove(world, island, walkState.x, walkState.z, walkState.vx * dt, walkState.vz * dt, RADIUS);
+    const pad = typeof navigator !== "undefined" && navigator.getGamepads ? [...navigator.getGamepads()].find((p) => p?.connected) : null;
+    const keyboard: Intent = {
+      ix: (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0),
+      iz: (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0),
+      run: k.has("ShiftLeft") || k.has("ShiftRight"),
+      jump: k.has("Space") || jumpQueued.current,
+    };
+    jumpQueued.current = false;
+    const touch: Intent = touchInput.x || touchInput.y ? { ix: touchInput.x, iz: -touchInput.y, run: touchInput.run, jump: false } : NO_INTENT;
+    let intent = mergeIntents(keyboard, gamepadIntent(pad), touch, { ...NO_INTENT, jump: touchInput.jump });
+    // Click-to-walk: any manual input cancels it.
+    if (clickTarget.x !== null && clickTarget.z !== null) {
+      if (Math.hypot(intent.ix, intent.iz) > 0.1) {
+        clickTarget.x = clickTarget.z = null;
+      } else {
+        const s = steerToTarget(walkState.x, walkState.z, clickTarget.x, clickTarget.z, walkState.yaw);
+        if (s.arrived) clickTarget.x = clickTarget.z = null;
+        else intent = mergeIntents(intent, s.intent);
+      }
+    }
+    const moving = Math.hypot(intent.ix, intent.iz) > 0.05;
+    if (moving && walkState.emote) walkState.emote = null; // walking away ends a wave or a sit
+    if (walkState.emote === "sit") intent = { ...intent, ix: 0, iz: 0 };
+
+    walkState.yaw += ((k.has("KeyQ") ? 1 : 0) - (k.has("KeyE") ? 1 : 0)) * 1.8 * dt + gamepadLook(pad) * dt;
+    walkState.running = intent.run;
+    const speed = intent.run ? RUN : WALK;
+    const [wx, wz] = inputToWorld(walkState.yaw, intent.ix, intent.iz);
+    const a = 1 - Math.exp(-10 * dt);
+    walkState.vx += (wx * speed - walkState.vx) * a;
+    walkState.vz += (wz * speed - walkState.vz) * a;
+    const px = walkState.x;
+    const pz = walkState.z;
+    const r = resolveMove(world, island, px, pz, walkState.vx * dt, walkState.vz * dt, RADIUS);
     walkState.x = r.x;
     walkState.z = r.z;
-    if (Math.hypot(walkState.vx, walkState.vz) > 0.3) walkState.facing = turnToward(walkState.facing, Math.atan2(-walkState.vx, -walkState.vz), 12 * dt);
+    walkState.speed = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 1e-4);
+    if (walkState.speed > 0.3 && Math.hypot(walkState.vx, walkState.vz) > 0.3) walkState.facing = turnToward(walkState.facing, Math.atan2(-walkState.vx, -walkState.vz), 14 * dt);
+
+    // Jump: a parabola over JUMP_TIME; the animation clip ends it too.
+    if (intent.jump && walkState.jumpT === 0 && walkState.emote !== "sit") walkState.jumpT = 1e-3;
+    if (walkState.jumpT > 0) {
+      walkState.jumpT += dt;
+      const t = Math.min(1, walkState.jumpT / JUMP_TIME);
+      walkState.y = 4 * JUMP_HEIGHT * t * (1 - t);
+      if (t >= 1) {
+        walkState.jumpT = 0;
+        walkState.y = 0;
+        dustQueue.push({ x: walkState.x, z: walkState.z, big: true });
+      }
+    }
+
+    // Footfalls: dust and a soft sound each stride on the ground.
+    if (walkState.speed > 0.5 && walkState.jumpT === 0) {
+      stride.current += walkState.speed * dt;
+      if (stride.current >= STRIDE) {
+        stride.current -= STRIDE;
+        steps.current++;
+        const side = steps.current % 2 ? 1 : -1;
+        dustQueue.push({ x: walkState.x + Math.cos(walkState.facing) * 0.3 * side, z: walkState.z - Math.sin(walkState.facing) * 0.3 * side, big: walkState.running });
+        playStep(walkState.running, steps.current);
+      }
+    }
+
     if (body.current) {
-      body.current.position.set(walkState.x, 0, walkState.z);
+      body.current.position.set(walkState.x, walkState.y, walkState.z);
       body.current.rotation.y = walkState.facing;
     }
-    // Camera: behind and above, a little further back when running (a small FOV kick comes with the real camera, M2).
-    const dist = MathUtils.lerp(7, 9, walkState.running ? 1 : 0) * PLAYER_SCALE;
-    const [fx, fz] = [-Math.sin(walkState.yaw), -Math.cos(walkState.yaw)];
-    want.set(walkState.x - fx * dist, 4.6 * PLAYER_SCALE, walkState.z - fz * dist);
-    camera.position.lerp(want, 1 - Math.exp(-6 * dt));
-    camera.lookAt(walkState.x, 1.3 * PLAYER_SCALE, walkState.z);
+
+    // Camera: behind and above, pulled in by walls, a small FOV kick and a gentle sway while running.
+    const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE;
+    const fx = -Math.sin(walkState.yaw);
+    const fz = -Math.cos(walkState.yaw);
+    const clear = cameraClearance(world, walkState.x, walkState.z, -fx, -fz, wantDist, RADIUS * 2.2, 2.5 * PLAYER_SCALE);
+    // Pull in fast (never show the inside of a wall), ease back out slowly.
+    camDist.current += (clear - camDist.current) * (1 - Math.exp(-(clear < camDist.current ? 18 : 3) * dt));
+    const sway = walkState.speed > 1 ? Math.sin(time.current * (walkState.running ? 9 : 6)) * 0.05 * PLAYER_SCALE : 0;
+    const rx = Math.cos(walkState.yaw);
+    const rz = -Math.sin(walkState.yaw);
+    const tx = walkState.x - fx * camDist.current + rx * sway;
+    const tz = walkState.z - fz * camDist.current + rz * sway;
+    const ty = 4.2 * PLAYER_SCALE * (camDist.current / wantDist * 0.5 + 0.5);
+    const c = 1 - Math.exp(-7 * dt);
+    camera.position.x += (tx - camera.position.x) * c;
+    camera.position.y += (ty - camera.position.y) * c;
+    camera.position.z += (tz - camera.position.z) * c;
+    camera.lookAt(walkState.x, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z);
+    const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0);
+    if (Math.abs(camera.fov - fov) > 0.05) {
+      camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
+      camera.updateProjectionMatrix();
+    }
   });
 
   return (
-    <group ref={body} scale={PLAYER_SCALE}>
-      <mesh position={[0, 0.8, 0]}>
-        <capsuleGeometry args={[0.32, 0.8, 6, 12]} />
-        <meshLambertMaterial color="#e8793a" />
-      </mesh>
-      <mesh position={[0, 1.65, 0]}>
-        <sphereGeometry args={[0.28, 12, 10]} />
-        <meshLambertMaterial color="#f2c9a0" />
-      </mesh>
-      <mesh position={[0, 0.9, 0.3]}>
-        <boxGeometry args={[0.35, 0.4, 0.2]} />
-        <meshLambertMaterial color="#8f5e3c" />
-      </mesh>
+    <group ref={body}>
+      <Suspense fallback={null}>
+        <Courier />
+      </Suspense>
     </group>
   );
 }

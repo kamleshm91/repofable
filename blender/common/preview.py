@@ -47,7 +47,7 @@ def _preview_material(wall, roof, accent):
     return mat
 
 
-def render_views(builder, outdir, tag, wall="#F6E3C4", roof="#E0402C", accent="#2F78E0", res=(900, 720), views_override=None):
+def render_views(builder, outdir, tag, wall="#F6E3C4", roof="#E0402C", accent="#2F78E0", res=(900, 720), views_override=None, only=None):
     os.makedirs(outdir, exist_ok=True)
     sc = bpy.context.scene
     try:
@@ -59,6 +59,9 @@ def render_views(builder, outdir, tag, wall="#F6E3C4", roof="#E0402C", accent="#
     sc.view_settings.view_transform = "Standard"
     sc.eevee.taa_render_samples = 48
     ob = builder.mesh
+    for o in list(sc.objects):
+        if o.name.startswith(("sun", "cam", "Circle")):
+            bpy.data.objects.remove(o)
     ob.data.materials.clear()
     ob.data.materials.append(_preview_material(rgb(wall), rgb(roof), rgb(accent)))
     # grass island for context and contact shadow
@@ -103,6 +106,8 @@ def render_views(builder, outdir, tag, wall="#F6E3C4", roof="#E0402C", accent="#
     }
     if views_override:
         views = views_override(lo, hi, ctr)
+    if only:
+        views = {k: v for k, v in views.items() if k in only}
     paths = []
     for name, (az, el, dist, tgt) in views.items():
         a, e = math.radians(az), math.radians(el)

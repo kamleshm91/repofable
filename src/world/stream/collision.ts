@@ -148,4 +148,20 @@ export function resolveMove(world: CollisionWorld, island: IslandPlan | null, x:
   return { x: nx, z: nz, blocked };
 }
 
+/**
+ * How far a third-person camera may sit behind the player along (dx, dz) (a unit vector pointing away from the
+ * player) before a wall would be in the way. Marches in small steps and backs off a little from the hit.
+ */
+export function cameraClearance(world: CollisionWorld, x: number, z: number, dx: number, dz: number, desired: number, radius = 1.2, minDist = 2): number {
+  const step = 0.5;
+  for (let d = step; d <= desired; d += step) {
+    const px = x + dx * d;
+    const pz = z + dz * d;
+    for (const f of world.near(px, pz, radius)) {
+      if (pushOut(f, px, pz, radius)) return Math.max(minDist, d - step * 1.5);
+    }
+  }
+  return desired;
+}
+
 export { CHUNK_SIZE };

@@ -20,6 +20,7 @@ import { ShortcutsOverlay } from "./ShortcutsOverlay";
 import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
 import { Minimap } from "./Minimap";
+import { WalkOverlay } from "./WalkOverlay";
 import { TownLoader, WalkLoader } from "./TownLoader";
 
 type State =
@@ -229,7 +230,12 @@ export function Explorer() {
           )}
         </SceneBoundary>
       </div>
-      {flags.walk && <Minimap layout={state.layout} />}
+      {flags.walk && (
+        <>
+          <Minimap layout={state.layout} />
+          <WalkOverlay />
+        </>
+      )}
       {state.layout.lots.length === 0 && (
         <div role="status" className="pointer-events-none absolute inset-x-0 top-1/3 z-10 mx-auto w-fit max-w-sm rounded-xl bg-white/95 px-5 py-4 text-center text-sm text-slate-700 shadow">
           This repository has no files the town can show yet (it may be empty, or hold only binary or generated files).

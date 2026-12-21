@@ -105,7 +105,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 8: SSAO settings were tuned by eye in software rendering; recheck them on a real GPU.
 
 ## Walk-mode program (D-028) - resume here
-- Current: **M1 done** (grey-box streaming). M2 (real character, camera collision, gamepad/touch, click-to-walk, animations) is next. M3 to M8 not started.
+- Current: **M1 and M2 done**. M3 (terrain, sky, water, roads, lighting, post-processing) is next. M4 to M8 not started.
+- M2 verified in headless Chrome (flask): walk, run, jump (y reaches 1.95), wave, sit, click-to-walk, no console errors. Gamepad and touch are unit-tested at the input layer only: needs manual check with a real pad and phone. Courier scored about 8/10 (charm, silhouette); the world around it is still grey boxes, so the character looks small next to 10-unit houses until M4.
 - Blender: `blender/` holds cottage a (good), b and c (drafts: over triangle budget by the old limit, dormer and porch roofs crude). Character, other archetypes, terrain, nature, props, animals, interiors are NOT built yet. New budgets are in D-028.
 - M1 measured (node, 3,000 and 5,000 file fixtures): layout 61 and 65 ms, chunk index 2.3 and 2.5 ms, collision index 2.6 and 2.1 ms, ring planning mean 0.02 ms and worst 2.3 ms per update, at most 144 chunks loaded while walking the whole town. In headless Chrome (software GL, flask and vscode): max chunk build 1.2 ms, no frame work above the 2 ms budget. Real-GPU fps and draw calls: needs manual check (`?walk=1&stats=1&debug=1`, then read `window.__walk.stats`).
 - M1 gaps (logged, not hidden): no fade-in, no skyline ring, flat ground, walk collision covers buildings and the island edge only (decor is generated in the world layer, so trees, fences and wells are not footprints yet), orbit HUD buttons still show in walk mode, minimap has no full-screen toggle or teleport yet, quality tiers do not change ring sizes yet.
@@ -114,6 +115,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | M2 | Courier character (Blender, 11 bones, 8 clips, 4,008 tris, 295 KB), animation controller, keyboard, gamepad, touch stick, click-to-walk, jump, emotes, camera collision, FOV kick, dust puffs, synthesized footsteps (off by default). 384 tests. (D-030) |
 | 2026-12-21 | M1 | Streaming engine on grey boxes: chunk index, rings with hysteresis, time-sliced loading, sliding collision, `?walk=1` scene with player, third-person camera, minimap and URL pose. 376 tests. (D-028, D-029) |
 | 2026-12-21 | asset kit A (in progress) | Created `blender/` (scripts, common, previews, exports, archive, README, `build_all.py`). Cottage a/b/c built with far LODs, Draco GLBs with `COLOR_0` + `_SLOT`, sockets. Near tris 2338 / 3004 / 3528 (budget 3000; b and c over), far 76. Paused for review; no app integration yet. |
 | 2026-12-21 | overhaul 7 | Readable History, Share link, Save PNG and search box under a dark OS theme (explicit text colors). 357 tests. (D-027) |

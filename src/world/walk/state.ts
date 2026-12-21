@@ -9,12 +9,19 @@ export interface WalkState {
   /** Facing of the character model. */
   facing: number;
   running: boolean;
+  /** Height above the ground and seconds into a jump (0 = on the ground). */
+  y: number;
+  jumpT: number;
+  /** One-shot emote in progress, set by keys and interactions. */
+  emote: "wave" | "sit" | "interact" | null;
+  /** Speed on the ground in units per second, for animation and sound. */
+  speed: number;
 }
 
 /** The layout's houses are 5 to 20 units wide (made for the orbit view), so the walker is drawn and driven at this multiple of a real person (D-029). */
-export const PLAYER_SCALE = 2.2;
+export const PLAYER_SCALE = 2.4;
 
-export const walkState: WalkState = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, facing: 0, running: false };
+export const walkState: WalkState = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, facing: 0, running: false, y: 0, jumpT: 0, emote: null, speed: 0 };
 
 /** Counters shown with ?stats=1 and read by tests through window.__walk. */
 export const walkStats = { chunks: 0, instances: 0, pending: 0, planMs: 0, buildMs: 0, maxBuildMs: 0, built: 0, disposed: 0 };

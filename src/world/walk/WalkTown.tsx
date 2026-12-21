@@ -8,6 +8,8 @@ import type { TownEntry } from "../townIndex";
 import { planCamera, mainDistrict } from "../camera";
 import { SKY_COLOR } from "../districtColors";
 import { ChunkRenderer } from "./ChunkRenderer";
+import { Dust } from "./Dust";
+import { clickTarget } from "./input";
 import { Player } from "./Player";
 import { PLAYER_SCALE, walkState, walkStats } from "./state";
 
@@ -59,11 +61,21 @@ export default function WalkTown({ layout, debug }: Props) {
     >
       <hemisphereLight args={["#bfe6ff", "#8ccb5e", 1.1]} />
       <directionalLight position={[40, 80, 30]} intensity={1.6} color="#ffe6b3" />
-      <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, 0]}>
+      <mesh
+        rotation-x={-Math.PI / 2}
+        position={[0, -0.02, 0]}
+        onClick={(e) => {
+          // A drag turns the camera; only a real click sets a walk target.
+          if (e.delta > 6) return;
+          clickTarget.x = e.point.x;
+          clickTarget.z = e.point.z;
+        }}
+      >
         <planeGeometry args={[4000, 4000]} />
         <meshLambertMaterial color="#7fd639" />
       </mesh>
       <ChunkRenderer layout={layout} />
+      <Dust />
       <Player layout={layout} maxDistance={plan.maxDistance} />
     </Canvas>
   );
