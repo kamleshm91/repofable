@@ -14,7 +14,7 @@ export function Breadcrumb() {
   if (!nav) return null;
   const crumbs = breadcrumb(nav, focus);
   return (
-    <nav aria-label="Location" className="pointer-events-auto flex items-center gap-2 rounded-xl bg-white/90 px-3 py-1.5 text-sm shadow">
+    <nav aria-label="Location" className="pointer-events-auto flex items-center gap-2 rounded-xl bg-white/90 px-3 py-1.5 text-sm text-slate-900 shadow">
       <button
         type="button"
         onClick={goUp}
@@ -105,7 +105,7 @@ export function SearchBox({ entries }: { entries: Map<string, TownEntry> }) {
             input.current?.blur();
           }
         }}
-        className="w-full rounded-xl border border-slate-300 bg-white/95 px-3 py-2 text-sm shadow outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-300"
+        className="w-full rounded-xl border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 shadow outline-none placeholder:text-slate-600 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-300"
       />
       {open && (
         <ul id="search-results" role="listbox" data-testid="search-results" className="absolute mt-1 max-h-80 w-full overflow-auto rounded-xl bg-white shadow-lg">

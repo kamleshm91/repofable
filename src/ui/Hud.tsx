@@ -34,7 +34,7 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onS
   return (
     <>
       <div className="pointer-events-none absolute left-4 top-4 z-10 flex flex-col gap-1">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-xl bg-white/90 px-4 py-2 shadow">
+        <div className="pointer-events-auto flex items-center gap-3 rounded-xl bg-white/90 px-4 py-2 text-slate-900 shadow">
           <button type="button" onClick={onBack} className="rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100">
             ← New town
           </button>
@@ -66,7 +66,7 @@ export function Hud({ repo, cached, showStats, onBack, onSwitchBranch, scan, onS
             </div>
           </div>
         </div>
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-1.5 text-xs shadow">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-1.5 text-xs text-slate-900 shadow">
           {scan.status === "done" ? (
             <>
               <span data-testid="scan-done" className="text-slate-600">

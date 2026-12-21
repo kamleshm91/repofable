@@ -55,7 +55,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 8 verified in headless Chrome: flask and vscode render with the new look (screenshots read); windows and doors appear when zoomed in (873 windows and 75 doors for 75 houses); draw calls on `low` are 61 for flask and 164 for the 5,000-building vscode town (budget 300), 414k triangles for vscode; the governor, with no tier chosen, fell from high to medium to low under software rendering and then held 17 fps; a manual choice stays locked; no console errors. The Phase 1 to 7 tests pass unchanged.
 
 ## In progress
-**Visual overhaul (D-027), seven steps from the owner, one commit each.** Done: 1 camera, 2 lot fill, 3 ground and water, 4 building models, 5 materials and light, 6 landmarks and decor (screenshots in `docs/img/overhaul-*.png`). Next: 7 UI fixes (History, Share link, Save PNG buttons; search placeholder).
+**Visual overhaul (D-027), seven steps from the owner, one commit each. All seven are done.** Done: 1 camera, 2 lot fill, 3 ground and water, 4 building models, 5 materials and light, 6 landmarks and decor, 7 UI fixes (screenshots in `docs/img/overhaul-*.png`). Not measured: frame rate on a real GPU (N8AO and the larger shadow work are new on `high`).
 
 ## Blockers and open questions
 - Audience: explorers/sharers (A) or onboarding developers (B)? Decide before Phase 8.
@@ -107,6 +107,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | overhaul 7 | Readable History, Share link, Save PNG and search box under a dark OS theme (explicit text colors). 357 tests. (D-027) |
 | 2026-12-21 | overhaul 6 | Entry tower with rainbow cone, bigger market square, groves instead of scattered trees, four plaza lamps, fixed inside-out stall and awning faces in the kit. 355 tests. (D-027) |
 | 2026-12-21 | overhaul 5 | Smooth toon ramp, saturated palette, N8AO on high, shadows limited to the focus area. (D-027) |
 | 2026-12-21 | overhaul 4 | Kit extended (dormer, porch), chunky gable-first roofs, seeded roof, wall and size variety, cross-gables, dormers and porches, `?models=box` grey-box fallback. 350 tests (D-027). |

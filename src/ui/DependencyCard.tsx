@@ -38,7 +38,7 @@ export function DependencyCard({ entries }: { entries: Map<string, TownEntry> })
   if (!deps || !file) return null;
   const links = deps.links.get(file) ?? { out: [], in: [] };
   return (
-    <aside data-testid="dependency-card" aria-label="Dependencies" className="pointer-events-auto absolute bottom-12 left-4 z-10 hidden max-h-[40vh] w-72 space-y-2 overflow-auto rounded-xl bg-white/92 p-3 shadow md:block">
+    <aside data-testid="dependency-card" aria-label="Dependencies" className="pointer-events-auto absolute bottom-12 left-4 z-10 hidden max-h-[40vh] w-72 space-y-2 overflow-auto rounded-xl bg-white/92 p-3 text-slate-900 shadow md:block">
       <Row ids={links.out} entries={entries} tone="text-blue-700" label="Imports" />
       <Row ids={links.in} entries={entries} tone="text-orange-700" label="Imported by" />
     </aside>

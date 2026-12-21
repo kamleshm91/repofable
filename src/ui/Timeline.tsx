@@ -116,13 +116,13 @@ export function Timeline({ repo }: { repo: RepoModel }) {
   if (status === "closed") {
     return (
       <div className="pointer-events-auto absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 gap-2">
-        <button type="button" data-testid="history-open" onClick={() => void open(null)} className="rounded-lg bg-white/90 px-3 py-1.5 text-sm shadow hover:bg-white">
+        <button type="button" data-testid="history-open" onClick={() => void open(null)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow hover:bg-slate-100">
           ⏱ History
         </button>
-        <button type="button" onClick={copyLink} className="rounded-lg bg-white/80 px-3 py-1.5 text-sm hover:bg-white">
+        <button type="button" onClick={copyLink} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow hover:bg-slate-100">
           Share link
         </button>
-        <button type="button" onClick={savePng} className="rounded-lg bg-white/80 px-3 py-1.5 text-sm hover:bg-white">
+        <button type="button" onClick={savePng} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow hover:bg-slate-100">
           Save PNG
         </button>
         {note && <span className="self-center rounded bg-black/70 px-2 py-1 text-xs text-white">{note}</span>}
@@ -131,7 +131,7 @@ export function Timeline({ repo }: { repo: RepoModel }) {
   }
   if (status === "loading") {
     return (
-      <div role="status" className={`${barClass} rounded-lg bg-white/90 px-4 py-2 text-sm shadow`}>
+      <div role="status" className={`${barClass} rounded-lg bg-white px-4 py-2 text-sm text-slate-900 shadow`}>
         Reading the commit history…
       </div>
     );
@@ -149,14 +149,14 @@ export function Timeline({ repo }: { repo: RepoModel }) {
   return (
     <div className={`pointer-events-auto absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 flex-col gap-2 ${panelOpen ? "w-[min(720px,92vw)] md:left-[calc((100%-min(540px,48vw))/2)] md:w-[min(720px,calc(52vw-2rem))]" : "w-[min(720px,92vw)]"}`}>
       {commit && (
-        <div data-testid="commit-toast" className="rounded-lg bg-white/92 px-3 py-2 text-sm shadow">
+        <div data-testid="commit-toast" className="rounded-lg bg-white px-3 py-2 text-sm text-slate-900 shadow">
           <div className="font-medium text-slate-900">{commit.message || "(no message)"}</div>
           <div className="text-xs text-slate-500">
             {commit.author} · {commit.date.slice(0, 10)} · commit {position + 1} of {count} · +{commit.added.length} ~{commit.modified.length} −{commit.removed.length}
           </div>
         </div>
       )}
-      <div className="flex items-center gap-3 rounded-xl bg-white/92 px-3 py-2 shadow">
+      <div className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-slate-900 shadow">
         <button type="button" data-testid="history-play" onClick={() => (playing ? setPlaying(false) : (timeIndex === null && setTimeIndex(0), setPlaying(true)))} className="w-16 rounded bg-emerald-700 px-2 py-1 text-sm font-medium text-white hover:bg-emerald-800">
           {playing ? "Pause" : "Play"}
         </button>
@@ -193,7 +193,7 @@ export function Timeline({ repo }: { repo: RepoModel }) {
           ✕
         </button>
       </div>
-      <div className="text-center text-xs text-slate-600">
+      <div className="text-center text-xs font-medium text-slate-800">
         {history?.truncated ? `Showing the latest ${count} commits. ` : `${count} commits. `}
         Scaffolding = changed often lately · moss = untouched in this window · saplings = new
         {note && <span className="ml-2 rounded bg-black/70 px-2 py-0.5 text-white">{note}</span>}
