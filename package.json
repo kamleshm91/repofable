@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "audit:world": "tsx --tsconfig tsconfig.json scripts/audit-world.ts",
+    "audit:legacy": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --legacy"
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",
@@ -34,7 +36,9 @@
     "@types/three": "^0.187.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

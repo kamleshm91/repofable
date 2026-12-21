@@ -104,6 +104,11 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 8: the sky is a daytime gradient only; day and night comes in Phase 9. The window glow color exists in the palette for that.
 - Phase 8: SSAO settings were tuned by eye in software rendering; recheck them on a real GPU.
 
+## Village rebuild (D-047) - resume here
+- Current: **R0 done, R1 in progress**. Order: R0 audit, R1 planner, R2 roads/ground/water, R3 lighting, R4 buildings, R5 nature/props, R6 life, R7 interiors/code panel, R8 polish.
+- R0 baseline (legacy treemap layout, `npm run audit:legacy`, 20 / 500 / 3,000 files): building-building 1 / 103 / 775; building-road 0 / 20 / 127; prop-in-building 2 / 40 / 268; prop-on-road 19 / 70 / 217; in-water 0 (no water exists); door-unreachable 10 / 479 / 2,921; lamp-gap 5 / 65 / 319; model-scale 67 of 108 models (the kit is about a third of real size); district-buffer 3 / 3 / 6.
+- Tools: `npm run audit:world` (new planner; exits 1 on any violation), `npm run audit:legacy`, PNGs in `.cache/audit/`. Scale tests: `tests/lib/scale`. Audit tests: `tests/lib/audit`.
+
 ## Walk-mode program (D-028) - resume here
 - Current: **M1 to M8 done; the walk-mode program is complete** (known gaps: D-032 to D-036). Next, if continued: real-device profiling, day cycle and post effects. Earlier: M3 mostly done (see D-031 for what was reused and what is missing: grass blades, flowers, clouds check, fireflies, puddles, god rays, depth of field, colour grading). **M4 is next**: replace the old box-built kit with the Blender kit (cottage a to c exist; hall, townhouse, barn, workshop, library, shop, cabin, tower, town hall, LODs and manifest `src/world/assets.ts` do not).
 - M2 verified in headless Chrome (flask): walk, run, jump (y reaches 1.95), wave, sit, click-to-walk, no console errors. Gamepad and touch are unit-tested at the input layer only: needs manual check with a real pad and phone. Courier scored about 8/10 (charm, silhouette); the world around it is still grey boxes, so the character looks small next to 10-unit houses until M4.

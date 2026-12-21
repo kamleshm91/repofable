@@ -223,3 +223,11 @@ Decision: in walk mode, M (or the Map button) opens a full-town map drawn from t
 Consequences: pure maths in `marker.ts` is unit-tested; the map and teleport were checked in a browser (flask, software GL). Distances are world units, not metres.
 
 D-046 addendum (bug): clicking bare ground in walk mode moved the courier. The district ground slabs, shared with orbit, focused the clicked district on click, and walk mode turns a district focus into "teleport to that folder". `Districts` now takes `interactive`; walk passes false, so the slabs ignore clicks there.
+
+**D-047 — Rebuild program R0-R8 (village rebuild)** · Accepted
+Context: the walk world was rejected: missing roads, overlaps, weak lighting, no life, sheet-like. A baseline audit (R0) shows why: the treemap layout overlaps buildings (775 of 3,000), puts 127 buildings in road corridors, has no door paths, no river and no buffers.
+Decision: rebuild layout, roads and placement as a street-based site planner (`src/lib/village`), keep GLB assets only if they pass the scale audit. Decisions are taken autonomously and logged one line each below. Setting stays an old European village with a river, hills, market square and a town-hall tower.
+Consequences: `LayoutModel` stays for the orbit view until the planner is wired in (R2+); then it is replaced.
+
+**D-048 — Scale bible and audit are the gate** · Accepted
+Decision: 1 unit = 1 m (`docs/scale.md`, `src/lib/scale/bible.ts`). `npm run audit:world` (planner) and `npm run audit:legacy` (old layout) check nine rules on three repos (20, 500, 3,000 files) and write a top-down PNG to `.cache/audit/`. Legacy models that fail the scale test are listed in `tests/lib/scale/known-out-of-range.json`; the list may only shrink.
