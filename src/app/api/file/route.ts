@@ -1,0 +1,19 @@
+import { RepoError } from "@/lib/github/errors";
+import { errorResponse } from "@/lib/github/http";
+import { loadFile } from "@/lib/github/loadFile";
+import { getServerContext } from "@/lib/github/server";
+
+export async function GET(request: Request) {
+  try {
+    const params = new URL(request.url).searchParams;
+    const repo = params.get("repo");
+    const path = params.get("path");
+    if (!repo || !path) throw new RepoError("INVALID_PARAM", "Both `repo` and `path` are required.");
+
+    const body = await loadFile(repo, path, { api: getServerContext().api });
+    // A commit SHA and path never change, so the browser may keep this forever.
+    return Response.json(body, { headers: { "Cache-Control": "public, max-age=31536000, immutable" } });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
