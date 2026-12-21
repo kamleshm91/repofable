@@ -115,7 +115,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
-| 2026-12-21 | M2 | Courier character (Blender, 11 bones, 8 clips, 4,008 tris, 295 KB), animation controller, keyboard, gamepad, touch stick, click-to-walk, jump, emotes, camera collision, FOV kick, dust puffs, synthesized footsteps (off by default). 384 tests. (D-030) |
+| 2026-12-21 | M2 | Courier character (Blender, 11 bones, 8 clips, 4,008 tris, 295 KB), animation controller, keyboard, gamepad, touch stick, click-to-walk, jump, emotes, camera collision, FOV kick, dust puffs, synthesized footsteps (off by default). 383 tests. (D-030) |
 | 2026-12-21 | M1 | Streaming engine on grey boxes: chunk index, rings with hysteresis, time-sliced loading, sliding collision, `?walk=1` scene with player, third-person camera, minimap and URL pose. 376 tests. (D-028, D-029) |
 | 2026-12-21 | asset kit A (in progress) | Created `blender/` (scripts, common, previews, exports, archive, README, `build_all.py`). Cottage a/b/c built with far LODs, Draco GLBs with `COLOR_0` + `_SLOT`, sockets. Near tris 2338 / 3004 / 3528 (budget 3000; b and c over), far 76. Paused for review; no app integration yet. |
 | 2026-12-21 | overhaul 7 | Readable History, Share link, Save PNG and search box under a dark OS theme (explicit text colors). 357 tests. (D-027) |
