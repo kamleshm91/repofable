@@ -1,0 +1,134 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { RepoLoadFailure, describeFailure, fetchRepo } from "@/lib/client/fetchRepo";
+import { hash32, layoutRepo } from "@/lib/layout";
+import { useWorldStore } from "@/store/world";
+import type { LayoutModel, RepoModel } from "@/types";
+import { buildTownIndex } from "@/world/townIndex";
+import { Hud } from "./Hud";
+import { Landing } from "./Landing";
+import { Tooltip } from "./Tooltip";
+import { TownLoader } from "./TownLoader";
+
+type State =
+  | { phase: "idle"; url: string; error: string | null }
+  | { phase: "loading"; url: string; stage: "fetching" | "building" }
+  | { phase: "ready"; url: string; repo: RepoModel; layout: LayoutModel; cached: boolean };
+
+type Action =
+  | { type: "start"; url: string }
+  | { type: "building" }
+  | { type: "ready"; repo: RepoModel; layout: LayoutModel; cached: boolean }
+  | { type: "fail"; message: string }
+  | { type: "reset"; url?: string };
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case "start":
+      return { phase: "loading", url: action.url, stage: "fetching" };
+    case "building":
+      return state.phase === "loading" ? { ...state, stage: "building" } : state;
+    case "ready":
+      return { phase: "ready", url: state.url, repo: action.repo, layout: action.layout, cached: action.cached };
+    case "fail":
+      return { phase: "idle", url: state.url, error: action.message };
+    case "reset":
+      return { phase: "idle", url: action.url ?? "", error: null };
+  }
+}
+
+const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
+
+function readParams() {
+  const p = new URLSearchParams(window.location.search);
+  return { repo: p.get("repo"), stats: p.get("stats") === "1", debug: p.get("debug") === "1" };
+}
+
+export function Explorer() {
+  const [state, dispatch] = useReducer(reducer, { phase: "idle", url: "", error: null } as State);
+  const abort = useRef<AbortController | null>(null);
+
+  const load = useCallback(async (url: string) => {
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    dispatch({ type: "start", url });
+    try {
+      const { repo, cached } = await fetchRepo(url, { signal: controller.signal });
+      dispatch({ type: "building" });
+      await paint(); // lets the "building" message render before the layout blocks the main thread
+      if (controller.signal.aborted) return;
+      const layout = layoutRepo(repo, { aspect: window.innerWidth / Math.max(1, window.innerHeight) });
+      useWorldStore.getState().reset();
+      // ?debug=1 only: lets a test compare two loads of the same repo without comparing pixels.
+      if (readParams().debug) (window as unknown as { __layoutHash?: number }).__layoutHash = hash32(JSON.stringify(layout));
+      dispatch({ type: "ready", repo, layout, cached });
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      dispatch({ type: "fail", message: e instanceof RepoLoadFailure ? describeFailure(e) : "Something went wrong while building the town." });
+    }
+  }, []);
+
+  const submit = useCallback(
+    (url: string) => {
+      const next = new URL(window.location.href);
+      next.searchParams.set("repo", url);
+      window.history.pushState(null, "", next);
+      void load(url);
+    },
+    [load],
+  );
+
+  const back = useCallback(() => {
+    abort.current?.abort();
+    const next = new URL(window.location.href);
+    next.searchParams.delete("repo");
+    window.history.pushState(null, "", next);
+    useWorldStore.getState().reset();
+    dispatch({ type: "reset" });
+  }, []);
+
+  // Opening ?repo=... (reload, shared link, back/forward) rebuilds the same town.
+  useEffect(() => {
+    const sync = () => {
+      const { repo } = readParams();
+      if (repo) void load(repo);
+      else {
+        abort.current?.abort();
+        dispatch({ type: "reset" });
+      }
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      abort.current?.abort();
+    };
+  }, [load]);
+
+  const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
+  const flags = typeof window === "undefined" ? { stats: false, debug: false } : readParams();
+
+  if (state.phase === "idle") return <Landing key={state.url + (state.error ?? "")} initialUrl={state.url} error={state.error} onSubmit={submit} />;
+
+  if (state.phase === "loading") {
+    return (
+      <div role="status" className="flex h-full flex-col items-center justify-center gap-4 bg-sky-100 text-slate-700">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
+        <p>{state.stage === "fetching" ? "Fetching repository…" : "Building the town…"}</p>
+        <button type="button" onClick={back} className="rounded-md px-3 py-1 text-sm underline">
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full">
+      <TownLoader layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
+      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} />
+      <Tooltip entries={entries!} />
+    </div>
+  );
+}

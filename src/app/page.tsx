@@ -1,9 +1,9 @@
-import { SceneLoader } from "@/ui/SceneLoader";
+import { Explorer } from "@/ui/Explorer";
 
 export default function Home() {
   return (
-    <main className="h-screen w-screen">
-      <SceneLoader />
+    <main className="h-screen w-screen overflow-auto">
+      <Explorer />
     </main>
   );
 }

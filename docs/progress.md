@@ -3,17 +3,17 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 3 — Layout engine (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0` to `phase-3`.
+- **Current phase:** Phase 4 — Grey-box town (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0` to `phase-4`. FPS target needs a manual check (see below).
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 4 — Grey-box town. Begin with the landing page URL input that calls `/api/repo`, runs `layoutRepo` on the client and shows the scene (loading and error states).
+- **Next step:** Start Phase 5 — Navigation and zoom levels (read `docs/phases.md`). Before that, open `/?repo=<url>&stats=1` on real hardware and note the FPS for a 3,000+ building repo.
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
 - [x] Phase 1 — Repo ingestion
 - [x] Phase 2 — Parsing
 - [x] Phase 3 — Layout engine
-- [ ] Phase 4 — Grey-box town
+- [x] Phase 4 — Grey-box town
 - [ ] Phase 5 — Navigation and zoom levels
 - [ ] Phase 6 — Code inspection panel
 - [ ] Phase 7 — Interiors
@@ -29,7 +29,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Scripts: `dev`, `build`, `lint`, `typecheck` (runs `next typegen` first), `test`. Covered by `tests/smoke.test.ts` (trivial).
 - Folder skeleton per CLAUDE.md, `.env.example`, `.gitignore` (`.cache/`, `.env*` except `.env.example`), README.
 - `src/types/*` mirrors `docs/data-model.md` (full types, not empty stubs).
-- Client-only scene: `src/ui/SceneLoader.tsx` (`next/dynamic`, `ssr: false`) loads `src/world/Scene.tsx` (ground, light, rotating cube).
+- Phase 0 cube scene (`SceneLoader`, `Scene`) was replaced in Phase 4.
 
 - Phase 1: `src/lib/github/{url,errors,ignore,cache,api,loadRepo,loadFile,http,server}.ts`, `src/lib/model/{language,buildRepoModel,types}.ts`, `src/types/api.ts`, routes `src/app/api/repo/route.ts` and `src/app/api/file/route.ts`. 127 tests in `tests/lib/**` (URL parsing, ignore rules, builder invariants 1-3, cap, loaders with a fake GitHub API, error mapping, FsCache).
 - Decision D-014 logged (cap algorithm, stats semantics, error codes); `data-model.md` and `architecture.md` updated to match.
@@ -38,6 +38,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 3: `src/lib/layout/{random,sort,color,style,entry,landmarks,layoutRepo,index}.ts`. 209 tests total; layout tests in `tests/lib/layout/` (determinism, invariants 4-6 with a runtime validator, style rules, edge cases, snapshots, 5,000-file timing). Fixture repos come from a seeded generator in `tests/fixtures/repos.ts`. Decision D-016 logged; `data-model.md` and `architecture.md` updated.
 - Also checked on real cached repo models (vscode capped to 5,000 lots, flask, Hello-World): all validate; vscode lays out in about 160 ms.
 - Phase 1 change found through this phase: the file cap now keeps entry-point candidates first (`src/lib/model/buildRepoModel.ts`, test added).
+- Phase 4: landing page and state machine (`src/ui/{Explorer,Landing,Hud,Tooltip,TownLoader}.tsx`), client fetch with typed errors (`src/lib/client/fetchRepo.ts`), pure helpers (`src/world/{townIndex,instances,camera,labels,districtColors}.ts`), scene (`src/world/{Town,Ground,Buildings,Rig}.tsx`), store (`src/store/world.ts`). 234 tests. Query flags: `?repo=<url>` (reload and share reproduce the town), `?stats=1` (FPS meter), `?debug=1` (exposes `window.__renderStats` and `window.__layoutHash`). Decision D-017 logged.
+- Phase 4 verified in headless Chrome (software WebGL): invalid URL and missing repo show alerts; flask town appears in about 3.4 s after page load (cached model); hovering a house shows the real file (checked `config.rst`, 29,006 bytes = 28.3 KB, against `/api/repo`); layout hash identical before and after reload; vscode (5,000 buildings) loads in about 2.7 s with 171 draw calls and 129k triangles; no page errors.
 
 ## In progress
 Nothing.
@@ -66,9 +68,15 @@ Nothing.
 - Project name: user prompt says "Codeville", docs say "RepoFable" (D-001, Proposed). Using RepoFable.
 - `next.config.ts` has `cacheComponents` and `partialPrefetching` on (from the template). Keep in mind for Phase 1 route handlers.
 
+- FPS (Phase 4 "60 fps with 3,000+ buildings") is NOT measured. Software rendering in headless Chrome gives about 15 fps on a 227-file town, which says nothing about a GPU. Use `?stats=1` on real hardware. Draw calls are low (9 building meshes, 1 district mesh, about 150 label quads, which could be merged into one atlas later).
+- Hydration warning seen only under Playwright: it injects `caret-color: transparent` into the autofocused input. Not present for real users.
+- Hover highlight and tooltip use the per-instance id from R3F raycasting against 5,000 boxes; if hover feels slow on big towns in Phase 5, add a BVH or a spatial grid.
+- Shadows cover only the area near the camera target, so a far-away aerial view shows few shadows by design.
+
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 4 | Built grey-box town: landing, loading and error states, InstancedMesh buildings (9 archetypes), district tiles, labels, map controls with limits, hover tooltip, shadow rig, FPS and debug flags. 234 tests; browser-verified on flask and vscode (D-017). |
 | 2026-12-21 | 3 | Built layout engine: hash32/mulberry32, two-level treemap, style rules, landmarks, streets, fit loop. 209 tests; 5,000 files in about 30 ms; real repos validated. Cap now keeps entry points (D-016). |
 | 2026-12-21 | 2 | Built parser: grammars in public/wasm, JS/TS/TSX/Python extractors, parseFile with fallbacks. 158 tests, 2,000-line parse about 10 ms, verified in a browser bundle (D-015). |
 | 2026-12-21 | 1 | Built ingestion: URL parsing, ignore rules, model builder with cap, cache, Octokit adapter, /api/repo and /api/file. Live-verified on Hello-World, vuejs/core, microsoft/vscode, torvalds/linux. Fixed a cap bug found on vscode (D-014). |

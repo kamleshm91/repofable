@@ -1,0 +1,116 @@
+"use client";
+
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { CanvasTexture, Color, InstancedMesh, Object3D, SRGBColorSpace } from "three";
+import { PLAZA_MIN_RADIUS } from "@/lib/layout";
+import type { LayoutModel } from "@/types";
+import { GROUND_COLOR, PLAZA_COLOR, districtColor } from "./districtColors";
+import { planLabels } from "./labels";
+
+// Flat layers are drawn in a fixed order with depth writes off, so they never z-fight at any zoom.
+const GROUND_ORDER = -300;
+const DISTRICT_ORDER = -200;
+const LABEL_ORDER = -100;
+
+export function GroundPlane({ bounds }: { bounds: LayoutModel["bounds"] }) {
+  const size = Math.max(bounds.width, bounds.depth) * 6;
+  return (
+    <mesh rotation-x={-Math.PI / 2} receiveShadow renderOrder={GROUND_ORDER}>
+      <planeGeometry args={[size, size]} />
+      <meshStandardMaterial color={GROUND_COLOR} depthWrite={false} />
+    </mesh>
+  );
+}
+
+/** All district tiles in one InstancedMesh. Parents are drawn before children so nesting reads correctly. */
+export function Districts({ districts }: { districts: LayoutModel["districts"] }) {
+  const ref = useRef<InstancedMesh>(null);
+  const sorted = useMemo(
+    () => [...districts].sort((a, b) => a.level - b.level || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    [districts],
+  );
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dummy = new Object3D();
+    const color = new Color();
+    sorted.forEach((d, i) => {
+      dummy.position.set(d.x, 0.01, d.z);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.scale.set(d.width, d.length, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, color.set(districtColor(d)));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [sorted]);
+
+  if (sorted.length === 0) return null;
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+      <meshStandardMaterial depthWrite={false} />
+    </instancedMesh>
+  );
+}
+
+export function Plaza({ landmarks }: { landmarks: LayoutModel["landmarks"] }) {
+  const square = landmarks.find((l) => l.kind === "square");
+  if (!square) return null;
+  return (
+    <mesh position={[square.x, 0.02, square.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={DISTRICT_ORDER + 50}>
+      <circleGeometry args={[PLAZA_MIN_RADIUS, 48]} />
+      <meshStandardMaterial color={PLAZA_COLOR} depthWrite={false} />
+    </mesh>
+  );
+}
+
+const TEXTURE_HEIGHT = 64;
+
+function labelTexture(text: string, aspect: number): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.height = TEXTURE_HEIGHT;
+  canvas.width = Math.max(64, Math.min(2048, Math.round(TEXTURE_HEIGHT * aspect)));
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.font = `700 ${TEXTURE_HEIGHT * 0.7}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.strokeStyle = "rgba(40,55,35,0.75)";
+    ctx.lineWidth = TEXTURE_HEIGHT * 0.1;
+    ctx.lineJoin = "round";
+    const maxWidth = canvas.width * 0.96;
+    ctx.strokeText(text, canvas.width / 2, TEXTURE_HEIGHT / 2, maxWidth);
+    ctx.fillText(text, canvas.width / 2, TEXTURE_HEIGHT / 2, maxWidth);
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function Label({ plan }: { plan: ReturnType<typeof planLabels>[number] }) {
+  const texture = useMemo(() => labelTexture(plan.text, plan.width / plan.height), [plan]);
+  useLayoutEffect(() => () => texture.dispose(), [texture]);
+  return (
+    <mesh position={[plan.x, 0.04, plan.z]} rotation-x={-Math.PI / 2} renderOrder={LABEL_ORDER}>
+      <planeGeometry args={[plan.width, plan.height]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/** Text is painted flat on the ground (canvas textures) so the scene needs no font downloads. */
+export function DistrictLabels({ districts }: { districts: LayoutModel["districts"] }) {
+  const plans = useMemo(() => planLabels(districts), [districts]);
+  return (
+    <group>
+      {plans.map((p) => (
+        <Label key={p.folderId} plan={p} />
+      ))}
+    </group>
+  );
+}

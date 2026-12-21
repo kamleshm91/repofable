@@ -11,6 +11,11 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
+## Using it
+
+Paste a public GitHub URL on the landing page. The address bar then holds `?repo=<url>`, so reloading or sharing the link rebuilds the same town.
+Extra query flags: `&stats=1` shows an FPS meter, `&debug=1` exposes `window.__renderStats` (draw calls) and `window.__layoutHash`.
+
 ## Scripts
 
 | Command | Purpose |
