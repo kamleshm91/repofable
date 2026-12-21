@@ -18,6 +18,7 @@ export interface PropItem {
 
 const size = (name: string) => PROP_ASSETS.find((a) => a.name === name) ?? PROP_ASSETS[0];
 const pick = <T,>(list: readonly T[], seed: string): T => list[hash32(seed) % list.length];
+const WHITE_ROCK = "#ffffff";
 const ROOFS = ["#E0402C", "#2F78E0", "#1FB5A8", "#9A4FBF", "#FF9A1F"] as const;
 const ACCENTS = ["#E0402C", "#1FB5A8", "#2F78E0", "#FF9A1F", "#9A4FBF"] as const;
 
@@ -66,6 +67,12 @@ export function decorToProps(items: readonly DecorItem[]): PropItem[] {
         continue;
     }
     out.push({ asset, x: it.x, z: it.z, rotationY: it.rotationY, scale, wall: it.color, roof: pick(ROOFS, seed + "r"), accent: pick(ACCENTS, seed + "a") });
+    // A boulder at the foot of about one tree in five; it sits just outside the trunk's footprint.
+    if ((it.piece === "tree_round" || it.piece === "tree_pine") && hash32(seed + "#rock") % 5 === 0) {
+      const rock = pick(["rock-a", "rock-b"], seed + "#r");
+      const a = (hash32(seed + "#ra") % 628) / 100;
+      out.push({ asset: rock, x: it.x + Math.cos(a) * it.scale[0] * 0.9, z: it.z + Math.sin(a) * it.scale[0] * 0.9, rotationY: a, scale: (it.scale[0] * 0.5) / size(rock).width, wall: WHITE_ROCK, roof: WHITE_ROCK, accent: WHITE_ROCK });
+    }
   }
   return out;
 }

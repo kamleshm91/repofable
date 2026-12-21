@@ -9,6 +9,16 @@ Folders become neighborhoods, files become houses, classes become floors, functi
 |---|---|---|
 | ![Landing page](docs/img/landing.png) | ![Interior and code panel](docs/img/interior-and-code.png) | ![Import links](docs/img/dependencies.png) |
 
+## Walk mode (`?walk=1`)
+
+Walk through the town as a small courier instead of orbiting it: WASD to move, Shift to run, Space to jump, Q/E or drag to turn, `F` to enter a door or read a book, `V` for an aerial view, `H` wave, `C` sit. Search teleports you to a file's door; inside, every function is a room with a lectern whose book opens its source. Night, history and your position are kept in the address bar for sharing (`p`, `r`, `n=1`). `&models=box` falls back to the plain grey-box town; `&quality=high|medium|low` pins the tier.
+
+| Plaza | Street at night | Aerial | Inside a file |
+|---|---|---|---|
+| ![Plaza](docs/img/walk-flask-plaza.png) | ![Night](docs/img/walk-flask-street-night.png) | ![Aerial](docs/img/walk-flask-aerial.png) | ![Interior](docs/img/walk-flask-interior.png) |
+
+Measured in headless Chrome with software rendering on a small repo (pallets/flask, 227 files): 101 to 148 draw calls and 0.55 to 0.96 million triangles per frame (shadows and ambient occlusion included). Frame rate on real hardware is not measured: open `?walk=1&stats=1` to see yours.
+
 ## Getting started
 
 ```bash

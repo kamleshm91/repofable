@@ -15,7 +15,7 @@ import { planIsland } from "../island";
 import { LifeLayer } from "../LifeLayer";
 import { QUALITY_SETTINGS } from "../quality";
 import { Roads } from "../Roads";
-import { DayNight, Lighting, QualityGovernor, SkyDome } from "../Rig";
+import { DayNight, Lighting, QualityGovernor, RenderStats, SkyDome } from "../Rig";
 import { hash32 } from "@/lib/layout/random";
 import type { TownEntry } from "../townIndex";
 import { Effects } from "../Town";
@@ -162,6 +162,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <InteriorStage repo={repo} entries={entries} />
       <Effects />
       <QualityGovernor />
+      {debug && <RenderStats />}
     </Canvas>
   );
 }

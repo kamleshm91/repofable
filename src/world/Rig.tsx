@@ -148,8 +148,8 @@ export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
         castShadow={settings.shadows}
         shadow-mapSize={[settings.shadowMapSize, settings.shadowMapSize]}
         shadow-radius={4}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.05}
+        shadow-bias={follow ? -0.0008 : -0.0004}
+        shadow-normalBias={follow ? 0.3 : 0.05}
       />
     </>
   );
@@ -236,11 +236,21 @@ export function FpsMeter() {
   return null;
 }
 
+function setAutoReset(info: { autoReset: boolean }, value: boolean) {
+  info.autoReset = value;
+}
+
 /** Exposes draw calls and triangles on window for ?debug=1 (used to verify instancing). */
 export function RenderStats() {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as { target: { x: number; y: number; z: number } } | null;
+  // With post-processing a frame is several render passes, and three resets its counters per pass: count the whole frame instead.
+  useEffect(() => {
+    setAutoReset(gl.info, false);
+    return () => setAutoReset(gl.info, true);
+  }, [gl]);
+  useFrame(() => gl.info.reset(), -1000);
   useEffect(() => {
     const id = window.setInterval(() => {
       const { calls, triangles } = gl.info.render;

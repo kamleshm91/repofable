@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
 import { TOWN } from "../navigation";
+import { doorWorld } from "./buildingKit";
 import { leaveBuilding, teleportTo } from "./interactions";
 import { PLAYER_SCALE } from "./state";
 
@@ -29,10 +30,12 @@ export function nearestRoadPoint(layout: Pick<LayoutModel, "roads">, x: number, 
   return best;
 }
 
-/** Where to stand to face a lot's door: just outside its footprint, looking at it. */
-export function arrivalAt(lot: LayoutModel["lots"][number]): { x: number; z: number; yaw: number } {
+/** Where to stand to face a lot's door: a little way in front of the door itself (so its prompt is in reach), looking at it. */
+export function arrivalAt(lot: LayoutModel["lots"][number], isTownHall = false): { x: number; z: number; yaw: number } {
   const fx = Math.sin(lot.rotationY);
   const fz = Math.cos(lot.rotationY);
+  const door = doorWorld(lot, isTownHall);
+  if (door) return { x: door.x + fx * 2.2 * PLAYER_SCALE, z: door.z + fz * 2.2 * PLAYER_SCALE, yaw: lot.rotationY };
   const d = lot.length / 2 + 1.6 * PLAYER_SCALE;
   return { x: lot.x + fx * d, z: lot.z + fz * d, yaw: lot.rotationY };
 }
@@ -50,7 +53,8 @@ export function useFocusTeleport(layout: LayoutModel) {
         if (state.walk.inside) leaveBuilding();
         const lot = layout.lots.find((l) => l.fileId === f.id);
         if (!lot) return;
-        const a = arrivalAt(lot);
+        const hall = layout.landmarks.find((l) => l.kind === "town_hall")?.refId;
+        const a = arrivalAt(lot, lot.fileId === hall);
         teleportTo(a.x, a.z, a.yaw);
         useWorldStore.getState().focusOn(TOWN);
       } else if (f.kind === "district") {
