@@ -17,6 +17,9 @@ describe("building kit manifest", () => {
       for (const level of ["near", "far"] as const) expect(existsSync(join(process.cwd(), "public", assetPath(a.name, level))), `${a.name} ${level}`).toBe(true);
     }
   });
+  it("has at least six variants of every archetype", () => {
+    for (const k of ARCHETYPES) expect(BUILDING_ASSETS.filter((a) => a.archetype === k).length, k).toBeGreaterThanOrEqual(6);
+  });
   it("covers every archetype and the town hall", () => {
     for (const k of ARCHETYPES) expect(BUILDING_ASSETS.some((a) => a.archetype === k), k).toBe(true);
     expect(BUILDING_ASSETS.some((a) => a.archetype === "town_hall")).toBe(true);

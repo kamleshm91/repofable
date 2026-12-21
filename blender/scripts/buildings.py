@@ -72,20 +72,48 @@ def windows_row(c, z, us, **kw):
 
 
 # --------------------------------------------------------------------------------------------- townhouse
-def townhouse(name, seed, floors, chim, balcony=False, shopbase=False):
+TOWNHOUSE = {
+    "a": dict(fl=2, chim=True),
+    "b": dict(fl=3, bal=True),
+    "c": dict(fl=2, awn=True, W=3.2, D=2.4),
+    "d": dict(fl=3, bay=True, W=2.6),
+    "e": dict(fl=2, hip=True, W=3.0, D=2.6),
+    "f": dict(fl=4, W=2.4, D=2.0, bal=True, two=True),
+}
+
+
+def railing(b, M, w, z):
+    """A balcony: slab, rail and posts, in a front frame (-Y outward)."""
+    b.add(SLOT_FIXED, WOOD, lambda bm: geo.cube(bm, (0, -0.28, z), (w, 0.5, 0.07)), matrix=M, bevel=0.02, seg=1, smooth=True)
+    b.add(SLOT_FIXED, WOOD_DARK, lambda bm: geo.cube(bm, (0, -0.5, z + 0.3), (w, 0.04, 0.05)), matrix=M, bevel=0.01, seg=1)
+    b.add(SLOT_FIXED, WOOD_DARK, lambda bm: [geo.cube(bm, (x, -0.5, z + 0.15), (0.04, 0.04, 0.3)) for x in (-w / 2 + 0.03, -w / 6, w / 6, w / 2 - 0.03)], matrix=M)
+    for sx in (-1, 1):
+        b.add(SLOT_FIXED, WOOD_DARK, lambda bm, sx=sx: geo.cube(bm, (sx * (w / 2 - 0.02), -0.28, z + 0.15), (0.04, 0.46, 0.04)), matrix=M)
+
+
+def townhouse(name, seed, v):
+    o = TOWNHOUSE[v]
     b = Builder(name, seed)
-    c = Ctx(b, 2.8, 2.2, floors, 44, gf=True)
-    fu = c.fw
+    fl = o["fl"]
+    c = Ctx(b, o.get("W", 2.8), o.get("D", 2.2), fl, 44, gf=True, hip=o.get("hip", False))
     house.door(b, c.front(-0.5, 0.1))
-    house.window(b, c.front(0.5, 0.72), w=0.5, h=0.5)
-    for f in range(1, floors):
-        windows_row(c, 0.72 + 1.2 * f, (-0.5, 0.5), flowers=(f == 1), w=0.5, h=0.5)
-    if balcony and floors >= 3:
-        z = 0.1 + 2.4
-        b.add(SLOT_FIXED, WOOD, lambda bm: geo.cube(bm, (0.0, -1.4 - 0.2, z), (1.7, 0.45, 0.08)), matrix=c.R @ Matrix.Translation((0, 0, 0)), bevel=0.02, seg=1, smooth=True)
-    c.chimney(0.4 if chim else -0.4, 0.0)
-    for i in range(1 if chim else 0):
-        parts.prop_barrel(b, c.R, 0.0, -1.7) if False else None
+    if o.get("bay"):
+        b.add(SLOT_WALL, house.WALL_ALB, lambda bm: geo.cube(bm, (0, -0.22, 0.8), (0.95, 0.44, 0.95)), matrix=c.front(0.5, 0.0), bevel=0.03, seg=1, smooth=True)
+        b.add(SLOT_ROOF, grey(0.9), lambda bm: geo.cube(bm, (0, -0.24, 1.32), (1.08, 0.52, 0.09)), matrix=c.front(0.5, 0.0), bevel=0.02, seg=1, smooth=True)
+        house.window(b, c.front(0.5, 0.62) @ Matrix.Translation((0, -0.44, 0)), w=0.55, h=0.5, flowers=True)
+    else:
+        house.window(b, c.front(0.5, 0.72), w=0.5, h=0.5)
+    for f in range(1, fl):
+        windows_row(c, 0.72 + 1.2 * f, (-0.5, 0.5), flowers=(f == 1 and not o.get("bay")), w=0.5, h=0.5)
+    if o.get("bal"):
+        railing(b, c.front(0.0, 0.0), 1.5, 0.1 + 1.2 * (fl - 1) + 0.1)
+    if o.get("awn"):
+        parts.awning(b, c.front(0.5, 1.0), 1.1, depth=0.55, stripes=5)
+        parts.prop_barrel(b, c.R, 1.2, -0.4)
+    c.chimney(0.4 if o.get("chim", True) else -0.4, 0.0)
+    if o.get("two"):
+        house.chimney_stack(b, c.R, -0.4, 0.0, c.H, c.zr + 0.3)
+    parts.steps(b, c.front(-0.5, 0.0), 0.8, n=2) if v in ("c", "e") else None
     c.sockets(-0.5)
     return b
 
@@ -120,6 +148,22 @@ def barn(name, seed, variant):
             for z in (0.5, 1.1, 1.7):
                 geo.cylinder(bm, (sx, sy, z), (sx, sy, z + 0.04), 0.57, seg=14)
         b.add(SLOT_FIXED, WOOD_DEEP, bands, smooth=True)
+    if variant == "d":  # two silos
+        for k, sy in enumerate((0.9, -0.3)):
+            sx = c.world(0, 0)[0] + 1.9
+            b.add(SLOT_WALL, grey(0.92), lambda bm, sy=sy, sx=sx: geo.cylinder(bm, (sx, sy, 0), (sx, sy, 2.2 + 0.4 * k), 0.5, seg=14), smooth=True, noise=0.03)
+            parts.cone_roof(b, Matrix.Identity(4), sx, sy, 2.2 + 0.4 * k, 0.6, 0.6, rings=3, n=12)
+    if variant == "e":  # stable block: low lean-tos both sides with half doors
+        for sx in (-1, 1):
+            house.gable_block(b, Matrix.Translation((sx * 2.65, 0.3, 0)), 1.5, 1.5, 0.9, 36, ovh=0.1, ovx=0.1, stride=0.4, frame=False, tooth=0.9, trim=False)
+            b.add(SLOT_FIXED, WOOD_DARK, lambda bm, sx=sx: geo.cube(bm, (sx * 2.65, -0.57, 0.4), (0.5, 0.05, 0.7)), bevel=0.02, seg=1, smooth=True)
+    if variant == "f":  # cupola with a weathervane
+        zr = c.zr
+        b.add(SLOT_WALL, house.WALL_ALB, lambda bm: geo.cube(bm, (0, 0, zr + 0.05), (0.5, 0.5, 0.4)), bevel=0.03, seg=1, smooth=True)
+        parts.pyramid_roof(b, Matrix.Identity(4), 0, 0, zr + 0.25, 0.38, 55, 0.1)
+        b.add(SLOT_FIXED, GOLD, lambda bm: geo.cylinder(bm, (0, 0, zr + 0.7), (0, 0, zr + 1.0), 0.015, seg=4), smooth=True)
+        b.add(SLOT_FIXED, GOLD, lambda bm: geo.cube(bm, (0.1, 0, zr + 0.95), (0.3, 0.02, 0.1)))
+        b.add(SLOT_FIXED, WOOD_DEEP, lambda bm: geo.cube(bm, (0, -1.0, 1.4), (0.6, 0.05, 0.6)), matrix=c.front(0, 0.0) @ Matrix.Translation((0, 0.0, 0.0)), bevel=0.02, seg=1)
     parts.prop_crate(b, c.R, 0.6, -2.0)
     parts.prop_crate(b, c.R, 0.9, -2.1, 0.2, 0.4)
     c.chimney(-1.2, 0.8, c.zr - 0.1) if False else None
@@ -162,6 +206,19 @@ def hall(name, seed, variant):
             geo.cube(bm, (0, 0, zr + 0.2), (0.7, 0.7, 0.55))
         b.add(SLOT_WALL, house.WALL_ALB, cup, bevel=0.04, seg=1, smooth=True)
         parts.cone_roof(b, Matrix.Identity(4), 0, 0, zr + 0.45, 0.6, 0.75, rings=4, n=8)
+    if variant == "d":  # a tower at each end
+        for sx in (-1, 1):
+            tx = sx * 2.0
+            b.add(SLOT_WALL, house.WALL_ALB, lambda bm, tx=tx: geo.cube(bm, (tx, 0, (zr - 0.3 + zr + 0.9) / 2), (0.9, 0.9, 1.2 + 0.3)), bevel=0.04, seg=1, smooth=True, noise=0.03)
+            parts.pyramid_roof(b, Matrix.Identity(4), tx, 0, zr + 0.9, 0.55, 60, 0.12)
+    if variant == "e":  # big arched porch and a lantern
+        b.add(SLOT_ROOF, grey(0.9), lambda bm: geo.cube(bm, (0, -2.15, 1.65), (1.9, 0.9, 0.1)), bevel=0.03, seg=1, smooth=True)
+        parts.columns(b, Matrix.Identity(4), (-0.8, 0.8), -2.35, 0.0, 1.6)
+    if variant == "f":  # a round turret on one corner
+        tx, ty = -2.2, -1.5
+        b.add(SLOT_WALL, house.WALL_ALB, lambda bm: geo.cylinder(bm, (tx, ty, 0), (tx, ty, zr + 0.3), 0.7, seg=14), smooth=True, noise=0.03)
+        parts.cone_roof(b, Matrix.Identity(4), tx, ty, zr + 0.3, 0.9, 1.3, rings=5, n=12)
+        house.window(b, HC(tx, ty - 0.68, 1.9, 0), w=0.32, h=0.5, flowers=False)
     c.chimney(1.4, 0.2) if variant != "a" else c.chimney(-1.5, 0.3)
     c.sockets(0.0)
     return b
@@ -189,6 +246,17 @@ def workshop(name, seed, variant):
     if variant == "c":  # a long bench with tools on the side
         b.add(SLOT_FIXED, WOOD, lambda bm: geo.cube(bm, (-1.2, -1.7, 0.3), (1.1, 0.4, 0.06)), bevel=0.02, seg=1, smooth=True)
         b.add(SLOT_FIXED, WOOD_DEEP, lambda bm: [geo.cube(bm, (x, y, 0.14), (0.07, 0.07, 0.28)) for x in (-1.7, -0.7) for y in (-1.5, -1.9)], bevel=0.01, seg=1)
+    if variant == "d":  # forge: a tall chimney and an anvil
+        house.chimney_stack(b, c.R, 1.2, 0.2, c.H, c.zr + 1.2)
+        b.add(SLOT_FIXED, grey(0.2), lambda bm: [geo.cube(bm, (-1.9, -1.4, 0.2), (0.3, 0.2, 0.4)), geo.cube(bm, (-1.9, -1.4, 0.45), (0.55, 0.22, 0.12))], bevel=0.015, seg=1)
+    if variant == "e":  # open cart shed on the right
+        house.gable_block(b, Matrix.Translation((2.5, 0.1, 0)), 1.5, 1.8, 0.95, 38, ovh=0.1, ovx=0.1, stride=0.4, frame=False, tooth=0.9, trim=False)
+        b.add(SLOT_FIXED, WOOD, lambda bm: geo.cube(bm, (2.5, -0.6, 0.35), (0.9, 0.5, 0.1)), bevel=0.02, seg=1, smooth=True)
+        for sx in (2.3, 2.7):
+            b.add(SLOT_FIXED, WOOD_DEEP, lambda bm, sx=sx: geo.cylinder(bm, (sx, -0.9, 0.25), (sx, -0.85, 0.25), 0.26, seg=10), smooth=True)
+    if variant == "f":  # hay loft door and hoist
+        b.add(SLOT_ACCENT, grey(0.9), lambda bm: geo.cube(bm, (0, -0.07, 1.55), (0.5, 0.05, 0.5)), matrix=c.front(0, 0.0), bevel=0.02, seg=1)
+        b.add(SLOT_FIXED, WOOD, lambda bm: geo.beam(bm, (0, -0.1, 1.9), (0, -0.55, 1.9), 0.05, 0.05, (1, 0, 0)), matrix=c.front(0, 0.0))
     c.sockets(-0.8)
     return b
 
@@ -217,7 +285,23 @@ def library(name, seed, variant):
         b.add(SLOT_WALL, house.WALL_ALB, lambda bm: geo.cube(bm, (tx, -0.2, 1.5), (1.0, 1.0, 3.0)), bevel=0.05, seg=1, smooth=True, noise=0.03)
         parts.pyramid_roof(b, Matrix.Identity(4), tx, -0.2, 3.0, 0.5, 58, 0.15)
         house.window(b, HC(tx, -0.7, 2.2), w=0.3, h=0.5, flowers=False)
-    c.chimney(0.2, 0.3, c.zr + 0.45) if variant != "c" else None
+    if variant == "d":  # observatory dome
+        zr = c.zr
+        b.add(SLOT_WALL, house.WALL_ALB, lambda bm: geo.cylinder(bm, (0, 0, zr - 0.1), (0, 0, zr + 0.45), 0.6, seg=12), smooth=True)
+        b.add(SLOT_ROOF, grey(0.9), lambda bm: geo.sphere(bm, (0, 0, zr + 0.45), (0.66, 0.66, 0.62), 12, 6), smooth=True)
+        b.add(SLOT_FIXED, GOLD, lambda bm: geo.cube(bm, (0, -0.4, zr + 0.65), (0.08, 0.5, 0.5)), bevel=0.01, seg=1)
+    if variant == "e":  # a wing on each side
+        for sx in (-1, 1):
+            b.add(SLOT_WALL, house.WALL_ALB, lambda bm, sx=sx: geo.cube(bm, (sx * 2.35, 0, 0.7), (0.9, 2.2, 1.4)), bevel=0.04, seg=1, smooth=True, noise=0.03)
+            parts.pyramid_roof(b, Matrix.Identity(4), sx * 2.35, 0, 1.4, 0.55, 40, 0.12)
+            house.window(b, HC(sx * 2.35, -1.12, 0.8), w=0.4, h=0.55, flowers=False, round_top=True)
+    if variant == "f":  # bell tower on the front corner
+        tx = -2.35
+        b.add(SLOT_WALL, house.WALL_ALB, lambda bm: geo.cube(bm, (tx, -0.2, 1.8), (0.9, 0.9, 3.6)), bevel=0.05, seg=1, smooth=True, noise=0.03)
+        parts.pyramid_roof(b, Matrix.Identity(4), tx, -0.2, 3.6, 0.5, 66, 0.12)
+        b.add(SLOT_FIXED, GOLD, lambda bm: geo.sphere(bm, (tx, -0.66, 3.2), (0.12, 0.05, 0.14), 8, 5))
+        house.window(b, HC(tx, -0.66, 2.4), w=0.28, h=0.5, flowers=False)
+    c.chimney(0.2, 0.3, c.zr + 0.45) if variant not in ("c", "d") else None
     c.sockets(0.0)
     return b
 
@@ -238,51 +322,87 @@ def shop(name, seed, variant):
     parts.prop_barrel(b, c.R, 1.3, -1.5)
     if variant == "c":
         b.add(SLOT_FIXED, WOOD, lambda bm: geo.cube(bm, (0.2, -1.45, 2.38), (1.8, 0.4, 0.07)), matrix=c.R, bevel=0.02, seg=1, smooth=True)
+    if variant == "d":  # second awning over the upper windows and a lamp
+        parts.awning(b, c.front(0.0, 2.35), 1.7, depth=0.4, stripes=6)
+        b.add(SLOT_FIXED, grey(0.2), lambda bm: geo.cylinder(bm, (-1.6, -1.2, 0), (-1.6, -1.2, 1.3), 0.03, seg=5), matrix=c.R)
+        b.add(SLOT_FIXED, GOLD, lambda bm: geo.cube(bm, (-1.6, -1.2, 1.4), (0.14, 0.14, 0.18)), matrix=c.R)
+    if variant == "e":  # flagpole and barrels
+        b.add(SLOT_FIXED, WOOD_DEEP, lambda bm: geo.cylinder(bm, (0, 0, 2.3), (0, -0.7, 3.0), 0.03, seg=5), matrix=c.front(1.0, 0.0))
+        parts.flag(b, c.front(1.0, 0.0) @ Matrix.Translation((0, -0.7, 2.7)), 0, 0, 0.3, 0.6)
+        parts.prop_barrel(b, c.R, 1.6, -1.4)
+        parts.prop_barrel(b, c.R, 1.9, -1.2)
+    if variant == "f":  # bakery: wide second chimney and a sack stack
+        house.chimney_stack(b, c.R, -1.1, 0.2, c.H, c.zr + 0.9)
+        for k in range(3):
+            b.add(SLOT_FIXED, rgb("#E9DCC0"), lambda bm, k=k: geo.sphere(bm, (1.5 + 0.25 * (k % 2), -1.5 + 0.1 * k, 0.12 + 0.22 * (k // 2)), (0.2, 0.15, 0.13), 8, 5), matrix=c.R, smooth=True)
     c.chimney(1.1, 0.2)
     c.sockets(-0.8)
     return b
 
 
 # --------------------------------------------------------------------------------------------- cabin
+CABIN = {
+    "a": dict(),
+    "b": dict(porch=True, pile=True),
+    "c": dict(W=3.5, D=2.5, pitch=40, nosteps=True, pile=True, win2=True),
+    "d": dict(W=2.5, D=2.5, pitch=64, porch=True),
+    "e": dict(W=4.0, D=2.0, pitch=46, win2=True, doorx=0.0),
+    "f": dict(fl=1.7, W=2.8, D=2.4, pitch=48, balcony=True),
+}
+
+
 def cabin(name, seed, variant):
+    o = CABIN[variant]
     b = Builder(name, seed)
-    c = Ctx(b, 2.8, 2.2, 1.0, 50, walls=False, trim=False, frame=False)
-    parts.log_wall_box(b, c.R, 2.8, 2.2, 1.2, rows=6)
-    house.door(b, c.front(-0.4, 0.12), w=0.5, h=0.9)
-    house.window(b, c.front(0.6, 0.72), w=0.45, h=0.45, flowers=False, shutters=True)
+    W, D = o.get("W", 2.8), o.get("D", 2.2)
+    fl = o.get("fl", 1.0)
+    c = Ctx(b, W, D, fl, o.get("pitch", 50), walls=False, trim=False, frame=False)
+    parts.log_wall_box(b, c.R, W, D, 1.2 * fl, rows=int(6 * fl))
+    dx = o.get("doorx", -0.4)
+    house.door(b, c.front(dx, 0.12), w=0.5, h=0.9)
+    wx = 0.6 if dx < 0.3 else -0.8
+    house.window(b, c.front(wx, 0.72), w=0.45, h=0.45, flowers=False, shutters=True)
+    if o.get("win2"):
+        house.window(b, c.front(-wx if dx == 0.0 else 0.0 if dx < 0 else -0.9, 0.72), w=0.45, h=0.45, flowers=False, shutters=True) if dx == 0.0 else house.window(b, c.front(1.15, 0.72), w=0.4, h=0.45, flowers=False, shutters=True)
+    if fl > 1.2:
+        house.window(b, c.front(0.0, 1.55), w=0.45, h=0.45, flowers=True, shutters=True)
+        railing(b, c.front(0.0, 0.0), 1.2, 1.38)
     house.window(b, c.side(1, 0.0, 0.72), w=0.45, h=0.45, flowers=False, shutters=False)
-    if variant != "c":
-        parts.steps(b, c.front(-0.4, 0.0), 0.8, n=2)
-    c.chimney(-1.0, 0.1, c.zr + 0.3)
-    if variant in ("b", "c"):  # woodpile
-        def pile(bm):
-            for i in range(3):
-                for j in range(3 - i):
-                    geo.cylinder(bm, (1.9, -0.5 + i * 0.1 - 0.0 + j * 0.21, 0.09 + i * 0.17), (1.9, -0.5 + i * 0.1 + j * 0.21 + 0.0, 0.09 + i * 0.17), 0.09, seg=6)
-        b.add(SLOT_FIXED, WOOD, pile, matrix=Matrix.Rotation(0, 4, "Z"), smooth=True) if False else None
+    if not o.get("nosteps"):
+        parts.steps(b, c.front(dx, 0.0), 0.8, n=2)
+    c.chimney(-W / 2 + 0.4, 0.1, c.zr + 0.3)
+    if o.get("pile"):
         for i in range(3):
             for j in range(3 - i):
-                x = 2.0
+                x = W / 2 + 0.6
                 y = -0.3 + j * 0.2 + i * 0.1
                 z = 0.09 + i * 0.17
                 b.add(SLOT_FIXED, WOOD if (i + j) % 2 else WOOD_DARK, lambda bm, y=y, z=z: geo.cylinder(bm, (x - 0.35, y, z), (x + 0.35, y, z), 0.085, seg=6), smooth=True)
-    if variant == "b":  # porch roof
-        parts.columns(b, Matrix.Identity(4), (-0.9, 0.3), -1.5, 0.0, 1.0, r=0.06)
-        b.add(SLOT_ROOF, grey(0.9), lambda bm: geo.cube(bm, (-0.3, -1.3, 1.08), (1.6, 0.8, 0.07)), bevel=0.02, seg=1, smooth=True)
-    c.sockets(-0.4)
+    if o.get("porch"):
+        parts.columns(b, Matrix.Identity(4), (dx - 0.5, dx + 0.5), -D / 2 - 0.4, 0.0, 1.0, r=0.06)
+        b.add(SLOT_ROOF, grey(0.9), lambda bm: geo.cube(bm, (dx, -D / 2 - 0.35, 1.08), (1.4, 0.8, 0.07)), bevel=0.02, seg=1, smooth=True)
+    c.sockets(dx)
     return b
 
 
 # --------------------------------------------------------------------------------------------- tower
 def tower(name, seed, variant):
     b = Builder(name, seed)
-    floors = {"a": 4, "b": 5, "c": 4}[variant]
+    floors = {"a": 4, "b": 5, "c": 4, "d": 4, "e": 5, "f": 4}[variant]
     H = 1.2 * floors
-    r = 1.25 if variant != "c" else 1.05
-    if variant == "c":  # square tower with a pyramid roof
+    r = {"a": 1.25, "b": 1.25, "c": 1.05, "d": 1.1, "e": 1.0, "f": 1.05}[variant]
+    if variant == "c" or variant == "f":  # square tower with a pyramid roof (c) or battlements (f)
         s = 1.0
         b.add(SLOT_FIXED, STONE, lambda bm: geo.cube(bm, (0, 0, H / 2), (2 * s + 0.4, 2 * s + 0.4, H)), bevel=0.08, seg=2, smooth=True, noise=0.07)
-        parts.pyramid_roof(b, Matrix.Identity(4), 0, 0, H, s + 0.2, 64, 0.2)
+        if variant == "c":
+            parts.pyramid_roof(b, Matrix.Identity(4), 0, 0, H, s + 0.2, 64, 0.2)
+        else:
+            b.add(SLOT_FIXED, STONE_DARK, lambda bm: geo.cube(bm, (0, 0, H + 0.05), (2 * s + 0.7, 2 * s + 0.7, 0.14)), bevel=0.03, seg=1)
+            for ix in (-1, 0, 1):
+                for iy in (-1, 1):
+                    for (px, py) in ((ix * 0.8, iy * (s + 0.3)), (iy * (s + 0.3), ix * 0.8)):
+                        b.add(SLOT_FIXED, STONE_DARK, lambda bm, px=px, py=py: geo.cube(bm, (px, py, H + 0.3), (0.4, 0.2, 0.4)), bevel=0.02, seg=1)
+            parts.flag(b, Matrix.Identity(4), 0, 0, H + 0.1, 0.9)
         fd = s + 0.2
     else:
         def wall(bm):
@@ -293,7 +413,15 @@ def tower(name, seed, variant):
                 geo.cylinder(bm, (0, 0, k * 0.6), (0, 0, k * 0.6 + 0.04), r + 0.03, seg=18)
         b.add(SLOT_FIXED, STONE_DARK, bandsb, smooth=True)
         parts.crenellations(b, Matrix.Identity(4), 0, 0, H, r - 0.06, 9, 0.25, 0.3) if variant == "b" else None
-        if variant == "a":
+        if variant == "d":  # wooden lookout: wider timber platform under a hip cap
+            b.add(SLOT_FIXED, WOOD_DARK, lambda bm: geo.cylinder(bm, (0, 0, H), (0, 0, H + 0.14), r + 0.35, seg=12), smooth=True)
+            b.add(SLOT_FIXED, WOOD, lambda bm: [geo.cylinder(bm, (math.cos(a) * (r + 0.25), math.sin(a) * (r + 0.25), H + 0.14), (math.cos(a) * (r + 0.25), math.sin(a) * (r + 0.25), H + 1.1), 0.05, seg=5) for a in [k * math.pi / 3 for k in range(6)]], smooth=True)
+            parts.cone_roof(b, Matrix.Identity(4), 0, 0, H + 1.05, r + 0.5, 1.0, rings=5, n=6)
+        elif variant == "e":  # lighthouse: banded, with a glowing lantern room
+            b.add(SLOT_FIXED, GOLD, lambda bm: geo.cylinder(bm, (0, 0, H + 0.1), (0, 0, H + 0.75), r * 0.55, seg=12), smooth=True)
+            b.add(SLOT_FIXED, STONE_DARK, lambda bm: geo.cylinder(bm, (0, 0, H), (0, 0, H + 0.1), r + 0.2, seg=18), smooth=True)
+            parts.cone_roof(b, Matrix.Identity(4), 0, 0, H + 0.7, r * 0.7, 0.8, rings=4, n=12)
+        elif variant == "a":
             b.add(SLOT_FIXED, STONE_DARK, lambda bm: geo.cylinder(bm, (0, 0, H), (0, 0, H + 0.12), r + 0.18, seg=18), smooth=True)
             parts.cone_roof(b, Matrix.Identity(4), 0, 0, H + 0.1, r + 0.3, 2.0, rings=8, n=14)
         else:
@@ -304,17 +432,17 @@ def tower(name, seed, variant):
     house.door(b, HC(0, -fd, 0.0) @ Matrix.Identity(4), w=0.55, h=0.9)
     for f in range(1, floors):
         z = 0.65 + 1.2 * f
-        house.window(b, HC(0, -fd + (0.02 if variant != "c" else 0), z), w=0.32, h=0.5, flowers=(f == 1), shutters=(f % 2 == 0))
+        house.window(b, HC(0, -fd + (0.02 if variant not in ("c", "f") else 0), z), w=0.32, h=0.5, flowers=(f == 1), shutters=(f % 2 == 0))
     for a in (60, 120, 240, 300):
         rad = math.radians(a)
-        if variant != "c":
+        if variant not in ("c", "f"):
             house.window(b, HC(math.cos(rad) * r, math.sin(rad) * r, 1.2, a - 90 + 180) , w=0.2, h=0.5, flowers=False, shutters=False)
     if variant == "b":  # balcony ring with a flag
         parts.flag(b, Matrix.Identity(4), 0, 0, H + 1.7 + 0.1, 0.8)
-    parts.steps(b, HC(0, -fd + 0.0, 0.0), 0.9, n=2) if variant != "c" else None
+    parts.steps(b, HC(0, -fd + 0.0, 0.0), 0.9, n=2) if variant not in ("c", "f") else None
     b.socket("socket_door", (0, -fd - 0.1, 0.0))
     b.socket("socket_sign", (0.7, -fd - 0.1, 1.1))
-    b.socket("socket_chimney", (0, 0, H + 2.3))
+    b.socket("socket_chimney", (0, 0, H + (1.2 if variant in ("d", "e") else 2.3)))
     b.socket("socket_window_light", (0, -fd - 0.1, 1.9))
     return b
 
@@ -383,10 +511,9 @@ def far_lod(near):
 
 
 ASSETS = {}
-for i, (fl, ch, bal) in enumerate([(2, True, False), (3, False, True), (2, False, False)]):
-    v = "abc"[i]
-    ASSETS[f"townhouse-{v}"] = (lambda n, s, fl=fl, ch=ch, bal=bal: townhouse(n, s, fl, ch, bal), 100 + i, dict(wall="#CFE3F2", roof="#2F78E0", accent="#E0402C"))
-for v, sd in zip("abc", (110, 111, 112)):
+for i, v in enumerate("abcdef"):
+    ASSETS[f"townhouse-{v}"] = (lambda n, s, v=v: townhouse(n, s, v), 100 + i, dict(wall="#CFE3F2", roof="#2F78E0", accent="#E0402C"))
+for v, sd in zip("abcdef", (110, 111, 112, 113, 114, 115)):
     ASSETS[f"barn-{v}"] = (lambda n, s, v=v: barn(n, s, v), sd, dict(wall="#F6E3C4", roof="#A8582E", accent="#E0402C"))
     ASSETS[f"hall-{v}"] = (lambda n, s, v=v: hall(n, s, v), sd + 10, dict(wall="#F5DFA6", roof="#2F78E0", accent="#9A4FBF"))
     ASSETS[f"workshop-{v}"] = (lambda n, s, v=v: workshop(n, s, v), sd + 20, dict(wall="#D8EBC9", roof="#1FB5A8", accent="#FF9A1F"))

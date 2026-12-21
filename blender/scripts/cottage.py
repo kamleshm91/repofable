@@ -19,6 +19,12 @@ VARIANTS = {
                       preview=("#F2C9C0", "#2F78E0", "#1FB5A8")),
     "cottage-c": dict(seed=37, W=3.2, D=2.4, pitch=42, stride=0.42, tooth=1.0, chimney="ridge", door_x=0.55, wins=[-0.35], dormer=False, porch=True, wing=True,
                       preview=("#F5DFA6", "#FF9A1F", "#6AD07A")),
+    "cottage-d": dict(seed=51, W=2.6, D=2.6, pitch=58, chimney="ridge", door_x=-0.5, wins=[0.65], dormer=False, porch=True, wing=False,
+                      preview=("#CFE3F2", "#9A4FBF", "#FF9A1F")),
+    "cottage-e": dict(seed=63, W=3.7, D=2.3, pitch=40, stride=0.42, chimney="ext", door_x=0.0, wins=[-1.15, 1.15], dormer=False, porch=False, wing=False,
+                      preview=("#D8EBC9", "#1FB5A8", "#E0402C")),
+    "cottage-f": dict(seed=77, W=3.1, D=2.4, pitch=50, chimney="ridge", door_x=-0.6, wins=[0.7], dormer=True, porch=True, wing=False,
+                      preview=("#F2C9C0", "#E0402C", "#2F78E0")),
 }
 
 
