@@ -96,7 +96,7 @@ export function WalkOverlay() {
           {aerial ? "🚶 Ground view (V)" : "🦅 Aerial view (V)"}
         </button>
       )}
-      <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-xs text-slate-900 shadow">
+      <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-xs text-slate-900 shadow sm:block">
         WASD walk · Shift run · Space jump · Q/E turn · F use door or book · V aerial · H wave · C sit · click to walk
       </div>
       <button

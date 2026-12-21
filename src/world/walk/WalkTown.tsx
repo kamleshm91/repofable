@@ -26,6 +26,8 @@ import { GlbBuildings } from "./GlbBuildings";
 import { InteriorStage } from "./InteriorStage";
 import { world as scene } from "./interactions";
 import { useFocusTeleport } from "./teleport";
+import { Fireflies } from "./Fireflies";
+import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
 import { WalkAnimals } from "./WalkAnimals";
@@ -51,13 +53,10 @@ const FOG: [number, number] = [170, 640];
 /** Where the player starts: the square, or the origin. A shared link (?p=x,z&r=yaw) overrides it. */
 function startPose(layout: LayoutModel) {
   const sq = layout.landmarks.find((l) => l.kind === "square");
-  const q = new URLSearchParams(window.location.search);
-  const p = q.get("p")?.split(",").map(Number);
-  const r = Number(q.get("r"));
-  const ok = p && p.length === 2 && p.every(Number.isFinite);
-  walkState.x = ok ? p[0] : (sq?.x ?? 0);
-  walkState.z = ok ? p[1] : (sq?.z ?? 0) + 6 * PLAYER_SCALE;
-  walkState.yaw = Number.isFinite(r) ? r : 0;
+  const link = parseWalkLink(new URLSearchParams(window.location.search));
+  walkState.x = link.x ?? sq?.x ?? 0;
+  walkState.z = link.z ?? (sq?.z ?? 0) + 6 * PLAYER_SCALE;
+  walkState.yaw = link.yaw ?? 0;
   walkState.vx = walkState.vz = 0;
 }
 
@@ -89,6 +88,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const inside = useWorldStore((s) => s.walk.inside);
   useEffect(() => {
     useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false });
+    // A shared night link opens at night; the store is written here, not during render.
+    if (parseWalkLink(new URLSearchParams(window.location.search)).night) useWorldStore.getState().setNight(true);
     scene.stage = null;
     scene.stageWorld = null;
     return () => useWorldStore.getState().setWalk({ mode: false, prompt: null, entering: null, inside: null });
@@ -102,8 +103,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     // Keep the address in step with the player so a shared link reopens at the same spot (docs/architecture.md section 13).
     const id = window.setInterval(() => {
       const u = new URL(window.location.href);
-      u.searchParams.set("p", `${walkState.x.toFixed(1)},${walkState.z.toFixed(1)}`);
-      u.searchParams.set("r", walkState.yaw.toFixed(2));
+      // Inside a building the courier stands on the interior stage; the link keeps the door they came through.
+      const at = scene.stage ? scene.outside : { x: walkState.x, z: walkState.z, yaw: walkState.yaw };
+      u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: useWorldStore.getState().night }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
     if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene };
@@ -149,11 +151,12 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       </mesh>
       <ChunkRenderer layout={layout} onLots={onLots} glb={glb} />
       <Suspense fallback={null}>
-        {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
+        {glb ? <GlbBuildings layout={layout} entries={entries} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} />
       </Suspense>
+      <Fireflies />
       <Dust />
       <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />
       <InteriorStage repo={repo} entries={entries} />

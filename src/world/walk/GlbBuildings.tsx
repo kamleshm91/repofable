@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   BufferGeometry,
   Color,
@@ -16,6 +16,12 @@ import { assetPath, type AssetLevel } from "../assets";
 import { createTintMaterial, loadGeometry, resolvedGeo } from "./glbKit";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
 import { world } from "./interactions";
+import { glow } from "./glbKit";
+import { hour } from "../daynight";
+import { useFrame } from "@react-three/fiber";
+import { useWorldStore } from "@/store/world";
+import { timeViewAt, type TimeView } from "../timeView";
+import type { TownEntry } from "../townIndex";
 import { walkStats } from "./state";
 
 interface Batch {
@@ -28,6 +34,9 @@ class BuildingBatcher {
   private batches = new Map<string, Batch>();
   private material = createTintMaterial(false, true);
   private disposed = false;
+  /** The history slider's view of each lot, or null for the present. */
+  private time: { view: TimeView; index: ReadonlyMap<string, number> } | null = null;
+  private moss = new Color("#8FB562");
   private requested = new Set<string>();
   private refreshing = false;
   private last: { near: LotLayout[]; far: LotLayout[] } = { near: [], far: [] };
@@ -52,6 +61,17 @@ class BuildingBatcher {
     });
   }
 
+  /** Slider position changed: lots not built yet are hidden, growing ones are small, neglected ones mossy. */
+  setTime(time: { view: TimeView; index: ReadonlyMap<string, number> } | null) {
+    this.time = time;
+    this.update(this.last.near, this.last.far);
+  }
+
+  private growOf(lot: LotLayout): number {
+    const i = this.time?.index.get(lot.fileId);
+    return i === undefined || !this.time ? 1 : this.time.view.grow[i];
+  }
+
   update(near: LotLayout[], far: LotLayout[]) {
     this.last = { near, far };
     // Doors of the detailed buildings, for the enter prompt.
@@ -59,6 +79,7 @@ class BuildingBatcher {
     const groups = new Map<string, LotLayout[]>();
     const add = (lots: LotLayout[], level: AssetLevel) => {
       for (const lot of lots) {
+        if (this.growOf(lot) <= 0.02) continue;
         const key = `${pickAsset(lot, lot.fileId === this.hallId).name}|${level}`;
         const list = groups.get(key);
         if (list) list.push(lot);
@@ -123,13 +144,16 @@ class BuildingBatcher {
     const name = key.split("|")[0];
     lots.forEach((lot, i) => {
       const asset = pickAsset(lot, lot.fileId === this.hallId);
-      const s = asset.name === name ? fitScale(asset, lot) : 1;
+      const grow = this.growOf(lot);
+      const s = (asset.name === name ? fitScale(asset, lot) : 1) * (0.25 + 0.75 * grow);
       this.tmpP.set(lot.x, 0, lot.z);
       this.tmpQ.setFromAxisAngle(this.up, lot.rotationY);
       this.tmpS.set(s, s, s);
       this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
       mesh.setMatrixAt(i, this.tmpM);
       this.color.set(lot.style.wallColor);
+      const mi = this.time?.index.get(lot.fileId);
+      if (mi !== undefined && this.time?.view.mossy[mi]) this.color.lerp(this.moss, 0.55);
       wall.setXYZ(i, this.color.r, this.color.g, this.color.b);
       this.color.set(lot.style.roofColor);
       roof.setXYZ(i, this.color.r, this.color.g, this.color.b);
@@ -158,7 +182,7 @@ class BuildingBatcher {
  * The walk-mode town: Blender kit buildings from GLB, one instanced draw per asset and level. `near` lots (rings 0 and 1) get the full model,
  * `far` lots (ring 2) the 32-triangle silhouette. Colors come from each lot's style, so the same file always looks the same.
  */
-export function GlbBuildings({ layout, near, far }: { layout: LayoutModel; near: LotLayout[]; far: LotLayout[] }) {
+export function GlbBuildings({ layout, entries, near, far }: { layout: LayoutModel; entries: Map<string, TownEntry>; near: LotLayout[]; far: LotLayout[] }) {
   const root = useRef<Group>(null);
   const batcher = useRef<BuildingBatcher | null>(null);
   useEffect(() => {
@@ -170,8 +194,22 @@ export function GlbBuildings({ layout, near, far }: { layout: LayoutModel; near:
       batcher.current = null;
     };
   }, [layout]);
+  const history = useWorldStore((s) => s.history);
+  const timeIndex = useWorldStore((s) => s.timeIndex);
+  const indexOf = useMemo(() => new Map(layout.lots.map((l, i) => [l.fileId, i] as const)), [layout]);
+  const time = useMemo(
+    () => (history && timeIndex !== null ? { view: timeViewAt(history, Math.min(timeIndex, history.commits.length - 1), layout.lots, entries), index: indexOf } : null),
+    [history, timeIndex, layout, entries, indexOf],
+  );
+  useEffect(() => {
+    batcher.current?.setTime(time);
+  }, [time]);
   useEffect(() => {
     batcher.current?.update(near, far);
   }, [near, far, layout]);
+  // Windows and lanterns light up with the hour.
+  useFrame(() => {
+    glow.value = hour.look.windowGlow * 0.6;
+  });
   return <group ref={root} />;
 }

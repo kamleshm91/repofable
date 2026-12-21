@@ -6,6 +6,9 @@ import { toonGradient } from "../materials";
 /** Camera and courier positions for the cutaway, written each frame by the player. */
 export const cutaway = { cam: { value: new Vector3() }, player: { value: new Vector3() }, radius: { value: 5 } };
 
+/** Night glow strength for windows and lamp lanterns (0 by day), written each frame from the hour. */
+export const glow = { value: 0 };
+
 /** Shared sway clock for trees and bushes (seconds); written by the layer that owns the frame loop. */
 export const swayTime = { value: 0 };
 
@@ -17,6 +20,10 @@ export function createTintMaterial(sway = false, cut = false): MeshToonMaterial 
   const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
   m.onBeforeCompile = (shader) => {
     if (sway) shader.uniforms.uTime = swayTime;
+    shader.uniforms.uGlow = glow;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vGlow;\nuniform float uGlow;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uGlow * vec3(0.62, 0.5, 0.26);");
     if (cut) {
       // Cutaway: whatever stands between the camera and the courier is not drawn, so a wall behind you never fills the screen.
       shader.uniforms.uCam = cutaway.cam;
@@ -36,10 +43,10 @@ export function createTintMaterial(sway = false, cut = false): MeshToonMaterial 
     }
     shader.vertexShader = (sway ? "uniform float uTime;\n" : "") +
       shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
+        .replace("#include <common>", "#include <common>\nvarying float vGlow;\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
         .replace(
           "#include <color_vertex>",
-          "#include <color_vertex>\n#ifdef USE_COLOR\nvColor.rgb *= aSlot < 0.5 ? vec3(1.0) : 1.25 * (aSlot < 1.5 ? aWall : (aSlot < 2.5 ? aRoof : aAccent));\n#endif",
+          "#include <color_vertex>\n#ifdef USE_COLOR\n// Window glass (pale blue) and lamp lanterns (gold) are the fixed-color parts that light up at night.\nfloat glass = step(vColor.r * 1.6, vColor.b) * step(vColor.b, vColor.r * 2.8) * step(vColor.r * 1.3, vColor.g) * step(0.25, vColor.b);\nfloat gold = step(0.4, vColor.r) * step(vColor.b, vColor.r * 0.15) * step(vColor.r * 0.45, vColor.g);\nvGlow = aSlot < 0.5 ? max(glass, gold) : 0.0;\nvColor.rgb *= aSlot < 0.5 ? vec3(1.0) : 1.25 * (aSlot < 1.5 ? aWall : (aSlot < 2.5 ? aRoof : aAccent));\n#endif",
         )
         .replace(
           "#include <begin_vertex>",

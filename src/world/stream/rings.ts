@@ -53,10 +53,19 @@ export function levelFor(distance: number, current: Lod | null, cfg: RingConfig)
 export class StreamPlanner {
   readonly loaded = new Map<number, Lod>();
 
+  private cfg: RingConfig;
+
   constructor(
     private readonly index: ChunkIndex,
-    private readonly cfg: RingConfig = DEFAULT_RINGS,
-  ) {}
+    cfg: RingConfig = DEFAULT_RINGS,
+  ) {
+    this.cfg = cfg;
+  }
+
+  /** Changes the ring sizes (a quality tier change). Loaded chunks move to their new level on the next update. */
+  setConfig(cfg: RingConfig) {
+    this.cfg = cfg;
+  }
 
   update(x: number, z: number, vx = 0, vz = 0): ChunkChange[] {
     const cfg = this.cfg;
@@ -102,4 +111,9 @@ export class StreamPlanner {
   private chunkByKey(k: number): Chunk | undefined {
     return this.index.cells.get(k);
   }
+}
+
+/** The default rings scaled by a quality tier's factor; hysteresis and look-ahead stay as they are. */
+export function scaleRings(base: RingConfig, factor: number): RingConfig {
+  return { ...base, near: base.near * factor, mid: base.mid * factor, far: base.far * factor };
 }

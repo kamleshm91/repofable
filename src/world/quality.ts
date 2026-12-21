@@ -21,14 +21,16 @@ export interface QualitySettings {
   animals: number;
   smoke: number;
   clouds: number;
+  /** Scale on the streaming ring distances (1 = 48, 96 and 160 units): a weaker tier draws less of the town. */
+  rings: number;
   /** Most import links drawn when "show all dependencies" is on. */
   dependencyEdges: number;
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
-  high: { shadows: true, shadowMapSize: 2048, ao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000, animals: 60, smoke: 200, clouds: 14, dependencyEdges: 4000 },
-  medium: { shadows: true, shadowMapSize: 1024, ao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000, animals: 30, smoke: 100, clouds: 8, dependencyEdges: 2000 },
-  low: { shadows: false, shadowMapSize: 512, ao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800, animals: 0, smoke: 0, clouds: 4, dependencyEdges: 600 },
+  high: { shadows: true, shadowMapSize: 2048, ao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000, animals: 60, smoke: 200, clouds: 14, rings: 1, dependencyEdges: 4000 },
+  medium: { shadows: true, shadowMapSize: 1024, ao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000, animals: 30, smoke: 100, clouds: 8, rings: 0.8, dependencyEdges: 2000 },
+  low: { shadows: false, shadowMapSize: 512, ao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800, animals: 0, smoke: 0, clouds: 4, rings: 0.6, dependencyEdges: 600 },
 };
 
 export function isQuality(value: string | null | undefined): value is Quality {
