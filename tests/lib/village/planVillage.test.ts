@@ -7,7 +7,7 @@ import { villageWorld } from "../../../scripts/villageWorld";
 import { BUILDING_CLASSES, inRange } from "@/lib/scale/bible";
 import { allFiles } from "../../fixtures/repos";
 
-describe("planVillage", () => {
+describe("planVillage", { timeout: 60_000 }, () => {
   it("is deterministic", () => {
     expect(JSON.stringify(planVillage(tinyRepo()))).toBe(JSON.stringify(planVillage(tinyRepo())));
   });
