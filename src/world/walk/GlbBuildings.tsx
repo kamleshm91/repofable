@@ -2,76 +2,20 @@
 
 import { useEffect, useRef } from "react";
 import {
-  BufferAttribute,
   BufferGeometry,
   Color,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
-  Mesh,
-  MeshToonMaterial,
   Quaternion,
   Vector3,
 } from "three";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { LayoutModel, LotLayout } from "@/types";
 import { assetPath, type AssetLevel } from "../assets";
-import { toonGradient } from "../materials";
+import { createTintMaterial, loadGeometry, resolvedGeo } from "./glbKit";
 import { fitScale, pickAsset } from "./buildingKit";
 import { walkStats } from "./state";
-
-/** Per-instance wall, roof and accent colors; the `_SLOT` vertex attribute says which one multiplies a vertex (0 keeps its baked color). */
-function createMaterial(): MeshToonMaterial {
-  const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
-      .replace(
-        "#include <color_vertex>",
-        "#include <color_vertex>\n#ifdef USE_COLOR\nvColor.rgb *= aSlot < 0.5 ? vec3(1.0) : 1.25 * (aSlot < 1.5 ? aWall : (aSlot < 2.5 ? aRoof : aAccent));\n#endif",
-      );
-  };
-  return m;
-}
-
-let loader: GLTFLoader | null = null;
-const cache = new Map<string, Promise<BufferGeometry>>();
-const resolvedGeo = new Map<string, BufferGeometry>();
-
-function getLoader(): GLTFLoader {
-  if (!loader) {
-    const draco = new DRACOLoader().setDecoderPath("/draco/");
-    loader = new GLTFLoader().setDRACOLoader(draco);
-  }
-  return loader;
-}
-
-/** One geometry per GLB, shared by every instance; pre-merged into a single BufferGeometry in model space. */
-function loadGeometry(url: string): Promise<BufferGeometry> {
-  let p = cache.get(url);
-  if (!p) {
-    p = getLoader()
-      .loadAsync(url)
-      .then((gltf) => {
-        let geo: BufferGeometry | null = null;
-        gltf.scene.traverse((o) => {
-          if (!geo && o instanceof Mesh) geo = o.geometry as BufferGeometry;
-        });
-        if (!geo) throw new Error(`no mesh in ${url}`);
-        const g = geo as BufferGeometry;
-        // three lowercases custom glTF attributes; the shader reads it as aSlot. Far LODs have a slot too.
-        const slot = g.getAttribute("_slot") ?? g.getAttribute("_SLOT");
-        if (slot) g.setAttribute("aSlot", slot as BufferAttribute);
-        else g.setAttribute("aSlot", new BufferAttribute(new Float32Array(g.getAttribute("position").count), 1));
-        resolvedGeo.set(url, g);
-        return g;
-      });
-    cache.set(url, p);
-  }
-  return p;
-}
 
 interface Batch {
   mesh: InstancedMesh;
@@ -81,7 +25,7 @@ interface Batch {
 /** Owns one InstancedMesh per (asset, level): rewritten in place when the set of lots changes, regrown only when it outgrows its capacity. */
 class BuildingBatcher {
   private batches = new Map<string, Batch>();
-  private material = createMaterial();
+  private material = createTintMaterial(false, true);
   private disposed = false;
   private requested = new Set<string>();
   private refreshing = false;

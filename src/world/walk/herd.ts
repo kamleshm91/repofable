@@ -1,0 +1,70 @@
+import { Group, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
+import { propPath } from "../assets";
+import { animalPose, type Animal } from "../life";
+import { commit, createBatch, createTintMaterial, resolvedGeo, writeInstance } from "./glbKit";
+import { PLAYER_SCALE } from "./state";
+
+export const SPECIES = ["sheep", "dog", "cat", "chicken"] as const;
+type Species = (typeof SPECIES)[number];
+const UP = new Vector3(0, 1, 0);
+const FRONT = new Vector3(0, 0, 1);
+/** Species size relative to the courier model's scale. */
+const SIZE: Record<Species, number> = { sheep: 1.15, dog: 1.0, cat: 1.0, chicken: 1.0 };
+
+/** The walk scene's creatures: one InstancedMesh per species, repositioned each frame from `animalPose` (a pure function of time). Plain class so the frame loop stays out of React. */
+export class Herd {
+  private groups = new Map<Species, { mesh: InstancedMesh; list: Animal[] }>();
+  private material: MeshToonMaterial | null = null;
+  private m = new Matrix4();
+  private q = new Quaternion();
+  private qz = new Quaternion();
+  private p = new Vector3();
+  private s = new Vector3();
+
+  build(parent: Group, animals: readonly Animal[]) {
+    this.dispose();
+    this.material = createTintMaterial(false);
+    for (const sp of SPECIES) {
+      const list = animals.filter((a) => a.species === sp);
+      const geo = resolvedGeo.get(propPath(sp));
+      if (!geo || list.length === 0) continue;
+      const mesh = createBatch(geo, this.material, list.length);
+      mesh.castShadow = true;
+      mesh.raycast = () => null;
+      // Species coats are the instance's wall tint; everything else on the model is fixed color.
+      list.forEach((a, i) => writeInstance(mesh, i, this.m.identity(), a.color, a.color, a.color));
+      commit(mesh, list.length);
+      parent.add(mesh);
+      this.groups.set(sp, { mesh, list });
+    }
+  }
+
+  frame(t: number) {
+    for (const [sp, { mesh, list }] of this.groups) {
+      const size = SIZE[sp] * PLAYER_SCALE;
+      list.forEach((a, i) => {
+        const pose = animalPose(a, t);
+        const step = t * a.speed * 5 + i;
+        // A waddle (roll) and a hop, both in time with the steps.
+        this.q.setFromAxisAngle(UP, pose.heading);
+        this.qz.setFromAxisAngle(FRONT, Math.sin(step) * 0.08);
+        this.q.multiply(this.qz);
+        this.p.set(pose.x, Math.abs(Math.sin(step)) * 0.12 * size, pose.z);
+        this.m.compose(this.p, this.q, this.s.setScalar(size * (0.9 + (a.scale - 1.1) * 0.15)));
+        mesh.setMatrixAt(i, this.m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  dispose() {
+    for (const { mesh } of this.groups.values()) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    this.groups.clear();
+    this.material?.dispose();
+    this.material = null;
+  }
+}

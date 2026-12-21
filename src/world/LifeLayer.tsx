@@ -22,12 +22,24 @@ const FALLBACK = { kind: "file", language: null, ext: "" } as const;
  * Animals walking the streets, chimney smoke and drifting clouds: three InstancedMeshes whose matrices are
  * rewritten every frame from pure functions of time (life.ts). Counts come from the quality tier.
  */
-export function LifeLayer({ layout, entries }: { layout: LayoutModel; entries: Map<string, TownEntry> }) {
+export function LifeLayer({
+  layout,
+  entries,
+  smokeSources,
+  skipAnimals = false,
+}: {
+  layout: LayoutModel;
+  entries: Map<string, TownEntry>;
+  /** Chimney tops to smoke from, replacing the ones taken from the old kit's pieces (walk mode, whose buildings are GLBs). */
+  smokeSources?: ReadonlyArray<{ id: string; x: number; y: number; z: number }>;
+  /** The walk scene draws its own creatures from GLB. */
+  skipAnimals?: boolean;
+}) {
   const kit = useKit();
   const quality = useWorldStore((s) => QUALITY_SETTINGS[s.quality]);
   const reduced = useWorldStore((s) => s.reducedMotion);
   // Reduced motion: no animals, smoke or clouds at all, rather than frozen ones.
-  const tier = reduced ? { ...quality, animals: 0, smoke: 0, clouds: 0 } : quality;
+  const tier = reduced ? { ...quality, animals: 0, smoke: 0, clouds: 0 } : skipAnimals ? { ...quality, animals: 0 } : quality;
   const animalsRef = useRef<InstancedMesh>(null);
   const smokeRef = useRef<InstancedMesh>(null);
   const cloudsRef = useRef<InstancedMesh>(null);
@@ -36,6 +48,7 @@ export function LifeLayer({ layout, entries }: { layout: LayoutModel; entries: M
   const clouds = useMemo(() => planClouds(layout.bounds, tier.clouds), [layout.bounds, tier.clouds]);
   const smoke = useMemo(() => {
     if (tier.smoke <= 0) return [];
+    if (smokeSources) return planSmoke(smokeSources, tier.smoke);
     const chimneys: Array<{ id: string; x: number; y: number; z: number }> = [];
     layout.lots.forEach((lot: LotLayout, i: number) => {
       for (const p of piecesForLot(lot, i, appearanceOf(entries.get(lot.fileId) ?? FALLBACK, lot))) {
@@ -43,7 +56,7 @@ export function LifeLayer({ layout, entries }: { layout: LayoutModel; entries: M
       }
     });
     return planSmoke(chimneys, tier.smoke);
-  }, [layout.lots, entries, tier.smoke]);
+  }, [layout.lots, entries, tier.smoke, smokeSources]);
 
   const materials = useMemo(
     () => ({

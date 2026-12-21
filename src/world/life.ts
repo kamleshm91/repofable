@@ -22,6 +22,8 @@ export interface Animal {
   lane: number;
   scale: number;
   color: string;
+  /** Which GLB creature stands for it in walk mode. */
+  species: "sheep" | "dog" | "cat" | "chicken";
 }
 
 export interface AnimalPose {
@@ -31,11 +33,12 @@ export interface AnimalPose {
 }
 
 const COATS = [
-  { color: "#ffffff", scale: 2.1 }, // sheep
-  { color: "#8a6a4a", scale: 1.6 }, // dog
-  { color: "#d9b38c", scale: 1.9 }, // goat
-  { color: "#3a3a3a", scale: 1.3 }, // cat
-];
+  { color: "#ffffff", scale: 2.1, species: "sheep" }, // sheep
+  { color: "#8a6a4a", scale: 1.6, species: "dog" }, // dog
+  { color: "#d9b38c", scale: 1.9, species: "sheep" }, // goat (a tan sheep in walk mode)
+  { color: "#3a3a3a", scale: 1.3, species: "cat" }, // cat
+  { color: "#f4efe4", scale: 1.1, species: "chicken" }, // hen
+] as const;
 
 function measure(path: Point[]): { cumulative: number[]; length: number } {
   const cumulative = [0];
@@ -66,7 +69,7 @@ export function planAnimals(layout: Pick<LayoutModel, "roads" | "landmarks">, co
     const path = ring.length && i % 6 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
     const coat = COATS[Math.floor(rng() * COATS.length)];
     const { cumulative, length } = measure(path);
-    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2, scale: coat.scale, color: coat.color });
+    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2, scale: coat.scale, color: coat.color, species: coat.species });
   }
   return out;
 }

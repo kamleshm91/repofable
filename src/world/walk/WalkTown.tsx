@@ -23,6 +23,10 @@ import { buildCollision } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
 import { GlbBuildings } from "./GlbBuildings";
+import { chimneyWorld } from "./buildingKit";
+import { PropLayer } from "./PropLayer";
+import { WalkAnimals } from "./WalkAnimals";
+import { planWindmill } from "./propPlan";
 import { decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { clickTarget } from "./input";
@@ -68,7 +72,16 @@ export default function WalkTown({ layout, entries, debug }: Props) {
   const glb = useWorldStore((s) => s.buildingModels) !== "box";
   const quality = useWorldStore((s) => s.quality);
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
-  const collision = useMemo(() => buildCollision(layout, decorFootprints(planDecor(layout, QUALITY_SETTINGS[quality].decor))), [layout, quality]);
+  const collision = useMemo(() => {
+    const decor = QUALITY_SETTINGS[quality].decor;
+    const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
+    const extra = decorFootprints(planDecor(layout, decor));
+    // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
+    if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
+    return buildCollision(layout, extra);
+  }, [layout, quality, glb, island]);
+  const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
+  const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
   useMemo(() => startPose(layout), [layout]);
 
   useEffect(() => {
@@ -123,8 +136,9 @@ export default function WalkTown({ layout, entries, debug }: Props) {
       <ChunkRenderer layout={layout} onLots={onLots} glb={glb} />
       <Suspense fallback={null}>
         {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} entries={entries} />}
-        <DecorLayer layout={layout} />
-        <LifeLayer layout={layout} entries={entries} />
+        {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
+        {glb && <WalkAnimals layout={layout} />}
+        <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} />
       </Suspense>
       <Dust />
       <Player world={collision} island={island} />

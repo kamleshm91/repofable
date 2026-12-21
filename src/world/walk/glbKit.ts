@@ -1,0 +1,123 @@
+import { BufferAttribute, BufferGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshToonMaterial, Vector3 } from "three";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { toonGradient } from "../materials";
+
+/** Camera and courier positions for the cutaway, written each frame by the player. */
+export const cutaway = { cam: { value: new Vector3() }, player: { value: new Vector3() }, radius: { value: 5 } };
+
+/** Shared sway clock for trees and bushes (seconds); written by the layer that owns the frame loop. */
+export const swayTime = { value: 0 };
+
+/**
+ * One toon material for the whole GLB kit. Per-instance wall, roof and accent colors come from instanced attributes, and the
+ * `_SLOT` vertex attribute (0 fixed, 1 wall, 2 roof, 3 accent) says which one multiplies a vertex. `sway` adds a wind lean for foliage.
+ */
+export function createTintMaterial(sway = false, cut = false): MeshToonMaterial {
+  const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+  m.onBeforeCompile = (shader) => {
+    if (sway) shader.uniforms.uTime = swayTime;
+    if (cut) {
+      // Cutaway: whatever stands between the camera and the courier is not drawn, so a wall behind you never fills the screen.
+      shader.uniforms.uCam = cutaway.cam;
+      shader.uniforms.uPlayer = cutaway.player;
+      shader.uniforms.uCutR = cutaway.radius;
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCutPos;");
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvec4 cutP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\ncutP = instanceMatrix * cutP;\n#endif\nvCutPos = (modelMatrix * cutP).xyz;",
+      );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vCutPos;\nuniform vec3 uCam;\nuniform vec3 uPlayer;\nuniform float uCutR;")
+        .replace(
+          "#include <clipping_planes_fragment>",
+          "#include <clipping_planes_fragment>\n{ vec3 ab = uPlayer - uCam; float t = dot(vCutPos - uCam, ab) / dot(ab, ab); if (t > -0.2 && t < 0.97 && length(vCutPos - (uCam + ab * t)) < uCutR) discard; }",
+        );
+    }
+    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") +
+      shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
+        .replace(
+          "#include <color_vertex>",
+          "#include <color_vertex>\n#ifdef USE_COLOR\nvColor.rgb *= aSlot < 0.5 ? vec3(1.0) : 1.25 * (aSlot < 1.5 ? aWall : (aSlot < 2.5 ? aRoof : aAccent));\n#endif",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          sway
+            ? `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float phase = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.29;
+        float lean = position.y * position.y * 0.05;
+        transformed.x += sin(uTime * 1.5 + phase) * lean;
+        transformed.z += cos(uTime * 1.2 + phase) * lean * 0.6;
+      #endif`
+            : "#include <begin_vertex>",
+        );
+  };
+  return m;
+}
+
+let loader: GLTFLoader | null = null;
+const cache = new Map<string, Promise<BufferGeometry>>();
+/** Geometries that have finished loading, for synchronous lookup. */
+export const resolvedGeo = new Map<string, BufferGeometry>();
+
+function getLoader(): GLTFLoader {
+  if (!loader) loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath("/draco/"));
+  return loader;
+}
+
+/** One geometry per GLB, shared by every instance. */
+export function loadGeometry(url: string): Promise<BufferGeometry> {
+  let p = cache.get(url);
+  if (!p) {
+    p = getLoader()
+      .loadAsync(url)
+      .then((gltf) => {
+        let geo: BufferGeometry | null = null;
+        gltf.scene.traverse((o) => {
+          if (!geo && o instanceof Mesh) geo = o.geometry as BufferGeometry;
+        });
+        if (!geo) throw new Error(`no mesh in ${url}`);
+        const g = geo as BufferGeometry;
+        // three lowercases custom glTF attributes; the shader reads it as aSlot.
+        const slot = g.getAttribute("_slot") ?? g.getAttribute("_SLOT");
+        g.setAttribute("aSlot", slot ? (slot as BufferAttribute) : new BufferAttribute(new Float32Array(g.getAttribute("position").count), 1));
+        resolvedGeo.set(url, g);
+        return g;
+      });
+    cache.set(url, p);
+  }
+  return p;
+}
+
+const tint = new Color();
+
+/** An InstancedMesh with its own copy of `geo` carrying the three per-instance tint attributes. Dispose its geometry with the mesh. */
+export function createBatch(geo: BufferGeometry, material: MeshToonMaterial, capacity: number): InstancedMesh {
+  const g = geo.clone();
+  for (const name of ["aWall", "aRoof", "aAccent"]) g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(capacity * 3), 3));
+  const mesh = new InstancedMesh(g, material, capacity);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Writes one instance's pose and tints. Call `commit` after the last one. */
+export function writeInstance(mesh: InstancedMesh, i: number, matrix: Matrix4, wall: string, roof: string, accent: string) {
+  mesh.setMatrixAt(i, matrix);
+  const g = mesh.geometry;
+  (g.getAttribute("aWall") as InstancedBufferAttribute).setXYZ(i, ...rgb(wall));
+  (g.getAttribute("aRoof") as InstancedBufferAttribute).setXYZ(i, ...rgb(roof));
+  (g.getAttribute("aAccent") as InstancedBufferAttribute).setXYZ(i, ...rgb(accent));
+}
+
+function rgb(hex: string): [number, number, number] {
+  tint.set(hex);
+  return [tint.r, tint.g, tint.b];
+}
+
+export function commit(mesh: InstancedMesh, count: number) {
+  mesh.count = count;
+  mesh.instanceMatrix.needsUpdate = true;
+  for (const name of ["aWall", "aRoof", "aAccent"]) (mesh.geometry.getAttribute(name) as InstancedBufferAttribute).needsUpdate = true;
+}

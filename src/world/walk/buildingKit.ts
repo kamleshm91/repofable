@@ -1,6 +1,6 @@
 import { hash32 } from "@/lib/layout/random";
 import type { LotLayout } from "@/types";
-import { BUILDING_ASSETS, type BuildingAsset } from "../assets";
+import { BUILDING_ASSETS, CHIMNEYS, type BuildingAsset } from "../assets";
 
 /** Smallest and largest uniform scale a kit building gets: below the minimum the door is no taller than the courier. */
 export const MIN_SCALE = 2.6;
@@ -30,4 +30,16 @@ export function pickAsset(lot: LotLayout, isTownHall = false): BuildingAsset {
 export function fitScale(asset: BuildingAsset, lot: LotLayout): number {
   const fit = Math.min(lot.width / asset.width, lot.length / asset.depth) * FILL;
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, fit));
+}
+
+/** World position of a lot's chimney top (for smoke), from the asset's `socket_chimney`, scaled and turned like the building. */
+export function chimneyWorld(lot: LotLayout, isTownHall = false): { id: string; x: number; y: number; z: number } | null {
+  const asset = pickAsset(lot, isTownHall);
+  const c = CHIMNEYS[asset.name];
+  if (!c) return null;
+  const s = fitScale(asset, lot);
+  const cos = Math.cos(lot.rotationY);
+  const sin = Math.sin(lot.rotationY);
+  // Rotation about +Y by rotationY (three.js convention): x' = x cos + z sin, z' = -x sin + z cos.
+  return { id: lot.fileId, x: lot.x + (c[0] * cos + c[2] * sin) * s, y: c[1] * s, z: lot.z + (-c[0] * sin + c[2] * cos) * s };
 }

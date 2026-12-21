@@ -1,0 +1,38 @@
+"use client";
+
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Group } from "three";
+import { useWorldStore } from "@/store/world";
+import type { LayoutModel } from "@/types";
+import { propPath } from "../assets";
+import { planAnimals } from "../life";
+import { QUALITY_SETTINGS } from "../quality";
+import { loadGeometry } from "./glbKit";
+import { Herd, SPECIES } from "./herd";
+
+/** Sheep, dogs, cats and hens on the streets. Routes come from `planAnimals`, so the same repo always has the same creatures. */
+export function WalkAnimals({ layout }: { layout: LayoutModel }) {
+  const count = useWorldStore((s) => QUALITY_SETTINGS[s.quality].animals);
+  const reduced = useWorldStore((s) => s.reducedMotion);
+  const animals = useMemo(() => (reduced ? [] : planAnimals(layout, count)), [layout, count, reduced]);
+  const [ready, setReady] = useState(false);
+  const root = useRef<Group>(null);
+  const herd = useMemo(() => new Herd(), []);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all(SPECIES.map((n) => loadGeometry(propPath(n)))).then(() => live && setReady(true), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (root.current && ready) herd.build(root.current, animals);
+    return () => herd.dispose();
+  }, [ready, animals, herd]);
+
+  useFrame(({ clock }) => herd.frame(clock.elapsedTime));
+  return <group ref={root} />;
+}

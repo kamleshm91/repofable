@@ -33,3 +33,67 @@ export const BUILDING_ASSETS: readonly BuildingAsset[] = [
 
 export type AssetLevel = "near" | "far";
 export const assetPath = (name: string, level: AssetLevel) => `/models/${name}${level === "far" ? "-far" : ""}.glb`;
+
+/** Chimney top per building, model space (glTF axes), from the `socket_chimney` empty. */
+export const CHIMNEYS: Readonly<Record<string, readonly [number, number, number]>> = {
+  "townhouse-a": [0, 4.03, 0.4],
+  "townhouse-b": [0, 5.23, -0.4],
+  "townhouse-c": [0, 4.03, -0.4],
+  "barn-a": [0, 3.06, 0],
+  "hall-a": [-1.5, 4.14, -0.3],
+  "workshop-a": [-1.1, 2.75, -0.2],
+  "library-a": [0.2, 4.11, -0.3],
+  "shop-a": [1.1, 3.98, -0.2],
+  "cabin-a": [-1, 2.98, -0.1],
+  "tower-a": [0, 7.1, 0],
+  "barn-b": [0, 3.06, 0],
+  "hall-b": [1.4, 4.14, -0.2],
+  "workshop-b": [-1.1, 2.75, -0.2],
+  "library-b": [0.2, 4.11, -0.3],
+  "shop-b": [1.1, 3.98, -0.2],
+  "cabin-b": [-1, 2.98, -0.1],
+  "tower-b": [0, 8.3, 0],
+  "barn-c": [0, 3.06, 0],
+  "hall-c": [1.4, 4.14, -0.2],
+  "workshop-c": [-1.1, 2.96, -0.2],
+  "library-c": [0, 3.55, 0],
+  "shop-c": [1.1, 3.98, -0.2],
+  "cabin-c": [-1, 2.98, -0.1],
+  "tower-c": [0, 7.1, 0],
+  "town-hall": [0, 11.1, 0],
+  "cottage-a": [1.96, 2.86, 0],
+  "cottage-b": [0.9, 3.39, 0],
+  "cottage-c": [-0.9, 2.87, 0],
+};
+
+/** Nature, props and animals (M5). Sizes are model units in the courier's scale (a person is 1.3 tall). */
+export interface PropAsset { name: string; tris: number; width: number; depth: number; height: number; }
+export const PROP_ASSETS: readonly PropAsset[] = [
+  { name: "tree-oak-a", tris: 498, width: 1.98, depth: 2.08, height: 2.30 },
+  { name: "tree-oak-b", tris: 678, width: 2.48, depth: 2.33, height: 2.60 },
+  { name: "tree-oak-c", tris: 408, width: 1.61, depth: 1.76, height: 2.19 },
+  { name: "tree-pine-a", tris: 84, width: 1.54, depth: 1.51, height: 2.45 },
+  { name: "tree-pine-b", tris: 100, width: 1.54, depth: 1.51, height: 3.13 },
+  { name: "bush-a", tris: 256, width: 0.98, depth: 1.28, height: 0.68 },
+  { name: "bush-b", tris: 384, width: 1.13, depth: 1.20, height: 0.68 },
+  { name: "flowers-a", tris: 708, width: 1.18, depth: 1.24, height: 0.31 },
+  { name: "rock-a", tris: 42, width: 0.84, depth: 0.65, height: 0.41 },
+  { name: "rock-b", tris: 126, width: 1.42, depth: 0.71, height: 0.41 },
+  { name: "lamp", tris: 142, width: 0.28, depth: 0.28, height: 1.96 },
+  { name: "well", tris: 240, width: 1.24, depth: 1.20, height: 1.75 },
+  { name: "bench", tris: 176, width: 1.00, depth: 0.37, height: 0.75 },
+  { name: "fence", tris: 176, width: 1.07, depth: 0.07, height: 0.60 },
+  { name: "stall", tris: 332, width: 1.30, depth: 1.00, height: 1.22 },
+  { name: "crates", tris: 240, width: 1.07, depth: 0.45, height: 0.58 },
+  { name: "fountain", tris: 420, width: 1.99, depth: 1.99, height: 1.73 },
+  { name: "signpost", tris: 108, width: 0.94, depth: 0.12, height: 1.10 },
+  { name: "haystack", tris: 136, width: 1.05, depth: 1.10, height: 0.85 },
+  { name: "windmill", tris: 398, width: 2.00, depth: 2.00, height: 3.55 },
+  { name: "windmill-blades", tris: 288, width: 3.59, depth: 0.23, height: 1.79 },
+  { name: "cart", tris: 280, width: 1.78, depth: 0.84, height: 0.69 },
+  { name: "sheep", tris: 416, width: 0.38, depth: 0.79, height: 0.50 },
+  { name: "dog", tris: 362, width: 0.22, depth: 0.76, height: 0.48 },
+  { name: "cat", tris: 298, width: 0.16, depth: 0.56, height: 0.39 },
+  { name: "chicken", tris: 220, width: 0.20, depth: 0.37, height: 0.41 },
+];
+export const propPath = (name: string) => `/models/${name}.glb`;

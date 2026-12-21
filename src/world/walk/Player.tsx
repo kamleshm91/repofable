@@ -9,6 +9,7 @@ import { Courier } from "./Courier";
 import { dustQueue } from "./Dust";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
 import { playStep } from "./sound";
+import { cutaway } from "./glbKit";
 import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
 const WALK = 1.9 * PLAYER_SCALE;
@@ -159,6 +160,9 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     camera.position.z += (tz - camera.position.z) * c;
     // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
     camera.lookAt(walkState.x + fx * 1.6 * PLAYER_SCALE, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * 1.6 * PLAYER_SCALE);
+    cutaway.cam.value.copy(camera.position);
+    cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
+    cutaway.radius.value = 2.2 * PLAYER_SCALE;
     const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
