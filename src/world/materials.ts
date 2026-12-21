@@ -1,14 +1,14 @@
-import { DataTexture, MeshToonMaterial, NearestFilter, RedFormat, UnsignedByteType } from "three";
+import { DataTexture, LinearFilter, MeshToonMaterial, RedFormat, UnsignedByteType } from "three";
 
 let gradient: DataTexture | null = null;
 
-/** Four soft bands of light: enough to read as toon shading without harsh black shadows. */
+/** A smooth light ramp (filtered, not stepped): rounded, soft shading with no hard bands and no black shadow side. */
 export function toonGradient(): DataTexture {
   if (!gradient) {
-    const data = new Uint8Array([150, 195, 230, 255]);
+    const data = new Uint8Array([120, 150, 180, 208, 232, 248, 255]);
     gradient = new DataTexture(data, data.length, 1, RedFormat, UnsignedByteType);
-    gradient.minFilter = NearestFilter;
-    gradient.magFilter = NearestFilter;
+    gradient.minFilter = LinearFilter;
+    gradient.magFilter = LinearFilter;
     gradient.needsUpdate = true;
   }
   return gradient;

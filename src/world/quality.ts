@@ -8,7 +8,8 @@ export const QUALITIES: readonly Quality[] = ["high", "medium", "low"];
 export interface QualitySettings {
   shadows: boolean;
   shadowMapSize: number;
-  ssao: boolean;
+  /** Ambient occlusion (N8AO). */
+  ao: boolean;
   bloom: boolean;
   /** Pixel ratio range for the canvas. */
   dpr: [number, number];
@@ -25,9 +26,9 @@ export interface QualitySettings {
 }
 
 export const QUALITY_SETTINGS: Record<Quality, QualitySettings> = {
-  high: { shadows: true, shadowMapSize: 2048, ssao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000, animals: 60, smoke: 200, clouds: 14, dependencyEdges: 4000 },
-  medium: { shadows: true, shadowMapSize: 1024, ssao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000, animals: 30, smoke: 100, clouds: 8, dependencyEdges: 2000 },
-  low: { shadows: false, shadowMapSize: 512, ssao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800, animals: 0, smoke: 0, clouds: 4, dependencyEdges: 600 },
+  high: { shadows: true, shadowMapSize: 2048, ao: true, bloom: true, dpr: [1, 2], nearDetail: true, decor: 6000, animals: 60, smoke: 200, clouds: 14, dependencyEdges: 4000 },
+  medium: { shadows: true, shadowMapSize: 1024, ao: false, bloom: true, dpr: [1, 1.5], nearDetail: true, decor: 3000, animals: 30, smoke: 100, clouds: 8, dependencyEdges: 2000 },
+  low: { shadows: false, shadowMapSize: 512, ao: false, bloom: false, dpr: [1, 1], nearDetail: false, decor: 800, animals: 0, smoke: 0, clouds: 4, dependencyEdges: 600 },
 };
 
 export function isQuality(value: string | null | undefined): value is Quality {

@@ -91,6 +91,9 @@ export function DayNight() {
   return null;
 }
 
+/** Half-width of the shadowed square around the camera's target, in world units. */
+export const SHADOW_MAX_EXTENT = 220;
+
 /** Warm key light and cool fill (art-direction section 10). The shadow box follows what the camera looks at. */
 export function Lighting() {
   const light = useRef<DirectionalLight>(null);
@@ -116,8 +119,8 @@ export function Lighting() {
     const tx = controls?.target.x ?? 0;
     const tz = controls?.target.z ?? 0;
     const distance = Math.hypot(camera.position.x - tx, camera.position.y, camera.position.z - tz);
-    // Shadows cover only the area around the view: a whole-town shadow map would be too blurry up close.
-    const extent = Math.min(700, Math.max(40, distance * 0.8));
+    // Shadows cover only the focused area (about what fits on screen), so they stay crisp and soft instead of one blurry town-wide map.
+    const extent = Math.min(SHADOW_MAX_EXTENT, Math.max(40, distance * 0.45));
     l.position.set(tx + 0.5 * extent, 0.9 * extent, tz + 0.35 * extent);
     l.target.position.set(tx, 0, tz);
     l.target.updateMatrixWorld();
@@ -144,6 +147,7 @@ export function Lighting() {
         intensity={2.4}
         castShadow={settings.shadows}
         shadow-mapSize={[settings.shadowMapSize, settings.shadowMapSize]}
+        shadow-radius={4}
         shadow-bias={-0.0004}
         shadow-normalBias={0.05}
       />

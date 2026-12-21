@@ -162,7 +162,7 @@ describe("facade", () => {
 describe("quality tiers", () => {
   it("turns features off as the tier drops", () => {
     const { high, medium, low } = QUALITY_SETTINGS;
-    expect([high.ssao, medium.ssao, low.ssao]).toEqual([true, false, false]);
+    expect([high.ao, medium.ao, low.ao]).toEqual([true, false, false]);
     expect([high.bloom, medium.bloom, low.bloom]).toEqual([true, true, false]);
     expect([high.shadows, medium.shadows, low.shadows]).toEqual([true, true, false]);
     expect(high.dpr[1]).toBeGreaterThan(medium.dpr[1]);

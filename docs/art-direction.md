@@ -26,14 +26,14 @@ Define these as design tokens in `src/world/palette.ts`.
 
 | Role | Colors (hex) |
 |---|---|
-| Grass | `#8CCB5E`, `#79B84F`, `#A3D977` |
+| Grass | `#7FD639`, `#62C437`, `#9CE85A` (saturated in the visual overhaul, D-027) |
 | Stone path | `#D9CFC1`, `#C9BDAA` |
 | Water | `#6EC6E8`, `#4FA8D1` |
 | Sky (day) | gradient `#BFE6FF` → `#FFF1D6` |
 | Sky (night) | gradient `#1B2145` → `#3B2F63` |
 | Wood | `#B9835A`, `#8F5E3C` |
 | Wall pastels | `#F6E3C4`, `#F2C9C0`, `#CFE3F2`, `#D8EBC9`, `#F5DFA6`, `#E4D3F0` |
-| Roof tones | `#C8553D`, `#B5483A`, `#4B6FA5`, `#6E8B5B`, `#8E5A8C`, `#E0A03A` |
+| Roof tones | `#E0402C` red, `#2F78E0` blue, `#FF9A1F` orange, `#9A4FBF` purple, `#1FB5A8` teal, `#A8582E` brown, `#FFCC1F` yellow |
 | Accent / signal | construction `#F29E38`, warning `#E5484D`, new `#6AD07A` |
 
 Per building, pick wall and roof colors from these lists using the seeded PRNG, and weight the choice by archetype and by district tint so neighborhoods feel related.
@@ -102,8 +102,9 @@ Data-driven decor rules (keep in sync with `design.md`)
 ## 10. Lighting and rendering
 - Key light: warm directional sun (`#FFE6B3`), soft shadows, only for the focused area.
 - Fill: cool hemisphere light (sky `#BFE6FF`, ground `#8CCB5E`).
-- Materials: `MeshToonMaterial` with a soft gradient map, or a custom lightweight shader. Avoid expensive PBR chains.
-- Baked ambient occlusion in assets. Optional SSAO at `high` quality only.
+- Materials: `MeshToonMaterial` with a smooth, filtered 7-step light ramp (rounded, no hard bands; D-027). Avoid expensive PBR chains.
+- Baked ambient occlusion in assets, plus N8AO (screen-space, `aoRadius` 5 world units) at `high` quality only.
+- Shadows: soft, only inside a square of at most 220 units around the camera's target (`SHADOW_MAX_EXTENT`).
 - Bloom: subtle, mainly at night for windows and lamps.
 - Fog: light distance fog to hide the edge of the world and add depth.
 - Day and night: gradual transition, windows light up at dusk.

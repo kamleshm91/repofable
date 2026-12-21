@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, SSAO, ToneMapping } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { Suspense, useEffect, useMemo } from "react";
 import { NeutralToneMapping } from "three";
@@ -29,14 +29,15 @@ interface TownProps {
   debug: boolean;
 }
 
-/** Post effects by tier: SSAO and bloom on high, bloom alone on medium, none on low (art-direction section 12). */
+/** Post effects by tier: ambient occlusion (N8AO) and bloom on high, bloom alone on medium, none on low (art-direction section 12). */
 function Effects() {
   const quality = useWorldStore((s) => s.quality);
-  const { ssao, bloom } = QUALITY_SETTINGS[quality];
-  if (ssao) {
+  const { ao, bloom } = QUALITY_SETTINGS[quality];
+  if (ao) {
     return (
-      <EffectComposer key="ssao" enableNormalPass multisampling={0}>
-        <SSAO samples={16} radius={0.12} intensity={14} luminanceInfluence={0.6} worldDistanceThreshold={80} worldDistanceFalloff={40} worldProximityThreshold={6} worldProximityFalloff={3} />
+      <EffectComposer key="ao" multisampling={0}>
+        {/* Radius is in world units (a house is 5 to 15 wide): soft contact shadow under roof eaves, between houses and at tree feet. */}
+        <N8AO aoRadius={5} distanceFalloff={1.5} intensity={2.6} quality="medium" halfRes color="#2a3a1a" />
         <Bloom intensity={0.25} luminanceThreshold={0.92} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
