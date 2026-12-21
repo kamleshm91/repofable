@@ -1,14 +1,15 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, SSAO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
-import { Suspense, useMemo } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { NeutralToneMapping } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import type { TownEntry } from "./townIndex";
 import { DecorLayer } from "./DecorLayer";
+import { snapshot } from "./snapshot";
 import { LifeLayer } from "./LifeLayer";
 import { Roads } from "./Roads";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
@@ -51,6 +52,23 @@ function Effects() {
   return null;
 }
 
+/** Lets the UI save the current view as a PNG. The scene is rendered again on request, because the canvas does not keep its buffer. */
+function SnapshotBridge() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    snapshot.capture = () => {
+      gl.render(scene, camera);
+      return new Promise((resolve) => gl.domElement.toBlob(resolve, "image/png"));
+    };
+    return () => {
+      snapshot.capture = null;
+    };
+  }, [gl, scene, camera]);
+  return null;
+}
+
 export default function Town({ repo, layout, entries, showStats, debug }: TownProps) {
   const plan = useMemo(() => planCamera(layout.bounds), [layout.bounds]);
   const quality = useWorldStore((s) => s.quality);
@@ -86,6 +104,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <FocusMarker entries={entries} />
       <Effects />
       <QualityGovernor />
+      <SnapshotBridge />
       {showStats && <FpsMeter />}
       {debug && <RenderStats />}
     </Canvas>

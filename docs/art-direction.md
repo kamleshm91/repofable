@@ -159,3 +159,12 @@ Every data-driven item has one rule, so a viewer can learn to read it. Placement
 | Clouds | 14 / 8 / 4 drifting clouds. |
 | Night | HUD toggle eases lights, sky and fog to night over about 1.5 s; windows glow (visible where near detail is on). Lamps do not glow yet. |
 Not done: saplings and mature trees need file age, which arrives with the Phase 10 history data; ambient sound (optional) was skipped; water movement is limited to the fountain's static water.
+
+## 10. History visuals (Phase 10)
+| Visual | Meaning |
+|---|---|
+| House missing | The file did not exist yet at the chosen commit. |
+| Sapling (small, growing house) | Added within the last 4 commits; it grows to full size over those commits. |
+| Scaffolding | Changed at least twice in the last 10 commits up to the chosen one (high churn). |
+| Moss on the walls | Stood before the window and no commit in the window touched it (old and stable). |
+Files that were deleted are not drawn: the town is the layout of the current commit, and a deleted file has no lot in it. The slider only hides, scales or tints houses, so nothing moves.

@@ -16,6 +16,7 @@ import { createKitMaterial } from "./materials";
 import { isInFocus } from "./navigation";
 import { PALETTE } from "./palette";
 import { hour } from "./daynight";
+import { timeViewAt, type TimeView } from "./timeView";
 import { groupByPiece, piecesForLot, type PieceInstance, type PieceName } from "./pieces";
 import { QUALITY_SETTINGS } from "./quality";
 import type { TownEntry } from "./townIndex";
@@ -23,11 +24,12 @@ import type { TownEntry } from "./townIndex";
 const NONE: ReadonlySet<string> = new Set();
 const FADE = new Color(GROUND_COLOR);
 const FADE_AMOUNT = 0.8;
+const MOSS = new Color("#8FB562");
 /** Pointer travel (px) above which a press-and-release was a drag, not a click. */
 const CLICK_SLOP = 5;
 
 /** Which lots are fully visible under the current focus, and which are hidden (the entered one, and those in the way of its interior). */
-function useVisibility(lots: readonly LotLayout[]) {
+function useVisibility(lots: readonly LotLayout[], entries: ReadonlyMap<string, TownEntry>) {
   const nav = useWorldStore((s) => s.nav);
   const focus = useWorldStore((s) => s.focus);
   const interior = useWorldStore((s) => s.interior);
@@ -37,7 +39,19 @@ function useVisibility(lots: readonly LotLayout[]) {
     return new Set([entered.fileId, ...lotsInTheWay(interior, entered, lots)]);
   }, [interior, nav, lots]);
   const lit = useMemo(() => lots.map((lot) => !nav || isInFocus(nav, focus, lot.fileId)), [lots, nav, focus]);
-  return { hidden, lit };
+  const history = useWorldStore((s) => s.history);
+  const timeIndex = useWorldStore((s) => s.timeIndex);
+  // The slider only changes how houses look (hidden, growing, scaffolded, mossy); the layout is never touched.
+  const time = useMemo(() => (history && timeIndex !== null ? timeViewAt(history, Math.min(timeIndex, history.commits.length - 1), lots, entries) : null), [history, timeIndex, lots, entries]);
+  const nearHidden = useMemo(() => {
+    if (!time) return hidden;
+    const set = new Set(hidden);
+    lots.forEach((lot, i) => {
+      if (time.grow[i] < 1) set.add(lot.fileId);
+    });
+    return set;
+  }, [hidden, time, lots]);
+  return { hidden, lit, time, nearHidden };
 }
 
 interface PieceMeshProps {
@@ -47,11 +61,12 @@ interface PieceMeshProps {
   lots: readonly LotLayout[];
   hidden: ReadonlySet<string>;
   lit: boolean[];
+  time: TimeView | null;
   interactive?: boolean;
 }
 
 /** One draw call for every instance of one kit piece. */
-function PieceMesh({ geometry, material, instances, lots, hidden, lit, interactive }: PieceMeshProps) {
+function PieceMesh({ geometry, material, instances, lots, hidden, lit, time, interactive }: PieceMeshProps) {
   const ref = useRef<InstancedMesh>(null);
   const lastHover = useRef<string | null>(null);
 
@@ -63,12 +78,20 @@ function PieceMesh({ geometry, material, instances, lots, hidden, lit, interacti
     instances.forEach((inst, i) => {
       dummy.position.set(...inst.position);
       dummy.rotation.set(0, inst.rotationY, 0);
-      // A hidden building shrinks to nothing: it can be neither seen nor hit.
-      if (hidden.has(lots[inst.lot].fileId)) dummy.scale.set(0, 0, 0);
-      else dummy.scale.set(...inst.scale);
+      const grow = time ? time.grow[inst.lot] : 1;
+      // A hidden building (or one the slider has not built yet) shrinks to nothing: it can be neither seen nor hit.
+      if (hidden.has(lots[inst.lot].fileId) || grow <= 0) dummy.scale.set(0, 0, 0);
+      else if (grow < 1) {
+        // A sapling house grows from its own footprint: scale the whole building about the lot's center on the ground.
+        const lot = lots[inst.lot];
+        dummy.position.set(lot.x + (inst.position[0] - lot.x) * grow, inst.position[1] * grow, lot.z + (inst.position[2] - lot.z) * grow);
+        dummy.scale.set(inst.scale[0] * grow, inst.scale[1] * grow, inst.scale[2] * grow);
+      } else dummy.scale.set(...inst.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
       color.set(inst.color);
+      // Old houses nobody has touched in the window wear moss on their walls.
+      if (time && time.mossy[inst.lot] && inst.piece === "body") color.lerp(MOSS, 0.4);
       // Buildings outside the focus fade toward the street color instead of vanishing, so the town keeps its shape.
       if (!lit[inst.lot]) color.lerp(FADE, FADE_AMOUNT);
       mesh.setColorAt(i, color);
@@ -76,7 +99,7 @@ function PieceMesh({ geometry, material, instances, lots, hidden, lit, interacti
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [instances, lots, hidden, lit]);
+  }, [instances, lots, hidden, lit, time]);
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     if (e.instanceId === undefined) return;
@@ -122,18 +145,50 @@ export function Buildings({ lots, entries }: { lots: readonly LotLayout[]; entri
     const all = lots.flatMap((lot, i) => piecesForLot(lot, i, appearanceOf(entries.get(lot.fileId) ?? FALLBACK, lot)));
     return groupByPiece(all);
   }, [lots, entries]);
-  const { hidden, lit } = useVisibility(lots);
+  const { hidden, lit, time, nearHidden } = useVisibility(lots, entries);
   // A new town must not keep the previous hover.
   useEffect(() => () => useWorldStore.getState().clearHoverIf(null), [lots]);
 
   return (
     <group>
       {[...groups.entries()].map(([name, instances]) => (
-        <PieceMesh key={name} geometry={kit[name as PieceName]} material={material} instances={instances} lots={lots} hidden={hidden} lit={lit} interactive={name === "body"} />
+        <PieceMesh key={name} geometry={kit[name as PieceName]} material={material} instances={instances} lots={lots} hidden={hidden} lit={lit} time={time} interactive={name === "body"} />
       ))}
-      <NearDetails lots={lots} material={material} hidden={hidden} />
+      <NearDetails lots={lots} material={material} hidden={nearHidden} />
+      <Scaffolds lots={lots} time={time} />
     </group>
   );
+}
+
+/** Scaffolding around houses under heavy change: one InstancedMesh, rewritten only when the slider moves. */
+function Scaffolds({ lots, time }: { lots: readonly LotLayout[]; time: TimeView | null }) {
+  const kit = useKit();
+  const ref = useRef<InstancedMesh>(null);
+  const material = useMemo(() => createKitMaterial(), []);
+  useEffect(() => () => material.dispose(), [material]);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dummy = new Object3D();
+    const white = new Color("#ffffff");
+    let n = 0;
+    if (time) {
+      lots.forEach((lot, i) => {
+        if (!time.hot[i]) return;
+        dummy.position.set(lot.x, lot.height / 2, lot.z);
+        dummy.rotation.set(0, lot.rotationY, 0);
+        dummy.scale.set(lot.width * 1.18, lot.height * 1.04, lot.length * 1.18);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(n, dummy.matrix);
+        mesh.setColorAt(n, white);
+        n++;
+      });
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [lots, time]);
+  return <instancedMesh ref={ref} args={[kit.scaffold, material, lots.length]} count={0} frustumCulled={false} castShadow raycast={() => null} />;
 }
 
 const WINDOW_CAP = 12_000;

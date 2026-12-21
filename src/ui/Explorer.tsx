@@ -6,12 +6,13 @@ import { hash32, layoutRepo } from "@/lib/layout";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import { isQuality, pickInitialQuality } from "@/world/quality";
-import { buildNav, fileOf } from "@/world/navigation";
+import { buildNav, fileOf, focusFromParam, focusToParam } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
 import { CodePanel } from "./CodePanel";
 import { Hud } from "./Hud";
 import { Landing } from "./Landing";
 import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
+import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
 import { TownLoader } from "./TownLoader";
 
@@ -73,6 +74,9 @@ export function Explorer() {
         w.__world = useWorldStore;
       }
       dispatch({ type: "ready", repo, layout, cached });
+      // A shared link also restores where the visitor was looking.
+      const focus = focusFromParam(new URLSearchParams(window.location.search).get("f"));
+      if (focus) useWorldStore.getState().focusOn(focus);
     } catch (e) {
       if (controller.signal.aborted) return;
       dispatch({ type: "fail", message: e instanceof RepoLoadFailure ? describeFailure(e) : "Something went wrong while building the town." });
@@ -85,6 +89,8 @@ export function Explorer() {
       next.searchParams.set("repo", url);
       if (ref) next.searchParams.set("ref", ref);
       else next.searchParams.delete("ref");
+      next.searchParams.delete("t");
+      next.searchParams.delete("f");
       window.history.pushState(null, "", next);
       void load(url, ref ?? null);
     },
@@ -96,6 +102,8 @@ export function Explorer() {
     const next = new URL(window.location.href);
     next.searchParams.delete("repo");
     next.searchParams.delete("ref");
+    next.searchParams.delete("t");
+    next.searchParams.delete("f");
     window.history.pushState(null, "", next);
     useWorldStore.getState().reset();
     dispatch({ type: "reset" });
@@ -122,6 +130,30 @@ export function Explorer() {
       abort.current?.abort();
     };
   }, [load]);
+
+  // Keep the address in step with focus and time, so "share" is just the address (Phase 10: restores repo, time and focus).
+  const ready = state.phase === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    let last = "";
+    const write = () => {
+      const s = useWorldStore.getState();
+      const url = new URL(window.location.href);
+      const f = focusToParam(s.focus);
+      if (f) url.searchParams.set("f", f);
+      else url.searchParams.delete("f");
+      // Until the history has loaded, `t` belongs to the link being opened, so leave it alone.
+      if (s.history) {
+        if (s.timeIndex !== null) url.searchParams.set("t", String(s.timeIndex));
+        else url.searchParams.delete("t");
+      }
+      const next = url.toString();
+      if (next === last || next === window.location.href) return;
+      last = next;
+      window.history.replaceState(null, "", url);
+    };
+    return useWorldStore.subscribe(write);
+  }, [ready]);
 
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
   useEscapeUp();
@@ -153,6 +185,7 @@ export function Explorer() {
         <Breadcrumb />
         <SearchBox entries={entries!} />
       </div>
+      <Timeline key={state.repo.id} repo={state.repo} />
       <Tooltip entries={entries!} />
       <CodePanel repo={state.repo} entries={entries!} />
     </div>

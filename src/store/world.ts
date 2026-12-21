@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { WorldState } from "@/types";
+import type { HistoryModel, WorldState } from "@/types";
 import type { InteriorLayout } from "@/world/interiorLayout";
 import { TOWN, focusIdOf, isValidTarget, parentOf, selectedSymbolOf, zoomLevelOf, type FocusTarget, type TownNav } from "@/world/navigation";
 
@@ -14,6 +14,10 @@ interface WorldStore extends WorldState {
   /** Lookup tables for the current town. Set when a town is shown, cleared on reset. */
   nav: TownNav | null;
   /** Night mode (a toggle in the HUD). It is a viewing preference, so it survives a reset like the quality tier. */
+  /** The commit window for the time slider, once loaded. `timeIndex` (null = latest) indexes its commits. */
+  history: HistoryModel | null;
+  setHistory: (history: HistoryModel | null) => void;
+  setTimeIndex: (index: number | null) => void;
   night: boolean;
   setNight: (night: boolean) => void;
   setNav: (nav: TownNav | null) => void;
@@ -49,7 +53,8 @@ const initial = {
   interior: null,
   qualityLocked: false,
   night: false,
-} as const satisfies Omit<WorldStore, "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
+  history: null,
+} as const satisfies Omit<WorldStore, "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -66,6 +71,8 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
   setNight: (night) => set({ night }),
+  setHistory: (history) => set({ history, timeIndex: null }),
+  setTimeIndex: (timeIndex) => set({ timeIndex }),
   setInterior: (interior) => set({ interior }),
   setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),
   selectSymbol: (id) => set({ selectedSymbolId: id }),

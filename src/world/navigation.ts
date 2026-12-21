@@ -178,3 +178,19 @@ export function isDistrictInFocus(nav: TownNav, focus: FocusTarget, districtId: 
   if (focus.kind === "town" || scope === null) return true;
   return districtPath(nav, districtId).includes(scope);
 }
+
+/** The focus as a URL value, so a shared link can restore it. Rooms fall back to their building. */
+export function focusToParam(t: FocusTarget): string | null {
+  if (t.kind === "district") return `d:${t.id}`;
+  if (t.kind === "building") return `b:${t.id}`;
+  if (t.kind === "room") return `b:${t.fileId}`;
+  return null;
+}
+
+export function focusFromParam(value: string | null | undefined): FocusTarget | null {
+  if (!value || value.length < 3) return null;
+  const id = value.slice(2);
+  if (value.startsWith("d:")) return { kind: "district", id };
+  if (value.startsWith("b:")) return { kind: "building", id };
+  return null;
+}
