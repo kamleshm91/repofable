@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { LayoutModel } from "@/types";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MapControls } from "@react-three/drei";
 import type { DirectionalLight } from "three";
 import { useWorldStore } from "@/store/world";
 import { clampPan, type CameraPlan } from "./camera";
+import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameTown, orbitFromCamera, orbitToPosition, sampleOrbit, type Orbit } from "./framing";
+import type { FocusTarget } from "./navigation";
 
 interface Pannable {
   target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
@@ -94,12 +97,94 @@ export function FpsMeter() {
 /** Exposes draw calls and triangles on window for ?debug=1 (used to verify instancing). */
 export function RenderStats() {
   const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as { target: { x: number; y: number; z: number } } | null;
   useEffect(() => {
     const id = window.setInterval(() => {
       const { calls, triangles } = gl.info.render;
-      (window as unknown as { __renderStats?: unknown }).__renderStats = { calls, triangles };
+      const t = controls?.target;
+      (window as unknown as { __renderStats?: unknown }).__renderStats = {
+        calls,
+        triangles,
+        camera: [camera.position.x, camera.position.y, camera.position.z],
+        target: t ? [t.x, t.y, t.z] : null,
+      };
     }, 500);
     return () => window.clearInterval(id);
-  }, [gl]);
+  }, [gl, camera, controls]);
+  return null;
+}
+
+interface Tween {
+  from: Orbit;
+  to: Orbit;
+  progress: number;
+}
+
+interface OrbitControlsLike {
+  target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
+  update: () => void;
+  addEventListener: (type: string, fn: () => void) => void;
+  removeEventListener: (type: string, fn: () => void) => void;
+}
+
+/**
+ * Flies the camera to whatever the store's focus asks for. Every flight starts from the camera's
+ * real current pose, so a new click mid-flight simply redirects it, and user input cancels it.
+ * The end pose always goes through `constrain`, so it cannot be under the ground or out of range.
+ */
+export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutModel }) {
+  const camera = useThree((s) => s.camera);
+  const store = useThree((s) => s.get);
+  const controls = useThree((s) => s.controls) as unknown as OrbitControlsLike | null;
+  const tween = useRef<Tween | null>(null);
+
+  useEffect(() => {
+    if (!controls) return;
+    const current = (): Orbit => orbitFromCamera([camera.position.x, camera.position.y, camera.position.z], [controls.target.x, controls.target.y, controls.target.z]);
+    const aspectNow = () => {
+      const { width, height } = store().size; // read at flight time so a resized window is respected
+      return width / Math.max(1, height);
+    };
+    const destination = (focus: FocusTarget, from: Orbit): Orbit | null => {
+      if (focus.kind === "town") return frameTown(plan, from.azimuth);
+      if (focus.kind === "district") {
+        const d = layout.districts.find((x) => x.folderId === focus.id);
+        return d ? frameDistrict(d, plan, aspectNow(), from) : null;
+      }
+      const lot = layout.lots.find((x) => x.fileId === focus.id);
+      return lot ? frameBuilding(lot, plan, aspectNow(), from) : null;
+    };
+    const fly = (focus: FocusTarget) => {
+      const from = current();
+      const to = destination(focus, from);
+      tween.current = to ? { from, to, progress: 0 } : null;
+    };
+    const cancel = () => {
+      tween.current = null;
+    };
+    controls.addEventListener("start", cancel);
+    const unsubscribe = useWorldStore.subscribe((state, prev) => {
+      if (state.focus !== prev.focus) fly(state.focus);
+    });
+    return () => {
+      controls.removeEventListener("start", cancel);
+      unsubscribe();
+      tween.current = null;
+    };
+  }, [controls, camera, store, plan, layout]);
+
+  useFrame((_, delta) => {
+    const t = tween.current;
+    if (!t || !controls) return;
+    t.progress = Math.min(1, t.progress + Math.min(delta, 0.1) / TWEEN_SECONDS); // a long frame must not skip the animation
+    const pose = constrain(sampleOrbit(t.from, t.to, t.progress), plan);
+    const [x, y, z] = orbitToPosition(pose);
+    camera.position.set(x, y, z);
+    controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
+    controls.update();
+    if (t.progress >= 1) tween.current = null;
+  });
+
   return null;
 }

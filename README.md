@@ -16,6 +16,8 @@ npm run dev                  # http://localhost:3000
 Paste a public GitHub URL on the landing page. The address bar then holds `?repo=<url>`, so reloading or sharing the link rebuilds the same town.
 Extra query flags: `&stats=1` shows an FPS meter, `&debug=1` exposes `window.__renderStats` (draw calls) and `window.__layoutHash`.
 
+Navigation: click the ground to step into a district, double-click to jump to the deepest one, click a house to focus it. `Esc` or the ↑ button goes up, the breadcrumb jumps to any level, and `/` focuses the search box.
+
 ## Scripts
 
 | Command | Purpose |

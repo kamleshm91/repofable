@@ -3,10 +3,10 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 4 — Grey-box town (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0` to `phase-4`. FPS target needs a manual check (see below).
+- **Current phase:** Phase 5 — Navigation and zoom levels (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0` to `phase-5`. Phase 4's FPS target still needs a manual check (see Known issues).
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 5 — Navigation and zoom levels (read `docs/phases.md`). Before that, open `/?repo=<url>&stats=1` on real hardware and note the FPS for a 3,000+ building repo.
+- **Next step:** Start Phase 6 — Code inspection panel (read `docs/phases.md`). Selecting a building already sets `focus` in the store; the panel should react to `focus.kind === "building"`.
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
@@ -14,7 +14,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - [x] Phase 2 — Parsing
 - [x] Phase 3 — Layout engine
 - [x] Phase 4 — Grey-box town
-- [ ] Phase 5 — Navigation and zoom levels
+- [x] Phase 5 — Navigation and zoom levels
 - [ ] Phase 6 — Code inspection panel
 - [ ] Phase 7 — Interiors
 - [ ] Phase 8 — Stylized look (Pixar-inspired)
@@ -40,6 +40,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 1 change found through this phase: the file cap now keeps entry-point candidates first (`src/lib/model/buildRepoModel.ts`, test added).
 - Phase 4: landing page and state machine (`src/ui/{Explorer,Landing,Hud,Tooltip,TownLoader}.tsx`), client fetch with typed errors (`src/lib/client/fetchRepo.ts`), pure helpers (`src/world/{townIndex,instances,camera,labels,districtColors}.ts`), scene (`src/world/{Town,Ground,Buildings,Rig}.tsx`), store (`src/store/world.ts`). 234 tests. Query flags: `?repo=<url>` (reload and share reproduce the town), `?stats=1` (FPS meter), `?debug=1` (exposes `window.__renderStats` and `window.__layoutHash`). Decision D-017 logged.
 - Phase 4 verified in headless Chrome (software WebGL): invalid URL and missing repo show alerts; flask town appears in about 3.4 s after page load (cached model); hovering a house shows the real file (checked `config.rst`, 29,006 bytes = 28.3 KB, against `/api/repo`); layout hash identical before and after reload; vscode (5,000 buildings) loads in about 2.7 s with 171 draw calls and 129k triangles; no page errors.
+- Phase 5: pure modules `src/world/{navigation,framing,search}.ts` (focus targets, parent/breadcrumb, click-to-next-level, fade rules, camera poses, tween sampling, file/folder search); store gained `focus`, `nav`, `focusOn`, `goUp` (`src/store/world.ts`); `CameraRig` in `src/world/Rig.tsx`; UI `src/ui/Navigation.tsx` (breadcrumb, up button, search box, Esc). 252 tests. Decision D-018 logged.
+- Phase 5 verified in headless Chrome on flask: click on ground focuses a district (breadcrumb `pallets/flask / tests`), repeat click goes one level deeper, double-click goes to the deepest, click on a house focuses it (`pallets/flask / docs / config.rst`), Esc x6 returns the camera exactly to the home pose, 25 rapid clicks and Escapes left finite camera values and camera y > 259, search `config.rst` + Enter flew to the house (target y 4.8), the root crumb flew back home, Esc inside the search box only clears it. Fading of unrelated districts seen in screenshots. No page errors.
 
 ## In progress
 Nothing.
@@ -73,9 +75,13 @@ Nothing.
 - Hover highlight and tooltip use the per-instance id from R3F raycasting against 5,000 boxes; if hover feels slow on big towns in Phase 5, add a BVH or a spatial grid.
 - Shadows cover only the area near the camera target, so a far-away aerial view shows few shadows by design.
 
+- Phase 5 deviation: scrolling in does NOT change the zoom level (D-018). Levels change by click, double-click, search, breadcrumb, Esc and the up button. Scroll only zooms the camera.
+- Phase 5: the "room" level and symbol search wait for Phases 6 and 7. Fading is instant, not animated. Camera flights were not timed in real time under software rendering.
+
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 5 | Added focus state machine, eased interruptible camera flights, click and double-click focus, breadcrumb, Esc and up button, file and folder search, fading of unfocused districts. 252 tests; browser-verified on flask (D-018). |
 | 2026-12-21 | 4 | Built grey-box town: landing, loading and error states, InstancedMesh buildings (9 archetypes), district tiles, labels, map controls with limits, hover tooltip, shadow rig, FPS and debug flags. 234 tests; browser-verified on flask and vscode (D-017). |
 | 2026-12-21 | 3 | Built layout engine: hash32/mulberry32, two-level treemap, style rules, landmarks, streets, fit loop. 209 tests; 5,000 files in about 30 ms; real repos validated. Cap now keeps entry points (D-016). |
 | 2026-12-21 | 2 | Built parser: grammars in public/wasm, JS/TS/TSX/Python extractors, parseFile with fallbacks. 158 tests, 2,000-line parse about 10 ms, verified in a browser bundle (D-015). |

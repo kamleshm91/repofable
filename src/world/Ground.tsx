@@ -1,11 +1,14 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef } from "react";
+import type { ThreeEvent } from "@react-three/fiber";
+import { useWorldStore } from "@/store/world";
 import { CanvasTexture, Color, InstancedMesh, Object3D, SRGBColorSpace } from "three";
 import { PLAZA_MIN_RADIUS } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
 import { GROUND_COLOR, PLAZA_COLOR, districtColor } from "./districtColors";
 import { planLabels } from "./labels";
+import { deepestDistrictAt, isDistrictInFocus, nextDistrictToward } from "./navigation";
 
 // Flat layers are drawn in a fixed order with depth writes off, so they never z-fight at any zoom.
 const GROUND_ORDER = -300;
@@ -25,6 +28,8 @@ export function GroundPlane({ bounds }: { bounds: LayoutModel["bounds"] }) {
 /** All district tiles in one InstancedMesh. Parents are drawn before children so nesting reads correctly. */
 export function Districts({ districts }: { districts: LayoutModel["districts"] }) {
   const ref = useRef<InstancedMesh>(null);
+  const nav = useWorldStore((s) => s.nav);
+  const focus = useWorldStore((s) => s.focus);
   const sorted = useMemo(
     () => [...districts].sort((a, b) => a.level - b.level || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
     [districts],
@@ -41,15 +46,32 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
       dummy.scale.set(d.width, d.length, 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, color.set(districtColor(d)));
+      color.set(districtColor(d));
+      if (nav && !isDistrictInFocus(nav, focus, d.folderId)) color.lerp(FADE, 0.75);
+      mesh.setColorAt(i, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [sorted]);
+  }, [sorted, nav, focus]);
+
+  // Clicks on bare ground pick a district by position, because tiles overlap (a parent's rectangle holds its children).
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 5 || !nav) return;
+    e.stopPropagation();
+    const store = useWorldStore.getState();
+    const next = nextDistrictToward(nav, store.focus, e.point.x, e.point.z);
+    if (next) store.focusOn(next);
+  };
+  const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!nav) return;
+    e.stopPropagation();
+    const deepest = deepestDistrictAt(nav, e.point.x, e.point.z);
+    if (deepest) useWorldStore.getState().focusOn(deepest);
+  };
 
   if (sorted.length === 0) return null;
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false}>
+    <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false} onClick={onClick} onDoubleClick={onDoubleClick}>
       <planeGeometry args={[1, 1]} />
       <meshStandardMaterial depthWrite={false} />
     </instancedMesh>
@@ -66,6 +88,8 @@ export function Plaza({ landmarks }: { landmarks: LayoutModel["landmarks"] }) {
     </mesh>
   );
 }
+
+const FADE = new Color(GROUND_COLOR);
 
 const TEXTURE_HEIGHT = 64;
 

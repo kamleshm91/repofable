@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { WorldState } from "@/types";
+import { TOWN, focusIdOf, isValidTarget, parentOf, zoomLevelOf, type FocusTarget, type TownNav } from "@/world/navigation";
 
 /** UI and camera state (docs/architecture.md section 2). Layout data never lives here. */
 interface WorldStore extends WorldState {
@@ -7,6 +8,14 @@ interface WorldStore extends WorldState {
   pointer: { x: number; y: number };
   /** Debug only: frames per second, shown when the page is opened with ?stats=1. */
   fps: number | null;
+  /** The typed focus; `zoomLevel` and `focusId` are always derived from it. */
+  focus: FocusTarget;
+  /** Lookup tables for the current town. Set when a town is shown, cleared on reset. */
+  nav: TownNav | null;
+  setNav: (nav: TownNav | null) => void;
+  /** Ignores targets that are not in the current town, so a stale click can never leave the state invalid. */
+  focusOn: (target: FocusTarget) => void;
+  goUp: () => void;
   setHover: (id: string, x: number, y: number) => void;
   /** Clears hover only if it still points at `id`, so a late "pointer out" cannot erase a newer hover. */
   clearHoverIf: (id: string | null) => void;
@@ -23,10 +32,24 @@ const initial = {
   quality: "high",
   pointer: { x: 0, y: 0 },
   fps: null,
-} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset">;
+  focus: TOWN,
+  nav: null,
+} as const satisfies Omit<WorldStore, "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
+  setNav: (nav) => set({ nav, focus: TOWN, zoomLevel: "town", focusId: null }),
+  focusOn: (target) => {
+    const { nav } = get();
+    if (!nav || !isValidTarget(nav, target)) return;
+    set({ focus: target, zoomLevel: zoomLevelOf(target), focusId: focusIdOf(target), hoverId: null });
+  },
+  goUp: () => {
+    const { nav, focus } = get();
+    if (!nav || focus.kind === "town") return;
+    const up = parentOf(nav, focus);
+    set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null });
+  },
   setHover: (id, x, y) => set({ hoverId: id, pointer: { x, y } }),
   clearHoverIf: (id) => {
     if (id === null || get().hoverId === id) set({ hoverId: null });

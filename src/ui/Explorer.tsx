@@ -5,9 +5,11 @@ import { RepoLoadFailure, describeFailure, fetchRepo } from "@/lib/client/fetchR
 import { hash32, layoutRepo } from "@/lib/layout";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
+import { buildNav } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
 import { Hud } from "./Hud";
 import { Landing } from "./Landing";
+import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
 import { Tooltip } from "./Tooltip";
 import { TownLoader } from "./TownLoader";
 
@@ -61,6 +63,7 @@ export function Explorer() {
       if (controller.signal.aborted) return;
       const layout = layoutRepo(repo, { aspect: window.innerWidth / Math.max(1, window.innerHeight) });
       useWorldStore.getState().reset();
+      useWorldStore.getState().setNav(buildNav(layout, `${repo.source.owner}/${repo.source.name}`));
       // ?debug=1 only: lets a test compare two loads of the same repo without comparing pixels.
       if (readParams().debug) (window as unknown as { __layoutHash?: number }).__layoutHash = hash32(JSON.stringify(layout));
       dispatch({ type: "ready", repo, layout, cached });
@@ -108,6 +111,7 @@ export function Explorer() {
   }, [load]);
 
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
+  useEscapeUp();
   const flags = typeof window === "undefined" ? { stats: false, debug: false } : readParams();
 
   if (state.phase === "idle") return <Landing key={state.url + (state.error ?? "")} initialUrl={state.url} error={state.error} onSubmit={submit} />;
@@ -128,6 +132,10 @@ export function Explorer() {
     <div className="relative h-full w-full">
       <TownLoader layout={state.layout} entries={entries!} showStats={flags.stats} debug={flags.debug} />
       <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} />
+      <div className="pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
+        <Breadcrumb />
+        <SearchBox entries={entries!} />
+      </div>
       <Tooltip entries={entries!} />
     </div>
   );
