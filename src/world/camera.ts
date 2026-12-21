@@ -74,7 +74,7 @@ export function planCamera(bounds: { width: number; depth: number }, home?: Home
     minDistance: MIN_DISTANCE,
     maxDistance,
     maxPolarAngle: MAX_POLAR,
-    near: 1,
+    near: 4, // the closest view is 12 units from its target, and a larger near plane keeps flat layers from z-fighting
     far: maxDistance * 4,
     panLimit: { x: bounds.width / 2, z: bounds.depth / 2 },
   };

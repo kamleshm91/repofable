@@ -3,15 +3,16 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import type { LayoutModel } from "@/types";
+import { PATH_COLOR, PATH_EDGE_COLOR } from "./districtColors";
 import { toonGradient } from "./materials";
 
 /** Drawn after the district tiles, so a street shows on top of the sandy yard of the folder that holds it. */
 const Y_AXIS = new Vector3(0, 1, 0);
 const ROAD_ORDER = -150;
-const COBBLE = "#EFE2BC";
-const KERB = "#D2BE8A";
+const COBBLE = PATH_COLOR;
+const KERB = PATH_EDGE_COLOR;
 
-/** Cobblestone strips along the layout's street segments: a pale road with a darker kerb line each side. */
+/** Narrow sand paths along the layout's street segments (the only sand in the town): a path with a darker edge. */
 export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
   const ref = useRef<InstancedMesh>(null);
   const strips = useMemo(() => {
@@ -25,8 +26,8 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
         const x = (a.x + b.x) / 2;
         const z = (a.z + b.z) / 2;
         const angle = Math.atan2(b.x - a.x, b.z - a.z);
-        out.push({ x, z, length, width: road.width * 0.82, angle, color: KERB, y: 0.03 });
-        out.push({ x, z, length, width: road.width * 0.62, angle, color: COBBLE, y: 0.035 });
+        out.push({ x, z, length, width: road.width * 0.62, angle, color: KERB, y: 0.03 });
+        out.push({ x, z, length, width: road.width * 0.46, angle, color: COBBLE, y: 0.035 });
       }
     }
     return out;

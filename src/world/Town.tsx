@@ -84,13 +84,13 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       gl={{ antialias: true, preserveDrawingBuffer: debug, toneMapping: NeutralToneMapping }}
     >
       <SkyDome radius={plan.far * 0.6} />
-      <fog attach="fog" args={[SKY_COLOR, plan.maxDistance * 0.9, plan.maxDistance * 2.4]} />
+      <fog attach="fog" args={[SKY_COLOR, plan.maxDistance * 1.1, plan.maxDistance * 2.6]} />
       <DayNight />
       <Lighting />
       <CameraControls plan={plan} />
       <PanelViewOffset />
       <CameraRig plan={plan} layout={layout} />
-      <GroundPlane bounds={layout.bounds} />
+      <GroundPlane bounds={layout.bounds} maxDistance={plan.maxDistance} />
       <Districts districts={layout.districts} />
       <Plaza landmarks={layout.landmarks} />
       <Roads roads={layout.roads} />

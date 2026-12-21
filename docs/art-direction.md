@@ -178,3 +178,6 @@ Files that were deleted are not drawn: the town is the layout of the current com
 | Faint grey-blue arches | "Show all dependencies": every import link, thinned evenly to 4,000 / 2,000 / 600 by tier. |
 | Taller or shorter buildings after a scan | Heights and floors now come from real symbol counts (the layout reads `symbolCount`, D-016). |
 Bridges are arches, not roads on the ground, so they cross districts without cutting through houses. Imports of outside packages are not drawn.
+
+## 12. Ground and water (visual overhaul, D-027)
+Grass is the default ground. The only sand is the layout's street segments (narrow paths) and the plaza. The town stands on a finite rounded island with a sandy rim, in water (`#6EC6E8`) with a pale shore ring; the water runs out into fog that matches the sky's horizon color, so there is no hard horizon line. Camera: 25 degree lens, town view locked to a 50 degree tilt, opening on the main district.

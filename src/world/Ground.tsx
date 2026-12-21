@@ -3,10 +3,12 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useWorldStore } from "@/store/world";
-import { BufferGeometry, CanvasTexture, Color, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Object3D, SRGBColorSpace, Shape } from "three";
+import { BufferGeometry, CanvasTexture, Color, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Object3D, SRGBColorSpace, Shape, ShapeGeometry } from "three";
 import { PLAZA_MIN_RADIUS } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
-import { GROUND_COLOR, OUTSKIRTS_COLOR, PLAZA_COLOR, districtColor } from "./districtColors";
+import { BEACH_COLOR, GROUND_COLOR, PLAZA_COLOR, districtColor, mixHex } from "./districtColors";
+import { planIsland, type IslandPlan } from "./island";
+import { PALETTE } from "./palette";
 import { toonGradient } from "./materials";
 import { planLabels } from "./labels";
 import { deepestDistrictAt, isDistrictInFocus, nextDistrictToward } from "./navigation";
@@ -17,8 +19,8 @@ const DISTRICT_ORDER = -200;
 const LABEL_ORDER = -100;
 
 /** Thickness of a district slab and how far the street base lies below the grass tops. */
-const SLAB_THICKNESS = 0.5;
-const STREET_Y = -SLAB_THICKNESS + 0.02;
+const SLAB_THICKNESS = 0.2;
+const SHALLOW_COLOR = mixHex(PALETTE.water[0], "#FFFFFF", 0.45);
 const CORNER = 0.035;
 
 let slab: BufferGeometry | null = null;
@@ -47,7 +49,7 @@ function slabGeometry(): BufferGeometry {
   const normals = geometry.getAttribute("normal");
   const colors = new Float32Array(normals.count * 3);
   for (let i = 0; i < normals.count; i++) {
-    const shade = normals.getY(i) > 0.5 ? 1 : 0.8;
+    const shade = normals.getY(i) > 0.5 ? 1 : 0.85;
     colors.set([shade, shade, shade], i * 3);
   }
   geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
@@ -55,19 +57,76 @@ function slabGeometry(): BufferGeometry {
   return geometry;
 }
 
-export function GroundPlane({ bounds }: { bounds: LayoutModel["bounds"] }) {
-  const outer = Math.max(bounds.width, bounds.depth) * 8;
-  const margin = 14;
+const ISLAND_TOP = -0.06; // just under the district tiles (y 0.01), so flat layers never z-fight with it
+const ISLAND_BODY = 3;
+const RIM = 1; // rounded bevel around the top edge, drawn in sand like a beach
+const WATER_Y = -1.4;
+const SHORE_WIDTH = 6;
+
+function roundedRect(width: number, depth: number, radius: number): Shape {
+  const hw = width / 2;
+  const hd = depth / 2;
+  const r = Math.min(radius, hw, hd);
+  const shape = new Shape();
+  shape.moveTo(-hw + r, -hd);
+  shape.lineTo(hw - r, -hd);
+  shape.absarc(hw - r, -hd + r, r, -Math.PI / 2, 0, false);
+  shape.lineTo(hw, hd - r);
+  shape.absarc(hw - r, hd - r, r, 0, Math.PI / 2, false);
+  shape.lineTo(-hw + r, hd);
+  shape.absarc(-hw + r, hd - r, r, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-hw, -hd + r);
+  shape.absarc(-hw + r, -hd + r, r, Math.PI, Math.PI * 1.5, false);
+  return shape;
+}
+
+/** The island: grass on top (material 0) and a sandy rounded rim and sides (material 1). */
+function islandGeometry(plan: IslandPlan): BufferGeometry {
+  // The bevel grows the outline by RIM, so the profile is inset by it.
+  const shape = roundedRect(plan.width - 2 * RIM, plan.depth - 2 * RIM, plan.radius - RIM);
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: ISLAND_BODY,
+    bevelEnabled: true,
+    bevelThickness: RIM,
+    bevelSize: RIM,
+    bevelSegments: 4,
+    curveSegments: 16,
+  });
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, ISLAND_TOP - (ISLAND_BODY + RIM), 0);
+  return geometry;
+}
+
+export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["bounds"]; maxDistance: number }) {
+  const plan = useMemo(() => planIsland(bounds, maxDistance), [bounds, maxDistance]);
+  const island = useMemo(() => islandGeometry(plan), [plan]);
+  const shore = useMemo(() => {
+    const g = new ShapeGeometry(roundedRect(plan.width + 2 * SHORE_WIDTH, plan.depth + 2 * SHORE_WIDTH, plan.radius + SHORE_WIDTH), 16);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, [plan]);
+  useLayoutEffect(
+    () => () => {
+      island.dispose();
+      shore.dispose();
+    },
+    [island, shore],
+  );
   return (
     <group>
-      {/* Open grass to the horizon, then a stone base under the whole town that shows as streets between districts. */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, STREET_Y - 0.02, 0]} receiveShadow renderOrder={GROUND_ORDER - 10}>
-        <planeGeometry args={[outer, outer]} />
-        <meshToonMaterial gradientMap={toonGradient()} color={OUTSKIRTS_COLOR} depthWrite={false} />
+      {/* Water to the horizon: fog turns it into the sky's horizon color, so there is no hard edge. */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, WATER_Y, 0]} renderOrder={GROUND_ORDER - 30}>
+        <planeGeometry args={[plan.waterHalf * 2, plan.waterHalf * 2]} />
+        <meshToonMaterial gradientMap={toonGradient()} color={PALETTE.water[0]} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, STREET_Y, 0]} receiveShadow renderOrder={GROUND_ORDER}>
-        <planeGeometry args={[bounds.width + margin * 2, bounds.depth + margin * 2]} />
-        <meshToonMaterial gradientMap={toonGradient()} color={GROUND_COLOR} depthWrite={false} />
+      {/* Pale shallow water around the shore. */}
+      <mesh geometry={shore} position={[0, WATER_Y + 0.3, 0]} renderOrder={GROUND_ORDER - 20}>
+        <meshToonMaterial gradientMap={toonGradient()} color={SHALLOW_COLOR} />
+      </mesh>
+      <mesh geometry={island} receiveShadow renderOrder={GROUND_ORDER - 10}>
+        {/* Pushed back a little so the flat layers on top of it never flicker at a distance. */}
+        <meshToonMaterial attach="material-0" gradientMap={toonGradient()} color={GROUND_COLOR} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <meshToonMaterial attach="material-1" gradientMap={toonGradient()} color={BEACH_COLOR} />
       </mesh>
     </group>
   );
