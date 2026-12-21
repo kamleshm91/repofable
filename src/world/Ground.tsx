@@ -133,7 +133,7 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
 }
 
 /** All district tiles in one InstancedMesh. Parents are drawn before children so nesting reads correctly. */
-export function Districts({ districts }: { districts: LayoutModel["districts"] }) {
+export function Districts({ districts, interactive = true }: { districts: LayoutModel["districts"]; interactive?: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const nav = useWorldStore((s) => s.nav);
   const focus = useWorldStore((s) => s.focus);
@@ -185,7 +185,7 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
 
   if (sorted.length === 0) return null;
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false} onClick={onClick} onDoubleClick={onDoubleClick}>
+    <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false} {...(interactive ? { onClick, onDoubleClick } : { raycast: () => null })}>
       <primitive object={slabGeometry()} attach="geometry" />
       <meshToonMaterial gradientMap={toonGradient()} vertexColors depthWrite={false} />
     </instancedMesh>

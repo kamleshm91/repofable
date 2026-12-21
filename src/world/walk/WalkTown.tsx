@@ -159,7 +159,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <GroundPlane bounds={layout.bounds} maxDistance={plan.maxDistance} />
       <Water plan={island} fogRange={FOG} />
       <Hills plan={island} seed={seed} />
-      <Districts districts={layout.districts} />
+      {/* Walk mode: ground clicks must not change the focus, which would teleport the courier to that folder. */}
+      <Districts districts={layout.districts} interactive={false} />
       <Plaza layout={layout} />
       <Roads roads={layout.roads} />
       <Skyline layout={layout} />
