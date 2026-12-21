@@ -142,6 +142,7 @@ export const PROP_ASSETS: readonly PropAsset[] = [
   { name: "windmill", tris: 398, width: 2.00, depth: 2.00, height: 3.55 },
   { name: "windmill-blades", tris: 288, width: 3.59, depth: 0.23, height: 1.79 },
   { name: "cart", tris: 280, width: 1.78, depth: 0.84, height: 0.69 },
+  { name: "scaffold", tris: 240, width: 1.02, depth: 1.09, height: 1.00 },
   { name: "sheep", tris: 416, width: 0.38, depth: 0.79, height: 0.50 },
   { name: "dog", tris: 362, width: 0.22, depth: 0.76, height: 0.48 },
   { name: "cat", tris: 298, width: 0.16, depth: 0.56, height: 0.39 },

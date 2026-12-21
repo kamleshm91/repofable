@@ -31,7 +31,7 @@ import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
 import { WalkAnimals } from "./WalkAnimals";
-import { planWindmill } from "./propPlan";
+import { planSignposts, planWindmill, SIGNPOST_BLOCK } from "./propPlan";
 import { decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { clickTarget } from "./input";
@@ -80,6 +80,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     const extra = decorFootprints(planDecor(layout, decor));
     // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
     if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
+    if (glb && decor > 0) for (const sp of planSignposts(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: SIGNPOST_BLOCK * sp.scale, hd: SIGNPOST_BLOCK * sp.scale, rotationY: 0, kind: "tree" });
     return buildCollision(layout, extra);
   }, [layout, quality, glb, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);

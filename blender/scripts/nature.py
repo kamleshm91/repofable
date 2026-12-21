@@ -209,6 +209,25 @@ def windmill_blades(name, seed):
     return b
 
 
+def scaffold(name, seed):
+    """A unit scaffold frame (1 x 1 x 1, base centred): the app scales it to wrap a house under repair."""
+    b = Builder(name, seed)
+    pole = 0.018
+    for x in (-0.5, 0.5):
+        for y in (-0.5, 0.5):
+            box(b, SLOT_FIXED, WOOD, (x, y, 0.5), (pole, pole, 1.0), bevel=0.0)
+    for z in (0.33, 0.66, 0.98):
+        for y in (-0.5, 0.5):
+            box(b, SLOT_FIXED, WOOD_DARK, (0, y, z), (1.02, pole * 0.9, pole * 0.9), bevel=0.0)
+        for x in (-0.5, 0.5):
+            box(b, SLOT_FIXED, WOOD_DARK, (x, 0, z), (pole * 0.9, 1.02, pole * 0.9), bevel=0.0)
+    for z in (0.33, 0.66):  # work planks on the front side
+        box(b, SLOT_FIXED, rgb("#D9B98A"), (0, -0.54, z + 0.01), (0.98, 0.07, 0.012), bevel=0.0)
+    for x in (-0.5, 0.5):  # diagonal braces on the front
+        b.add(SLOT_FIXED, WOOD_DARK, lambda bm, x=x: geo.beam(bm, (x, -0.5, 0.0), (-x, -0.5, 0.66), 0.012, 0.012, (0, -1, 0)))
+    return b
+
+
 def cart(name, seed):
     b = Builder(name, seed)
     box(b, SLOT_FIXED, WOOD, (0, 0, 0.42), (1.1, 0.6, 0.08))
@@ -288,7 +307,7 @@ ASSETS["rock-a"] = (lambda n, s: rock(n, s, 1), 350)
 ASSETS["rock-b"] = (lambda n, s: rock(n, s, 3), 351)
 for nm, fn, sd in [("lamp", lamp, 360), ("well", well, 361), ("bench", bench, 362), ("fence", fence, 363), ("stall", stall, 364), ("crates", crates, 365),
                    ("fountain", fountain, 366), ("signpost", signpost, 367), ("haystack", haystack, 368), ("windmill", windmill, 369),
-                   ("windmill-blades", windmill_blades, 370), ("cart", cart, 371), ("sheep", sheep, 380), ("dog", dog, 381), ("cat", cat, 382), ("chicken", chicken, 383)]:
+                   ("windmill-blades", windmill_blades, 370), ("cart", cart, 371), ("scaffold", scaffold, 372), ("sheep", sheep, 380), ("dog", dog, 381), ("cat", cat, 382), ("chicken", chicken, 383)]:
     ASSETS[nm] = (fn, sd)
 PREVIEW = dict(wall="#5FB04A", roof="#C9553B", accent="#E0402C")
 

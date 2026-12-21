@@ -8,7 +8,7 @@ import struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "public", "models")
 ARCHETYPES = ["cottage", "townhouse", "barn", "hall", "workshop", "library", "shop", "cabin", "tower"]
-PROPS = ["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b", "flowers-a", "rock-a", "rock-b", "lamp", "well", "bench", "fence", "stall", "crates", "fountain", "signpost", "haystack", "windmill", "windmill-blades", "cart", "sheep", "dog", "cat", "chicken"]
+PROPS = ["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b", "flowers-a", "rock-a", "rock-b", "lamp", "well", "bench", "fence", "stall", "crates", "fountain", "signpost", "haystack", "windmill", "windmill-blades", "cart", "scaffold", "sheep", "dog", "cat", "chicken"]
 
 
 def gltf(name):

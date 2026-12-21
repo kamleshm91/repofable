@@ -12,7 +12,7 @@ import {
   Vector3,
 } from "three";
 import type { LayoutModel, LotLayout } from "@/types";
-import { assetPath, type AssetLevel } from "../assets";
+import { assetPath, propPath, type AssetLevel } from "../assets";
 import { createTintMaterial, loadGeometry, resolvedGeo } from "./glbKit";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
 import { world } from "./interactions";
@@ -106,8 +106,67 @@ class BuildingBatcher {
       }
       tris += this.fill(key, geo, lots, level) * (geo.index ? geo.index.count / 3 : 0);
     }
+    tris += this.scaffolds(near);
     walkStats.glbTris = tris;
     walkStats.glbPending = loading;
+  }
+
+  /** Houses being worked on at the slider's moment (hot files) get a scaffold frame round them. Returns the triangles drawn. */
+  private scaffolds(near: LotLayout[]): number {
+    const key = "scaffold";
+    const url = propPath(key);
+    const hot: LotLayout[] = [];
+    if (this.time) {
+      for (const lot of near) {
+        const i = this.time.index.get(lot.fileId);
+        if (i !== undefined && this.time.view.hot[i] && this.growOf(lot) > 0.5) hot.push(lot);
+      }
+    }
+    const existing = this.batches.get(key);
+    walkStats.scaffolds = hot.length;
+    if (hot.length === 0) {
+      if (existing) existing.mesh.count = 0;
+      return 0;
+    }
+    const geo = resolvedGeo.get(url);
+    if (!geo) {
+      if (!this.requested.has(url)) {
+        this.requested.add(url);
+        void loadGeometry(url).then(() => this.refresh(), () => undefined);
+      }
+      return 0;
+    }
+    let b = existing;
+    if (!b || b.capacity < hot.length) {
+      if (b) {
+        b.mesh.removeFromParent();
+        b.mesh.dispose();
+      }
+      const capacity = Math.max(8, 2 ** Math.ceil(Math.log2(hot.length)));
+      const g = geo.clone();
+      // The frame is a fixed-colour piece; zeroed tints are never read.
+      for (const n of ["aWall", "aRoof", "aAccent"]) g.setAttribute(n, new InstancedBufferAttribute(new Float32Array(capacity * 3), 3));
+      const mesh = new InstancedMesh(g, this.material, capacity);
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      mesh.name = `kit:${key}`;
+      this.root.add(mesh);
+      b = { mesh, capacity };
+      this.batches.set(key, b);
+    }
+    hot.forEach((lot, i) => {
+      const asset = pickAsset(lot, lot.fileId === this.hallId);
+      const s = fitScale(asset, lot);
+      this.tmpP.set(lot.x, 0, lot.z);
+      this.tmpQ.setFromAxisAngle(this.up, lot.rotationY);
+      // A little wider than the house, and just under its eaves, so the frame reads as a cage round it.
+      this.tmpS.set(asset.width * s * 1.25, asset.height * s * 0.95, asset.depth * s * 1.25);
+      this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
+      b.mesh.setMatrixAt(i, this.tmpM);
+    });
+    b.mesh.count = hot.length;
+    b.mesh.instanceMatrix.needsUpdate = true;
+    return hot.length * 240;
   }
 
   /** Returns the instance count written. */

@@ -7,7 +7,7 @@ import { planDecor } from "@/world/decor";
 import { planIsland, isOnIsland } from "@/world/island";
 import { planAnimals } from "@/world/life";
 import { chimneyWorld } from "@/world/walk/buildingKit";
-import { decorToProps, planExtras, planWindmill } from "@/world/walk/propPlan";
+import { decorToProps, planExtras, planSignposts, planWindmill } from "@/world/walk/propPlan";
 import { mediumRepo } from "../fixtures/repos";
 
 const layout = layoutRepo(mediumRepo());
@@ -57,5 +57,26 @@ describe("life and smoke", () => {
       expect(Math.hypot(c.x - lot.x, c.z - lot.z)).toBeLessThan(Math.hypot(lot.width, lot.length));
     }
     expect(Object.keys(CHIMNEYS).length).toBeGreaterThan(20);
+  });
+});
+
+describe("signposts", () => {
+  const signs = planSignposts(layout, 2.4);
+  it("plants one per top-level district at most, deterministically", () => {
+    expect(signs.length).toBeGreaterThan(0);
+    expect(signs.length).toBeLessThanOrEqual(layout.districts.filter((d) => d.level === 1).length);
+    expect(planSignposts(layout, 2.4)).toEqual(signs);
+    for (const s of signs) expect(s.asset).toBe("signpost");
+  });
+  it("never stands inside a lot", () => {
+    for (const s of signs) {
+      for (const l of layout.lots) {
+        const c = Math.cos(l.rotationY);
+        const n = Math.sin(l.rotationY);
+        const lx = (s.x - l.x) * c - (s.z - l.z) * n;
+        const lz = (s.x - l.x) * n + (s.z - l.z) * c;
+        expect(Math.abs(lx) < l.width / 2 && Math.abs(lz) < l.length / 2).toBe(false);
+      }
+    }
   });
 });

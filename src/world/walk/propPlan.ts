@@ -112,6 +112,71 @@ export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scal
   return out;
 }
 
+/** Is (x, z) inside a lot's footprint grown by `pad`? Lots are rotated rectangles. */
+function insideLot(lot: LayoutModel["lots"][number], x: number, z: number, pad: number): boolean {
+  const dx = x - lot.x;
+  const dz = z - lot.z;
+  const c = Math.cos(lot.rotationY);
+  const s = Math.sin(lot.rotationY);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  return Math.abs(lx) < lot.width / 2 + pad && Math.abs(lz) < lot.length / 2 + pad;
+}
+
+export const SIGNPOST_BLOCK = 0.3;
+const MAX_SIGNPOSTS = 40;
+
+/**
+ * One signpost per top-level district, planted at the verge of the street nearest the district's centre and turned to face the street.
+ * It tries both sides of the road and keeps the first one clear of every lot, so it never sits inside a house. The accent colour follows the district tint.
+ */
+export function planSignposts(layout: Pick<LayoutModel, "districts" | "lots" | "roads">, scale: number): PropItem[] {
+  const out: PropItem[] = [];
+  const sign = size("signpost");
+  const districts = layout.districts.filter((d) => d.level === 1).slice(0, MAX_SIGNPOSTS);
+  for (const d of districts) {
+    const near = nearestRoadPointWithDir(layout.roads, d.x, d.z);
+    if (!near) continue;
+    const offset = near.halfWidth + 1.5 * scale;
+    const first = hash32(d.folderId + "#sign") % 2 === 0 ? 1 : -1;
+    for (const side of [first, -first]) {
+      const x = near.x + -near.dz * side * offset;
+      const z = near.z + near.dx * side * offset;
+      if (layout.lots.some((l) => insideLot(l, x, z, 0.5 * scale))) continue;
+      // The board faces the street: model front is +Z, so aim it back at the road point.
+      const rotationY = Math.atan2(near.x - x, near.z - z);
+      const accent = ACCENTS[d.tint % ACCENTS.length];
+      out.push({ asset: "signpost", x, z, rotationY, scale: scale * 0.9 / sign.height * 1.1, wall: WHITE, roof: WHITE, accent });
+      break;
+    }
+  }
+  return out;
+}
+
+function nearestRoadPointWithDir(roads: LayoutModel["roads"], x: number, z: number) {
+  let best: { x: number; z: number; dx: number; dz: number; halfWidth: number } | null = null;
+  let bd = Infinity;
+  for (const r of roads) {
+    if (r.kind === "bridge") continue;
+    for (let i = 0; i + 1 < r.points.length; i++) {
+      const a = r.points[i];
+      const b = r.points[i + 1];
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const len = Math.hypot(ex, ez) || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (len * len)));
+      const px = a.x + ex * t;
+      const pz = a.z + ez * t;
+      const dist = Math.hypot(px - x, pz - z);
+      if (dist < bd) {
+        bd = dist;
+        best = { x: px, z: pz, dx: ex / len, dz: ez / len, halfWidth: r.width / 2 };
+      }
+    }
+  }
+  return best;
+}
+
 export interface WindmillPlan {
   x: number;
   z: number;
