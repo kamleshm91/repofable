@@ -92,8 +92,15 @@ function applyCap(candidates: Candidate[], maxFiles: number) {
   }
   const quota = perFolderQuota([...byDir.values()].map((l) => l.length), maxFiles);
 
-  // Biggest first; path breaks ties so the choice never depends on input order.
-  const bySize = (a: Candidate, b: Candidate) => b.bytes - a.bytes || compareStrings(a.path, b.path);
+  // Entry points survive the cap first (shallowest first), because the town hall needs one.
+  // Everything else: biggest first. Path breaks ties so the choice never depends on input order.
+  const isEntry = (c: Candidate) => isEntryPointCandidate(c.name, c.language);
+  const depth = (c: Candidate) => c.path.split("/").length;
+  const bySize = (a: Candidate, b: Candidate) =>
+    Number(isEntry(b)) - Number(isEntry(a)) ||
+    (isEntry(a) ? depth(a) - depth(b) : 0) ||
+    b.bytes - a.bytes ||
+    compareStrings(a.path, b.path);
   const kept = new Set<Candidate>();
   const dropped: Candidate[] = [];
   const remaining = new Map<string, number>();

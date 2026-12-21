@@ -108,6 +108,13 @@ Repos over a hard limit (default 50,000 tree entries), or whose tree GitHub itse
 - Visual variation (colors, roof, proportions, decor positions) comes only from these seeds plus real data.
 - A snapshot test lays out a fixture repo twice and asserts identical output.
 
+### Layout algorithm (Phase 3, see D-016)
+1. Every folder becomes a district. A folder's own files (and its synthetic "+N more" collection) form one *block* that is a leaf next to its sub-folders.
+2. A squarified treemap (`d3-hierarchy`) places districts and blocks. Gaps between siblings are streets (8, 6, 4.5, then 3.5 units by depth).
+3. A second treemap places the lots inside each block. Each building is centered in its tile and shrunk to fit, so containment and non-overlap hold by construction.
+4. A fit loop measures how much buildings had to shrink. It grows the whole town if shrinking is widespread, and boosts only starved blocks otherwise.
+5. Streets run along district edges (not the town's outer edge). The square sits on the free ground nearest the center. The town hall is the shallowest entry-point file.
+
 ## 7. Rendering and performance
 - Town scale: `InstancedMesh` per building archetype. Target 5,000 buildings at 60 fps on a mid laptop.
 - Level of detail: three tiers. Far = simple instances. Near = detailed model for visible districts only. Entered = full model plus interior.

@@ -197,6 +197,19 @@ describe("buildRepoModel cap", () => {
     expectInvariants(m);
   });
 
+  it("keeps entry points when capping, even if they are the smallest files", () => {
+    const files = [
+      ...Array.from({ length: 12 }, (_, i) => blob(`src/big${i}.ts`, 1000 + i)),
+      blob("src/main.ts", 1), // smallest, but the town hall needs it
+      blob("src/deep/index.ts", 1),
+    ];
+    const m = buildRepoModel(files, META, { maxFiles: 5 });
+    expect(m.stats.truncated).toBe(true);
+    const kept = allNodes(m).filter((n): n is FileNode => n.kind === "file").map((f) => f.path);
+    expect(kept).toContain("src/main.ts");
+    expectInvariants(m);
+  });
+
   it("is deterministic when capped, including size ties", () => {
     const tied = Array.from({ length: 30 }, (_, i) => blob(`d/f${i}.ts`, 50));
     const a = buildRepoModel(tied, META, { maxFiles: 8 });

@@ -130,7 +130,7 @@ export interface DistrictLayout {
   path: string;
   level: number;                               // folder depth in the tree (root = 0)
   x: number; z: number;                        // center
-  width: number; length: number;               // footprint
+  width: number; length: number;               // the folder's whole rectangle, nested districts included
   tint: number;                                // 0..1 hue shift, seeded from path
   label: string;
 }
@@ -152,12 +152,12 @@ export interface BuildingStyle {
 }
 
 export interface LotLayout {
-  fileId: string;
-  folderId: string;
+  fileId: string;                              // a file id, or a synthetic collection folder id (cap placeholder)
+  folderId: string;                            // the district the lot lies in
   x: number; z: number;                        // center
-  width: number; length: number;               // footprint
-  height: number;
-  rotationY: number;                           // radians, snapped to street direction
+  width: number; length: number;               // footprint, axis-aligned in world space
+  height: number;                              // style.floors * 3
+  rotationY: number;                           // 0 (door faces +z) or PI (door faces -z); never a quarter turn
   style: BuildingStyle;
 }
 
@@ -173,7 +173,7 @@ export interface RoadSegment {
 export interface Landmark {
   id: string;
   kind: 'square' | 'town_hall' | 'well' | 'fountain';
-  x: number; z: number;
+  x: number; z: number;                        // square: nearest free ground to the center, at least 3 units clear
   refId?: string;                              // e.g. entry point file id
 }
 
@@ -267,6 +267,6 @@ export interface WorldState {
 2. `children` ordering is stable: folders first, then files, each sorted by name (case-insensitive, then by raw string for ties).
 3. `folder.stats` equals the sum over its children (a file counts as 1 and its bytes; a synthetic folder contributes its preset stats).
 4. Layout of the same `RepoModel` always yields byte-identical JSON.
-5. No `lot` overlaps another `lot`. No lot lies outside its district.
-6. Every `lot.fileId` and `district.folderId` exists in the `RepoModel`.
+5. No `lot` overlaps another `lot`. No lot lies outside its district (the district whose id is `lot.folderId`).
+6. Every `lot.fileId` and `district.folderId` exists in the `RepoModel`. Every file and every synthetic collection folder has exactly one lot.
 7. Symbol line ranges lie inside the file, and child ranges lie inside the parent range.

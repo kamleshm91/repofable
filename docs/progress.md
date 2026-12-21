@@ -3,16 +3,16 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 2 — Parsing (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0`, `phase-1` and `phase-2`.
+- **Current phase:** Phase 3 — Layout engine (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0` to `phase-3`.
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 3 — Layout engine. Begin with `hash32`, a seeded PRNG and stable sort helpers in `src/lib/layout/`, with tests.
+- **Next step:** Start Phase 4 — Grey-box town. Begin with the landing page URL input that calls `/api/repo`, runs `layoutRepo` on the client and shows the scene (loading and error states).
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
 - [x] Phase 1 — Repo ingestion
 - [x] Phase 2 — Parsing
-- [ ] Phase 3 — Layout engine
+- [x] Phase 3 — Layout engine
 - [ ] Phase 4 — Grey-box town
 - [ ] Phase 5 — Navigation and zoom levels
 - [ ] Phase 6 — Code inspection panel
@@ -35,6 +35,9 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Decision D-014 logged (cap algorithm, stats semantics, error codes); `data-model.md` and `architecture.md` updated to match.
 - Phase 2: `src/lib/parser/{init,util,ecma,javascript,typescript,python,parseFile,types,index}.ts`, grammars in `public/wasm/` (+ README with provenance). 158 tests total; parser tests in `tests/lib/parser/` use hand-written expectations on `tests/fixtures/samples/*`. Decision D-015 logged.
 - Verified in a real browser bundle (headless Chrome, throwaway page since removed): TS and Python parsed from `/wasm`.
+- Phase 3: `src/lib/layout/{random,sort,color,style,entry,landmarks,layoutRepo,index}.ts`. 209 tests total; layout tests in `tests/lib/layout/` (determinism, invariants 4-6 with a runtime validator, style rules, edge cases, snapshots, 5,000-file timing). Fixture repos come from a seeded generator in `tests/fixtures/repos.ts`. Decision D-016 logged; `data-model.md` and `architecture.md` updated.
+- Also checked on real cached repo models (vscode capped to 5,000 lots, flask, Hello-World): all validate; vscode lays out in about 160 ms.
+- Phase 1 change found through this phase: the file cap now keeps entry-point candidates first (`src/lib/model/buildRepoModel.ts`, test added).
 
 ## In progress
 Nothing.
@@ -56,12 +59,17 @@ Nothing.
 - Parser timing was measured in Node. Headless Chrome froze `performance.now()`, so browser timing is not measured. Check in the real UI from Phase 6.
 - `src/lib/parser/`: nested functions, constants, overload signatures and abstract method signatures are not symbols. `complexity` is not computed.
 - `tests/fixtures/samples/` is excluded from `tsc` and ESLint (`tsconfig.json`, `eslint.config.mjs`) because the files are deliberately incomplete source.
+- `src/lib/layout/layoutRepo.ts`: about 10% of town ground is buildings (streets and yards take the rest). Towns for big repos are large (vscode 4,050 x 3,040 units). Tune street widths in Phase 4 or 8 if it feels sparse. Any layout change updates the snapshots in `tests/lib/layout/__snapshots__/`.
+- `src/lib/layout/layoutRepo.ts`: a handful of buildings (6 of 5,000 in the largest fixture) are drawn at 40 to 50% of their intended area because squarified treemaps leave thin tiles. Collinear street segments of neighbouring districts are not merged.
+- `src/lib/layout/landmarks.ts`: the square is the nearest free ground to the center, not the exact center.
+- `decor` is always empty until Phase 9.
 - Project name: user prompt says "Codeville", docs say "RepoFable" (D-001, Proposed). Using RepoFable.
 - `next.config.ts` has `cacheComponents` and `partialPrefetching` on (from the template). Keep in mind for Phase 1 route handlers.
 
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 3 | Built layout engine: hash32/mulberry32, two-level treemap, style rules, landmarks, streets, fit loop. 209 tests; 5,000 files in about 30 ms; real repos validated. Cap now keeps entry points (D-016). |
 | 2026-12-21 | 2 | Built parser: grammars in public/wasm, JS/TS/TSX/Python extractors, parseFile with fallbacks. 158 tests, 2,000-line parse about 10 ms, verified in a browser bundle (D-015). |
 | 2026-12-21 | 1 | Built ingestion: URL parsing, ignore rules, model builder with cap, cache, Octokit adapter, /api/repo and /api/file. Live-verified on Hello-World, vuejs/core, microsoft/vscode, torvalds/linux. Fixed a cap bug found on vscode (D-014). |
 | 2026-12-21 | 0 | Scaffolded project, deps, scripts, folder structure, types mirror, client-only cube scene. All checks green. |
