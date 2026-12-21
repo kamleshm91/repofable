@@ -36,9 +36,10 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { planSignposts, planStreetside, planWindmill, SIGNPOST_BLOCK, STREETSIDE_BLOCK } from "./propPlan";
+import { DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planStreetside, planWindmill, STREETSIDE_BLOCK } from "./propPlan";
 import { decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
+import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
 import { Player } from "./Player";
 import { Skyline } from "./Skyline";
@@ -88,7 +89,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     const extra = decorFootprints(planDecor(layout, decor));
     // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
     if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
-    if (glb && decor > 0) for (const sp of planSignposts(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: SIGNPOST_BLOCK * sp.scale, hd: SIGNPOST_BLOCK * sp.scale, rotationY: 0, kind: "tree" });
+    if (glb && decor > 0) for (const sp of planDistrictSigns(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: DISTRICT_SIGN_BLOCK.hw * sp.scale, hd: DISTRICT_SIGN_BLOCK.hd * sp.scale, rotationY: sp.rotationY, kind: "tree" });
     if (glb && decor > 0) {
       for (const it of planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))) {
         const b = STREETSIDE_BLOCK[it.asset];
@@ -117,6 +118,12 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   useEffect(() => {
     for (const lot of layout.lots) scene.names.set(lot.fileId, entries.get(lot.fileId)?.name ?? lot.fileId);
   }, [layout, entries]);
+  // Benches the courier can sit on: the same plan the PropLayer draws.
+  useEffect(() => {
+    const decor = QUALITY_SETTINGS[quality].decor;
+    scene.seats = glb && decor > 0 ? benchSeats([...planExtras(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))]) : [];
+    scene.seated = null;
+  }, [layout, quality, glb]);
   useFocusTeleport(layout);
 
   useEffect(() => {
@@ -128,9 +135,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, signs: planDistrictSigns(layout, PLAYER_SCALE) };
     return () => window.clearInterval(id);
-  }, [debug, island]);
+  }, [debug, island, layout]);
 
   const settings = QUALITY_SETTINGS[quality];
   return (
@@ -163,6 +170,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         onClick={(e) => {
           // A drag turns the camera; only a real click sets a walk target.
           if (e.delta > 6) return;
+          // A mouse captures the pointer for looking (like a game); click-to-walk is for touch and pens.
+          if ((e.nativeEvent as PointerEvent).pointerType === "mouse") return;
           clickTarget.x = e.point.x;
           clickTarget.z = e.point.z;
         }}

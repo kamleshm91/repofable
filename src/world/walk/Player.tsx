@@ -7,15 +7,17 @@ import type { IslandPlan } from "../island";
 import { cameraClearance, resolveMove, type CollisionWorld } from "../stream/collision";
 import { Courier } from "./Courier";
 import { dustQueue } from "./Dust";
+import { MOUSE_SENS, PITCH_DEFAULT, clampPitch, clampZoom, rigHeights } from "./cameraRig";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
 import { playStep } from "./sound";
 import { cutaway } from "./glbKit";
-import { interact, refreshPrompt, world as scene } from "./interactions";
+import { interact, refreshPrompt, standUp, world as scene } from "./interactions";
 import { useWorldStore } from "@/store/world";
 import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
 const WALK = 1.9 * PLAYER_SCALE;
 const RUN = 3.9 * PLAYER_SCALE;
+const SEAT_RISE = 0.3;
 const RADIUS = 0.3 * PLAYER_SCALE;
 const JUMP_TIME = 0.8;
 const JUMP_HEIGHT = 0.9 * PLAYER_SCALE;
@@ -27,7 +29,9 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   const body = useRef<Group>(null);
   const keys = useRef(new Set<string>());
   const camDist = useRef(7 * PLAYER_SCALE);
-  const look = useRef(0);
+  const pitch = useRef(PITCH_DEFAULT);
+  const zoom = useRef(1);
+  const rise = useRef(0);
   const stride = useRef(0);
   const steps = useRef(0);
   const time = useRef(0);
@@ -41,7 +45,10 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       keys.current.add(e.code);
       if (e.code === "Space") jumpQueued.current = true;
       if (e.code === "KeyH" && walkState.jumpT === 0) walkState.emote = "wave";
-      if (e.code === "KeyC") walkState.emote = walkState.emote === "sit" ? null : "sit";
+      if (e.code === "KeyC") {
+        if (scene.seated) standUp();
+        else walkState.emote = walkState.emote === "sit" ? null : "sit";
+      }
       if (e.code === "KeyF" && walkState.jumpT === 0) {
         walkState.emote = "interact";
         interact();
@@ -51,12 +58,23 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
     const blur = () => keys.current.clear();
+    // Like a game: clicking the scene captures the mouse, then moving it turns and tilts the camera with no button held (Esc lets go).
+    // Where capture is refused, dragging still turns the camera.
     const pd = (e: PointerEvent) => {
-      if ((e.target as HTMLElement | null)?.tagName === "CANVAS") dragging.current = true;
+      const canvas = e.target as HTMLElement | null;
+      if (canvas?.tagName !== "CANVAS") return;
+      dragging.current = true;
+      if (e.pointerType === "mouse" && !document.pointerLockElement) void Promise.resolve(canvas.requestPointerLock?.()).catch(() => undefined);
     };
     const pu = () => (dragging.current = false);
     const pm = (e: PointerEvent) => {
-      if (dragging.current) walkState.yaw -= e.movementX * 0.005;
+      if (!dragging.current && !document.pointerLockElement) return;
+      walkState.yaw -= e.movementX * MOUSE_SENS;
+      pitch.current = clampPitch(pitch.current + e.movementY * MOUSE_SENS);
+    };
+    const wheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName !== "CANVAS") return;
+      zoom.current = clampZoom(zoom.current * Math.exp(e.deltaY * 0.001));
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -64,6 +82,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     window.addEventListener("pointerdown", pd);
     window.addEventListener("pointerup", pu);
     window.addEventListener("pointermove", pm);
+    window.addEventListener("wheel", wheel, { passive: true });
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
@@ -71,6 +90,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       window.removeEventListener("pointerdown", pd);
       window.removeEventListener("pointerup", pu);
       window.removeEventListener("pointermove", pm);
+      window.removeEventListener("wheel", wheel);
     };
   }, []);
 
@@ -100,6 +120,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       }
     }
     const moving = Math.hypot(intent.ix, intent.iz) > 0.05;
+    if (moving && scene.seated) standUp(); // any move key gets you off the bench
     if (moving && walkState.emote) walkState.emote = null; // walking away ends a wave or a sit
     if (walkState.emote === "sit") intent = { ...intent, ix: 0, iz: 0 };
 
@@ -112,7 +133,8 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     walkState.vz += (wz * speed - walkState.vz) * a;
     const px = walkState.x;
     const pz = walkState.z;
-    const r = resolveMove(world, island, px, pz, walkState.vx * dt, walkState.vz * dt, RADIUS);
+    // Seated, the courier is inside the bench's footprint on purpose: no collision push-out.
+    const r = scene.seated ? { x: px, z: pz } : resolveMove(world, island, px, pz, walkState.vx * dt, walkState.vz * dt, RADIUS);
     walkState.x = r.x;
     walkState.z = r.z;
     walkState.speed = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 1e-4);
@@ -144,13 +166,15 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     }
 
     if (body.current) {
-      body.current.position.set(walkState.x, walkState.y, walkState.z);
+      // Seated, the body is raised to the bench seat (the sit clip lowers it a little).
+      rise.current += ((scene.seated ? SEAT_RISE * scene.seated.scale / 2.4 * PLAYER_SCALE : 0) - rise.current) * (1 - Math.exp(-12 * dt));
+      body.current.position.set(walkState.x, walkState.y + rise.current, walkState.z);
       body.current.rotation.y = walkState.facing;
     }
 
     const aerial = useWorldStore.getState().walk.aerial && !scene.stage;
     // Camera: behind and above, pulled in by walls, a small FOV kick and a gentle sway while running.
-    const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE;
+    const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE * (scene.stage ? 1 : zoom.current);
     const fx = -Math.sin(walkState.yaw);
     const fz = -Math.cos(walkState.yaw);
     const clear = cameraClearance(world, walkState.x, walkState.z, -fx, -fz, wantDist, RADIUS * 2.2, (scene.stage ? 0.9 : 2.5) * PLAYER_SCALE);
@@ -169,8 +193,10 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       tx = Math.max(scene.stage.exit.x - half, Math.min(scene.stage.exit.x + half, tx));
     }
     // Aerial view: high and a little behind, looking down at the courier; still walkable, and the streaming rings stay centred on them.
-    const baseTy = 4.2 * PLAYER_SCALE * (camDist.current / wantDist * 0.5 + 0.5);
-    let ty = aerial ? 34 * PLAYER_SCALE : baseTy;
+    // On the ground the mouse pitch picks the camera height on a sphere around the look-at point (focus ahead of the courier).
+    const focusY = 1.3 * PLAYER_SCALE + walkState.y * 0.5;
+    const rig = rigHeights(pitch.current, camDist.current + 1.6 * PLAYER_SCALE, focusY, 0.6 * PLAYER_SCALE, PLAYER_SCALE);
+    let ty = aerial ? 34 * PLAYER_SCALE : rig.camY;
     // Indoors the camera stays under the ceiling.
     if (scene.stage) ty = Math.min(ty, scene.stage.ceilingY - 0.4 * PLAYER_SCALE);
     const c = scene.snapCamera ? 1 : 1 - Math.exp(-7 * dt);
@@ -179,10 +205,8 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     camera.position.y += (ty - camera.position.y) * c;
     camera.position.z += (tz - camera.position.z) * c;
     // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
-    // Holding R tips the view up to the sky (clouds, sun, rays) and lets go back to the usual framing when released.
-    look.current += ((keys.current.has("KeyR") && !scene.stage && !aerial ? 1 : 0) - look.current) * (1 - Math.exp(-4 * dt));
     const ahead = aerial ? 0 : 1.6;
-    camera.lookAt(walkState.x + fx * ahead * PLAYER_SCALE, (1.3 + look.current * 6) * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * ahead * PLAYER_SCALE);
+    camera.lookAt(walkState.x + fx * ahead * PLAYER_SCALE, aerial ? focusY : rig.lookY, walkState.z + fz * ahead * PLAYER_SCALE);
     refreshPrompt();
     cutaway.cam.value.copy(camera.position);
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);

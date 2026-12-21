@@ -7,7 +7,7 @@ import { planDecor } from "@/world/decor";
 import { planIsland, isOnIsland } from "@/world/island";
 import { planAnimals } from "@/world/life";
 import { chimneyWorld } from "@/world/walk/buildingKit";
-import { decorToProps, planExtras, planSignposts, planWindmill } from "@/world/walk/propPlan";
+import { decorToProps, planExtras, planDistrictSigns, planWindmill } from "@/world/walk/propPlan";
 import { mediumRepo } from "../fixtures/repos";
 
 const layout = layoutRepo(mediumRepo());
@@ -60,13 +60,15 @@ describe("life and smoke", () => {
   });
 });
 
-describe("signposts", () => {
-  const signs = planSignposts(layout, 2.4);
-  it("plants one per top-level district at most, deterministically", () => {
+describe("district signs", () => {
+  const signs = planDistrictSigns(layout, 2.4);
+  it("plants at most one per district, named after its folder, deterministically", () => {
     expect(signs.length).toBeGreaterThan(0);
-    expect(signs.length).toBeLessThanOrEqual(layout.districts.filter((d) => d.level === 1).length);
-    expect(planSignposts(layout, 2.4)).toEqual(signs);
-    for (const s of signs) expect(s.asset).toBe("signpost");
+    expect(signs.length).toBeLessThanOrEqual(layout.districts.filter((d) => d.level >= 1).length);
+    expect(new Set(signs.map((s) => s.folderId)).size).toBe(signs.length);
+    for (const s of signs) expect(layout.districts.find((d) => d.folderId === s.folderId)?.label).toBe(s.text);
+    expect(planDistrictSigns(layout, 2.4)).toEqual(signs);
+    for (const s of signs) expect(s.asset).toBe("district-sign");
   });
   it("never stands inside a lot", () => {
     for (const s of signs) {
@@ -133,5 +135,12 @@ describe("interior doorway", () => {
     const plug = stage.footprints.find((f) => f.z > 1);
     expect(plug).toBeTruthy();
     expect(Math.abs((plug?.x ?? 0) - stage.exit.x)).toBeLessThan(1);
+  });
+});
+
+describe("district signs spacing", () => {
+  it("keeps boards apart so nested districts never stack them", () => {
+    const signs = planDistrictSigns(layout, 2.4);
+    for (let i = 0; i < signs.length; i++) for (let j = i + 1; j < signs.length; j++) expect(Math.hypot(signs[i].x - signs[j].x, signs[i].z - signs[j].z)).toBeGreaterThanOrEqual(4 * 2.4);
   });
 });

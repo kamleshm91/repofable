@@ -133,8 +133,21 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
   if (max <= 0) return out;
   const spacing = 9 * scale;
   const roads = layout.roads.filter((r) => r.kind !== "bridge");
+  const segs = roads.flatMap((r) => r.points.slice(1).map((p, i) => ({ id: r.id, a: r.points[i], b: p, half: r.width * 0.5 })));
+  /** Is (x, z) on the carriageway of some street other than `id` (a crossing street)? */
+  const onOtherRoad = (x: number, z: number, id: string) =>
+    segs.some((sg) => {
+      if (sg.id === id) return false;
+      const ex = sg.b.x - sg.a.x;
+      const ez = sg.b.z - sg.a.z;
+      const t = Math.max(0, Math.min(1, ((x - sg.a.x) * ex + (z - sg.a.z) * ez) / (ex * ex + ez * ez || 1)));
+      return Math.hypot(sg.a.x + ex * t - x, sg.a.z + ez * t - z) < sg.half + 0.9 * scale;
+    });
+  const tooClose = (x: number, z: number, gap: number) => out.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
   for (const road of roads) {
-    let carried = (hash32(road.id + "#start") % 1000) / 1000 * spacing;
+    // Short stubs get no furniture, and every street starts its rhythm from the same offset so it reads as planned, not scattered.
+    if (road.points.length < 2) continue;
+    let carried = spacing * 0.5;
     let n = 0;
     for (let i = 0; i + 1 < road.points.length; i++) {
       const a = road.points[i];
@@ -143,23 +156,23 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
       if (len < 1e-6) continue;
       const dx = (b.x - a.x) / len;
       const dz = (b.z - a.z) / len;
-      for (let d = carried; d < len; d += spacing) {
+      let d = carried;
+      for (; d < len; d += spacing) {
         const cx = a.x + dx * d;
         const cz = a.z + dz * d;
-        const seed = `${road.id}:${n}`;
-        const h = hash32(seed);
-        // Lamps alternate sides; the other things go on the opposite verge, so the two never crowd each other.
+        const h = hash32(`${road.id}:${n}`);
+        // Lamps alternate sides at every station. Between them, a fixed rhythm on the opposite verge: bench, flowers, flowers, crates.
         const side = n % 2 === 0 ? 1 : -1;
         const verge = road.width * 0.5 + 1.1 * scale;
-        const kinds: Array<[string, number, number, number]> = [["lamp", 1, side, 1]];
-        const extra = h % 5;
-        if (extra === 0) kinds.push(["bench", 0.95, -side, 1.2]);
-        else if (extra === 1) kinds.push(["flowers-a", 1.4, -side, 1.1]);
-        else if (extra === 2 && n % 3 === 0) kinds.push(["crates", 1, -side, 1.3]);
-        for (const [asset, k, sd, off] of kinds) {
-          const x = cx + -dz * sd * verge * off;
-          const z = cz + dx * sd * verge * off;
-          if (layout.lots.some((l) => insideLot(l, x, z, 0.4 * scale))) continue;
+        const kinds: Array<[string, number, number]> = [["lamp", 1, side]];
+        const beat = n % 6;
+        if (beat === 1) kinds.push(["bench", 0.95, -side]);
+        else if (beat === 3 || beat === 5) kinds.push(["flowers-a", 1.4, -side]);
+        else if (beat === 0 && h % 3 === 0) kinds.push(["crates", 1, -side]);
+        for (const [asset, k, sd] of kinds) {
+          const x = cx + -dz * sd * verge;
+          const z = cz + dx * sd * verge;
+          if (layout.lots.some((l) => insideLot(l, x, z, 0.4 * scale)) || onOtherRoad(x, z, road.id) || tooClose(x, z, (asset === "lamp" ? 0.8 * spacing : 1.4 * scale))) continue;
           // Faces the street: the model's front is +Z.
           const rotationY = Math.atan2(cx - x, cz - z);
           out.push({ asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[h % ACCENTS.length] : WHITE });
@@ -167,7 +180,7 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
         n++;
         if (out.length >= max) return out.slice(0, max);
       }
-      carried = (carried + Math.ceil((len - carried) / spacing) * spacing) - len;
+      carried = d - len;
     }
   }
   return out;
@@ -176,58 +189,52 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
 /** Half sizes of what blocks the courier, per street-side asset (before the item's scale). Flowers are walk-through. */
 export const STREETSIDE_BLOCK: Record<string, { hw: number; hd: number }> = { lamp: { hw: 0.1, hd: 0.1 }, bench: { hw: 0.45, hd: 0.2 }, crates: { hw: 0.3, hd: 0.3 } };
 
-export const SIGNPOST_BLOCK = 0.3;
-const MAX_SIGNPOSTS = 40;
+/** Half sizes of a district board's posts (before scale); the courier bumps the board but can walk round it. */
+export const DISTRICT_SIGN_BLOCK = { hw: 0.9, hd: 0.12 };
+const MAX_DISTRICT_SIGNS = 80;
 
-/**
- * One signpost per top-level district, planted at the verge of the street nearest the district's centre and turned to face the street.
- * It tries both sides of the road and keeps the first one clear of every lot, so it never sits inside a house. The accent colour follows the district tint.
- */
-export function planSignposts(layout: Pick<LayoutModel, "districts" | "lots" | "roads">, scale: number): PropItem[] {
-  const out: PropItem[] = [];
-  const sign = size("signpost");
-  const districts = layout.districts.filter((d) => d.level === 1).slice(0, MAX_SIGNPOSTS);
-  for (const d of districts) {
-    const near = nearestRoadPointWithDir(layout.roads, d.x, d.z);
-    if (!near) continue;
-    const offset = near.halfWidth + 1.5 * scale;
-    const first = hash32(d.folderId + "#sign") % 2 === 0 ? 1 : -1;
-    for (const side of [first, -first]) {
-      const x = near.x + -near.dz * side * offset;
-      const z = near.z + near.dx * side * offset;
-      if (layout.lots.some((l) => insideLot(l, x, z, 0.5 * scale))) continue;
-      // The board faces the street: model front is +Z, so aim it back at the road point.
-      const rotationY = Math.atan2(near.x - x, near.z - z);
-      const accent = ACCENTS[d.tint % ACCENTS.length];
-      out.push({ asset: "signpost", x, z, rotationY, scale: scale * 0.9 / sign.height * 1.1, wall: WHITE, roof: WHITE, accent });
-      break;
-    }
-  }
-  return out;
+/** A welcome board standing at a district's edge: the folder name (and path) painted on it at runtime. */
+export interface DistrictSign extends PropItem {
+  text: string;
+  path: string;
+  folderId: string;
+  level: number;
 }
 
-function nearestRoadPointWithDir(roads: LayoutModel["roads"], x: number, z: number) {
-  let best: { x: number; z: number; dx: number; dz: number; halfWidth: number } | null = null;
-  let bd = Infinity;
-  for (const r of roads) {
-    if (r.kind === "bridge") continue;
-    for (let i = 0; i + 1 < r.points.length; i++) {
-      const a = r.points[i];
-      const b = r.points[i + 1];
-      const ex = b.x - a.x;
-      const ez = b.z - a.z;
-      const len = Math.hypot(ex, ez) || 1;
-      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (len * len)));
-      const px = a.x + ex * t;
-      const pz = a.z + ez * t;
-      const dist = Math.hypot(px - x, pz - z);
-      if (dist < bd) {
-        bd = dist;
-        best = { x: px, z: pz, dx: ex / len, dz: ez / len, halfWidth: r.width / 2 };
+/**
+ * One board per district (level 1 and deeper), planted just inside the tile's edge so you read it when you step off the street into the colony.
+ * Tries each side (a seeded one first) and three spots along it, keeping the first that is clear of every lot, and faces outward.
+ */
+export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots" | "roads">, scale: number): DistrictSign[] {
+  const out: DistrictSign[] = [];
+  const sign = size("district-sign");
+  const k = (scale * 2) / sign.width;
+  const inset = 1.1 * scale;
+  const districts = layout.districts.filter((d) => d.level >= 1).slice(0, MAX_DISTRICT_SIGNS);
+  for (const d of districts) {
+    const start = hash32(d.folderId + "#dsign") % 4;
+    let placed = false;
+    for (let s = 0; s < 4 && !placed; s++) {
+      // 0 south (+z), 1 west (-x), 2 north (-z), 3 east (+x); rotation turns the board's +Z front outward.
+      const side = (start + s) % 4;
+      const alongX = side === 0 || side === 2;
+      const span = alongX ? d.width : d.length;
+      for (const f of [0.5, 0.3, 0.7]) {
+        const along = (f - 0.5) * span;
+        const x = alongX ? d.x + along : d.x + (side === 3 ? 1 : -1) * (d.width / 2 - inset);
+        const z = alongX ? d.z + (side === 0 ? 1 : -1) * (d.length / 2 - inset) : d.z + along;
+        if (Math.abs(along) > span / 2 - 2 * scale) continue;
+        if (layout.lots.some((l) => insideLot(l, x, z, 1.0 * scale))) continue;
+        // Nested districts share corners; two boards must not stack on each other.
+        if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 4 * scale)) continue;
+        const rotationY = [0, -Math.PI / 2, Math.PI, Math.PI / 2][side];
+        out.push({ asset: "district-sign", x, z, rotationY, scale: k, wall: WHITE, roof: WHITE, accent: ACCENTS[d.tint % ACCENTS.length], text: d.label, path: d.path, folderId: d.folderId, level: d.level });
+        placed = true;
+        break;
       }
     }
   }
-  return best;
+  return out;
 }
 
 export interface WindmillPlan {

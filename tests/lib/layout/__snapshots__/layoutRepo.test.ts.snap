@@ -1,10 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`snapshots > capped repo layout hash 1`] = `"d1a698dae705c44dcc244c51e5235217bc38181f"`;
+exports[`snapshots > capped repo layout hash 1`] = `"d525acd3341de3744bc30d6a4c4ca654bbc8470f"`;
 
-exports[`snapshots > large repo layout hash 1`] = `"1ac0398be2ac75fbdbabbaaf3e480f1aa71615c5"`;
+exports[`snapshots > large repo layout hash 1`] = `"c44f1f537cfc6129330f0cadc4b5f3a2d2f80a22"`;
 
-exports[`snapshots > medium repo layout hash 1`] = `"e50a72322007eecd1bc0a7f1a8680856b846d455"`;
+exports[`snapshots > medium repo layout hash 1`] = `"7c05851f284da07ae31c9582ab3d426f1bbe6a50"`;
 
 exports[`snapshots > small repo layout (full JSON) 1`] = `
 "{
@@ -237,51 +237,6 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
         }
       ],
       "width": 8
-    },
-    {
-      "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/#street-east",
-      "kind": "street",
-      "points": [
-        {
-          "x": 30.252,
-          "z": -34.239
-        },
-        {
-          "x": 30.252,
-          "z": 34.239
-        }
-      ],
-      "width": 6
-    },
-    {
-      "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/#street-north",
-      "kind": "street",
-      "points": [
-        {
-          "x": 11.223,
-          "z": -34.239
-        },
-        {
-          "x": 30.252,
-          "z": -34.239
-        }
-      ],
-      "width": 6
-    },
-    {
-      "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/#street-south",
-      "kind": "street",
-      "points": [
-        {
-          "x": 11.223,
-          "z": 34.239
-        },
-        {
-          "x": 30.252,
-          "z": 34.239
-        }
-      ],
-      "width": 6
     },
     {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/#street-west",

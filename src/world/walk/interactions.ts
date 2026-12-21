@@ -3,6 +3,7 @@ import { TOWN } from "../navigation";
 import type { Footprint } from "../stream/collision";
 import type { CollisionWorld } from "../stream/collision";
 import type { DoorSpot } from "./buildingKit";
+import { nearestSeat, type Seat } from "./bench";
 import { PLAYER_SCALE, walkState } from "./state";
 import type { Stage } from "./walkInterior";
 
@@ -17,6 +18,10 @@ export const world = {
   outside: { x: 0, z: 0, yaw: 0 },
   /** Set when the player was moved by a teleport: the camera snaps instead of swooping. */
   snapCamera: false,
+  /** Benches in the streets and the square. */
+  seats: [] as Seat[],
+  /** The bench the courier is sitting on, if any. */
+  seated: null as Seat | null,
   /** Names for prompts, filled by the scene (file id to base name). */
   names: new Map<string, string>(),
 };
@@ -24,13 +29,17 @@ export const world = {
 /** How close the courier must be to a door, book or exit to use it. */
 export const REACH = 3.6 * PLAYER_SCALE;
 
-export type Target = { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
+/** How close to a bench's centre the courier must be to sit. */
+export const SIT_REACH = 2.2 * PLAYER_SCALE;
+
+export type Target = { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
 
 /** The nearest thing the courier can use right now, or null. */
 export function nearestTarget(): Target | null {
   const { x, z } = walkState;
   const st = useWorldStore.getState().walk;
   if (st.entering) return null;
+  if (world.seated) return { kind: "stand", label: "Stand up" };
   if (st.inside && world.stage) {
     let best: Target | null = null;
     let bd = REACH;
@@ -54,6 +63,8 @@ export function nearestTarget(): Target | null {
       best = { kind: "door", fileId: d.fileId, label: `Enter ${world.names.get(d.fileId) ?? "building"}` };
     }
   }
+  const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
+  if (seat) return { kind: "sit", seat, label: "Sit on the bench" };
   return best;
 }
 
@@ -69,9 +80,34 @@ export function interact() {
   const t = nearestTarget();
   if (!t) return;
   const s = useWorldStore.getState();
-  if (t.kind === "door") s.setWalk({ entering: t.fileId, prompt: "Opening…" });
+  if (t.kind === "sit") sitOn(t.seat);
+  else if (t.kind === "stand") standUp();
+  else if (t.kind === "door") s.setWalk({ entering: t.fileId, prompt: "Opening…" });
   else if (t.kind === "book") s.focusOn({ kind: "room", id: t.roomId, fileId: t.fileId });
   else leaveBuilding();
+}
+
+/** Sits the courier on a bench, facing the way the seat faces. */
+export function sitOn(seat: Seat) {
+  world.seated = seat;
+  walkState.x = seat.x;
+  walkState.z = seat.z;
+  walkState.vx = walkState.vz = 0;
+  walkState.facing = seat.rotationY;
+  // The camera swings round to look the same way as the sitter (forward at yaw is (-sin, -cos)).
+  walkState.yaw = seat.rotationY + Math.PI;
+  walkState.emote = "sit";
+}
+
+/** Stands the courier up at the point in front of the bench. */
+export function standUp() {
+  const seat = world.seated;
+  if (!seat) return;
+  world.seated = null;
+  walkState.x = seat.standX;
+  walkState.z = seat.standZ;
+  walkState.vx = walkState.vz = 0;
+  walkState.emote = null;
 }
 
 /** Puts the courier back where they stood before going in. */
@@ -85,6 +121,7 @@ export function leaveBuilding() {
   walkState.vx = walkState.vz = 0;
   world.stage = null;
   world.stageWorld = null;
+  world.seated = null;
   world.snapCamera = true;
   s.focusOn(TOWN);
   s.setWalk({ inside: null, entering: null, prompt: null });
@@ -99,6 +136,7 @@ export function teleportTo(x: number, z: number, yaw: number) {
   walkState.facing = yaw + Math.PI;
   walkState.vx = walkState.vz = 0;
   walkState.emote = null;
+  world.seated = null;
   world.snapCamera = true;
 }
 

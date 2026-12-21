@@ -309,6 +309,20 @@ def villager(name, seed, hat="cap"):
     return b
 
 
+def district_sign(name, seed):
+    """A welcome board between two posts, with a little roof. The folder name is laid on its front face (the +Z side in the app) at runtime."""
+    b = Builder(name, seed)
+    for x in (-0.78, 0.78):
+        cyl(b, SLOT_FIXED, WOOD_DARK, (x, 0, 0), (x, 0, 1.45), 0.06, 0.055, 6)
+        ball(b, SLOT_FIXED, WOOD_DEEP, (x, 0, 1.47), 0.075, 6, 4)
+    box(b, SLOT_FIXED, WOOD, (0, -0.02, 0.98), (1.7, 0.09, 0.56), bevel=0.02)
+    box(b, SLOT_ACCENT, grey(0.95), (0, -0.02, 1.3), (1.84, 0.13, 0.07), bevel=0.015)
+    box(b, SLOT_ACCENT, grey(0.95), (0, -0.02, 0.66), (1.84, 0.13, 0.07), bevel=0.015)
+    for x in (-0.78, 0.78):
+        box(b, SLOT_FIXED, WOOD_DARK, (x, -0.06, 0.98), (0.12, 0.12, 0.7), bevel=0.01)
+    return b
+
+
 ASSETS = {}
 for i, (bl, th, sp) in enumerate([(5, 0.7, 0.45), (7, 0.9, 0.55), (4, 0.55, 0.4)]):
     v = "abc"[i]
@@ -322,7 +336,7 @@ ASSETS["rock-a"] = (lambda n, s: rock(n, s, 1), 350)
 ASSETS["rock-b"] = (lambda n, s: rock(n, s, 3), 351)
 for nm, fn, sd in [("lamp", lamp, 360), ("well", well, 361), ("bench", bench, 362), ("fence", fence, 363), ("stall", stall, 364), ("crates", crates, 365),
                    ("fountain", fountain, 366), ("signpost", signpost, 367), ("haystack", haystack, 368), ("windmill", windmill, 369),
-                   ("windmill-blades", windmill_blades, 370), ("cart", cart, 371), ("villager-a", lambda n, s: villager(n, s, "cap"), 390), ("villager-b", lambda n, s: villager(n, s, "wide"), 391), ("villager-c", lambda n, s: villager(n, s, "bun"), 392), ("villager-d", lambda n, s: villager(n, s, "hood"), 393), ("sheep", sheep, 380), ("dog", dog, 381), ("cat", cat, 382), ("chicken", chicken, 383)]:
+                   ("windmill-blades", windmill_blades, 370), ("cart", cart, 371), ("district-sign", district_sign, 394), ("villager-a", lambda n, s: villager(n, s, "cap"), 390), ("villager-b", lambda n, s: villager(n, s, "wide"), 391), ("villager-c", lambda n, s: villager(n, s, "bun"), 392), ("villager-d", lambda n, s: villager(n, s, "hood"), 393), ("sheep", sheep, 380), ("dog", dog, 381), ("cat", cat, 382), ("chicken", chicken, 383)]:
     ASSETS[nm] = (fn, sd)
 PREVIEW = dict(wall="#5FB04A", roof="#C9553B", accent="#E0402C")
 

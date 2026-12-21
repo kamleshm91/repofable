@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWorldStore } from "@/store/world";
+import { districtChain } from "@/world/navigation";
+import { walkState } from "@/world/walk/state";
 import { touchInput } from "@/world/walk/input";
 import { interact } from "@/world/walk/interactions";
 import { setSound } from "@/world/walk/sound";
@@ -65,11 +67,52 @@ function TouchStick() {
   );
 }
 
+/** "Entering <folder>" banner: shows for a few seconds whenever the deepest district under the courier changes. */
+function DistrictBanner() {
+  const nav = useWorldStore((s) => s.nav);
+  const [shown, setShown] = useState<{ label: string; path: string; key: number } | null>(null);
+  useEffect(() => {
+    if (!nav) return;
+    let last = "";
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const chain = districtChain(nav, walkState.x, walkState.z).filter((d) => d.level >= 1);
+      const d = chain[chain.length - 1];
+      const id = d?.folderId ?? "";
+      if (id === last) return;
+      last = id;
+      clearTimeout(hide);
+      if (!d) return setShown(null);
+      setShown({ label: d.label, path: d.path, key: Date.now() });
+      hide = setTimeout(() => setShown(null), 3200);
+    };
+    const timer = setInterval(tick, 250);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(hide);
+    };
+  }, [nav]);
+  if (!shown) return null;
+  return (
+    <div key={shown.key} data-testid="district-banner" className="pointer-events-none absolute left-1/2 top-20 z-20 -translate-x-1/2 rounded-2xl border-2 border-amber-400 bg-white/95 px-6 py-2 text-center shadow-lg">
+      <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-600">Entering</div>
+      <div className="text-lg font-bold text-slate-900">{shown.label}</div>
+      <div className="text-xs text-slate-500">{shown.path}</div>
+    </div>
+  );
+}
+
 /** Walk-mode HUD: controls help, a sound toggle (off by default) and, on touch screens, the joystick. */
 export function WalkOverlay() {
   const [sound, setOn] = useState(false);
   // Rendered only after the town has loaded in the browser, so reading the media query here cannot mismatch server HTML.
   const [touch] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    const change = () => setLocked(!!document.pointerLockElement);
+    document.addEventListener("pointerlockchange", change);
+    return () => document.removeEventListener("pointerlockchange", change);
+  }, []);
   const prompt = useWorldStore((s) => s.walk.prompt);
   const inside = useWorldStore((s) => s.walk.inside !== null);
   const aerial = useWorldStore((s) => s.walk.aerial);
@@ -97,7 +140,7 @@ export function WalkOverlay() {
         </button>
       )}
       <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-xs text-slate-900 shadow sm:block">
-        WASD walk · Shift run · Space jump · Q/E turn · F use door or book · V aerial · H wave · C sit · hold R look up · click to walk
+        {locked ? "Mouse look on · Esc to release · " : "Click the scene to look with the mouse · "}WASD walk · Shift run · Space jump · wheel zoom · F use / sit · V aerial · H wave · C sit down
       </div>
       <button
         className="absolute bottom-3 right-3 z-20 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow"
@@ -109,6 +152,7 @@ export function WalkOverlay() {
       >
         {sound ? "🔊 Sound on" : "🔇 Sound off"}
       </button>
+      <DistrictBanner />
       {touch && <TouchStick />}
     </>
   );

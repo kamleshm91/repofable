@@ -267,11 +267,15 @@ function streetsFor(node: Placed, frame: Frame, width: number, depth: number): R
   const z0 = node.y0 - gap / 2;
   const z1 = node.y1 + gap / 2;
   const eps = 1e-6;
+  // An edge that lies on the parent district's own boundary is not drawn: the parent's street runs just outside it, and a second street
+  // there would sit half on top of the first (nested folders made doubled, overlapping roads).
+  const parent = node.parent;
+  const onParent = (edge: number, bound: number | undefined) => bound !== undefined && Math.abs(edge - bound) <= eps;
   const edges: Array<[string, number, number, number, number, boolean]> = [
-    ["north", x0, z0, x1, z0, z0 <= eps],
-    ["south", x0, z1, x1, z1, z1 >= depth - eps],
-    ["west", x0, z0, x0, z1, x0 <= eps],
-    ["east", x1, z0, x1, z1, x1 >= width - eps],
+    ["north", x0, z0, x1, z0, z0 <= eps || onParent(z0, parent?.y0)],
+    ["south", x0, z1, x1, z1, z1 >= depth - eps || onParent(z1, parent?.y1)],
+    ["west", x0, z0, x0, z1, x0 <= eps || onParent(x0, parent?.x0)],
+    ["east", x1, z0, x1, z1, x1 >= width - eps || onParent(x1, parent?.x1)],
   ];
   return edges
     .filter(([, , , , , onBoundary]) => !onBoundary) // the town's outer edge needs no street

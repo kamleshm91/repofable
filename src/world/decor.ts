@@ -215,8 +215,6 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
         }
       }
     });
-    // Just a few lamp posts: one at a corner of each top-level district.
-    if (d.level === 1 && free(x0, z0, 1.5, d.level)) props.push({ piece: "lamp", x: x0, z: z0, rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
   }
 
   // Thin the trees by a stable hash rank, so a smaller budget is always a subset of a bigger one.

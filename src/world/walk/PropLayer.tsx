@@ -7,11 +7,12 @@ import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
 import { propPath } from "../assets";
 import { planDecor } from "../decor";
+import { labelTexture } from "../Ground";
 import type { IslandPlan } from "../island";
 import { QUALITY_SETTINGS } from "../quality";
 import { PLAYER_SCALE } from "./state";
 import { commit, createBatch, createTintMaterial, loadGeometry, resolvedGeo, swayTime, writeInstance } from "./glbKit";
-import { decorToProps, planExtras, planSignposts, planStreetside, planWindmill, type PropItem } from "./propPlan";
+import { decorToProps, planDistrictSigns, planExtras, planStreetside, planWindmill, type DistrictSign, type PropItem } from "./propPlan";
 
 const SWAYING = new Set(["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b"]);
 const UP = new Vector3(0, 1, 0);
@@ -38,7 +39,7 @@ function useGeometries(names: readonly string[]): boolean {
  */
 export function PropLayer({ layout, island }: { layout: LayoutModel; island: IslandPlan | null }) {
   const budget = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
-  const items = useMemo(() => [...decorToProps(planDecor(layout, budget)), ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planSignposts(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8))] : [])], [layout, budget]);
+  const items = useMemo(() => [...decorToProps(planDecor(layout, budget)), ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8))] : [])], [layout, budget]);
   const windmill = useMemo(() => (budget > 0 && island ? planWindmill(layout, island) : null), [layout, island, budget]);
   const names = useMemo(() => [...new Set([...items.map((i) => i.asset), ...(windmill ? ["windmill", "windmill-blades"] : [])])].sort(), [items, windmill]);
   const ready = useGeometries(names);
@@ -114,5 +115,27 @@ export function PropLayer({ layout, island }: { layout: LayoutModel; island: Isl
     mesh.instanceMatrix.needsUpdate = true;
   });
 
-  return <group ref={root} />;
+  const signs = useMemo(() => items.filter((i): i is DistrictSign => i.asset === "district-sign"), [items]);
+  return (
+    <group>
+      <group ref={root} />
+      {signs.map((sg) => (
+        <SignText key={sg.folderId} sign={sg} />
+      ))}
+    </group>
+  );
+}
+
+/** The folder name painted on a district board's face (canvas texture, so no font downloads). Model front is +Z; the board centre sits 0.98 up. */
+function SignText({ sign }: { sign: DistrictSign }) {
+  const texture = useMemo(() => labelTexture(sign.text, 1.4 / 0.4), [sign.text]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return (
+    <group position={[sign.x, 0, sign.z]} rotation-y={sign.rotationY} scale={sign.scale}>
+      <mesh position={[0, 0.98, 0.075]} raycast={() => null}>
+        <planeGeometry args={[1.4, 0.4]} />
+        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
+  );
 }

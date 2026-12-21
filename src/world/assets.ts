@@ -138,6 +138,7 @@ export const PROP_ASSETS: readonly PropAsset[] = [
   { name: "crates", tris: 240, width: 1.07, depth: 0.45, height: 0.58 },
   { name: "fountain", tris: 420, width: 1.99, depth: 1.99, height: 1.73 },
   { name: "signpost", tris: 108, width: 0.94, depth: 0.12, height: 1.10 },
+  { name: "district-sign", tris: 332, width: 1.84, depth: 0.20, height: 1.55 },
   { name: "haystack", tris: 136, width: 1.05, depth: 1.10, height: 0.85 },
   { name: "windmill", tris: 398, width: 2.00, depth: 2.00, height: 3.55 },
   { name: "windmill-blades", tris: 288, width: 3.59, depth: 0.23, height: 1.79 },
