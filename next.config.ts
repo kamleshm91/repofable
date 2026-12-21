@@ -2,7 +2,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  devIndicators: false, // the dev badge sits on top of the game HUD
   cacheComponents: true,
   partialPrefetching: true,
   async headers() {
