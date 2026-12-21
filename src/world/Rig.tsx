@@ -6,7 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { MapControls } from "@react-three/drei";
 import { BackSide, Color, ShaderMaterial, type DirectionalLight, type Group, type HemisphereLight, type PerspectiveCamera } from "three";
 import { useWorldStore } from "@/store/world";
-import { clampPan, type CameraPlan } from "./camera";
+import { TOWN_POLAR, clampPan, type CameraPlan } from "./camera";
 import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameInterior, frameRoom, frameTown, orbitFromCamera, orbitToPosition, sampleOrbit, type Orbit } from "./framing";
 import { fileOf, type FocusTarget } from "./navigation";
 import { lifeStats } from "./LifeLayer";
@@ -19,16 +19,46 @@ interface Pannable {
   object: { position: { x: number; z: number } };
 }
 
+/** True while a camera flight runs; the polar lock is lifted so flights can reach interior angles. */
+const rigState = { flying: false };
+
+interface PolarLimited {
+  minPolarAngle: number;
+  maxPolarAngle: number;
+  target: { set: (x: number, y: number, z: number) => void };
+  update: () => void;
+}
+
 export function CameraControls({ plan }: { plan: CameraPlan }) {
+  const ref = useRef<PolarLimited>(null);
+  const interiorOpen = useRef(false);
+  // The camera opens on the main district, not the origin; the controls must look at the same point.
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    c.target.set(plan.target[0], plan.target[1], plan.target[2]);
+    c.update();
+  }, [plan]);
+  // The town view keeps one fixed tilt. Inside a building, and during a flight, the tilt is free.
+  useFrame(() => {
+    const c = ref.current;
+    if (!c) return;
+    interiorOpen.current = useWorldStore.getState().interior !== null;
+    const free = rigState.flying || interiorOpen.current;
+    c.minPolarAngle = free ? 0.05 : TOWN_POLAR;
+    c.maxPolarAngle = free ? plan.maxPolarAngle : TOWN_POLAR;
+  });
   return (
     <MapControls
+      ref={ref as never}
       makeDefault
       zoomToCursor
       enableDamping
       dampingFactor={0.12}
       minDistance={plan.minDistance}
       maxDistance={plan.maxDistance}
-      maxPolarAngle={plan.maxPolarAngle}
+      minPolarAngle={TOWN_POLAR}
+      maxPolarAngle={TOWN_POLAR}
       screenSpacePanning={false}
       onChange={(e) => {
         // Keep the look-at point inside the town; move the camera by the same amount so the view does not jump.
@@ -297,9 +327,11 @@ export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutMo
       const from = current();
       const to = destination(focus, from);
       tween.current = to ? { from, to, progress: 0 } : null;
+      rigState.flying = tween.current !== null;
     };
     const cancel = () => {
       tween.current = null;
+      rigState.flying = false;
     };
     controls.addEventListener("start", cancel);
     const unsubscribe = useWorldStore.subscribe((state, prev) => {
@@ -310,6 +342,7 @@ export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutMo
       controls.removeEventListener("start", cancel);
       unsubscribe();
       tween.current = null;
+      rigState.flying = false;
     };
   }, [controls, camera, store, plan, layout]);
 
@@ -322,7 +355,10 @@ export function CameraRig({ plan, layout }: { plan: CameraPlan; layout: LayoutMo
     camera.position.set(x, y, z);
     controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
     controls.update();
-    if (t.progress >= 1) tween.current = null;
+    if (t.progress >= 1) {
+      tween.current = null;
+      rigState.flying = false;
+    }
   });
 
   return null;

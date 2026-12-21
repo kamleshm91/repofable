@@ -1,4 +1,5 @@
 import { clamp } from "@/lib/layout/random";
+import type { LayoutModel } from "@/types";
 
 export interface CameraPlan {
   position: [number, number, number];
@@ -13,23 +14,63 @@ export interface CameraPlan {
   panLimit: { x: number; z: number };
 }
 
-const START_POLAR = 0.95; // about 54 degrees from straight down
+/** Narrow lens: the isometric-feeling look of the reference. Keep in step with the Canvas camera. */
+export const FOV_DEGREES = 25;
+/** The town view is locked to this angle from straight up (50 degrees). Interiors and flights may leave it. */
+export const TOWN_POLAR = (50 * Math.PI) / 180;
 const START_AZIMUTH = 0.45;
 export const MIN_DISTANCE = 12;
 const MAX_POLAR = Math.PI / 2 - 0.12;
 
-/** Frames the whole town at the start, and sets limits that scale with the town's size. */
-export function planCamera(bounds: { width: number; depth: number }): CameraPlan {
+/** Distance at which a circle of `radius` just fits the vertical field of view. */
+export function distanceToFit(radius: number): number {
+  return radius / Math.sin((FOV_DEGREES * Math.PI) / 360);
+}
+
+/** The part of the town the camera opens on. */
+export interface HomeFocus {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/**
+ * The main district: the top-level folder holding the most buildings (ties go to the first path), because
+ * that is where a visitor wants to start. Falls back to the whole town when there are no sub-folders.
+ */
+export function mainDistrict(layout: Pick<LayoutModel, "bounds" | "districts" | "lots">): HomeFocus {
+  const whole = { x: 0, z: 0, radius: Math.hypot(layout.bounds.width, layout.bounds.depth) / 2 };
+  const tops = layout.districts.filter((d) => d.level === 1);
+  if (tops.length === 0) return whole;
+  let best = tops[0];
+  let bestCount = -1;
+  for (const d of [...tops].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+    const count = layout.lots.reduce(
+      (n, l) => n + (Math.abs(l.x - d.x) <= d.width / 2 && Math.abs(l.z - d.z) <= d.length / 2 ? 1 : 0),
+      0,
+    );
+    if (count > bestCount) {
+      best = d;
+      bestCount = count;
+    }
+  }
+  return { x: best.x, z: best.z, radius: Math.hypot(best.width, best.length) / 2 };
+}
+
+/** Frames `home` (default: the whole town) at the start, and sets limits that scale with the town's size. */
+export function planCamera(bounds: { width: number; depth: number }, home?: HomeFocus): CameraPlan {
   const size = Math.max(bounds.width, bounds.depth);
-  const maxDistance = Math.max(120, size * 1.6);
-  const distance = clamp(size * 0.9, 60, maxDistance);
+  // Far enough to see the whole town from the fixed angle, and no closer than a house.
+  const maxDistance = Math.max(160, distanceToFit(Math.hypot(bounds.width, bounds.depth) / 2) * 1.1);
+  const focus = home ?? { x: 0, z: 0, radius: size * 0.5 };
+  const distance = clamp(distanceToFit(focus.radius) * 0.95, 60, maxDistance);
   return {
     position: [
-      distance * Math.sin(START_POLAR) * Math.sin(START_AZIMUTH),
-      distance * Math.cos(START_POLAR),
-      distance * Math.sin(START_POLAR) * Math.cos(START_AZIMUTH),
+      focus.x + distance * Math.sin(TOWN_POLAR) * Math.sin(START_AZIMUTH),
+      distance * Math.cos(TOWN_POLAR),
+      focus.z + distance * Math.sin(TOWN_POLAR) * Math.cos(START_AZIMUTH),
     ],
-    target: [0, 0, 0],
+    target: [focus.x, 0, focus.z],
     minDistance: MIN_DISTANCE,
     maxDistance,
     maxPolarAngle: MAX_POLAR,

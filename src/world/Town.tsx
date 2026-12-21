@@ -14,7 +14,7 @@ import { Dependencies } from "./Dependencies";
 import { LifeLayer } from "./LifeLayer";
 import { Roads } from "./Roads";
 import { Buildings, FocusMarker, HoverHighlight } from "./Buildings";
-import { planCamera } from "./camera";
+import { FOV_DEGREES, mainDistrict, planCamera } from "./camera";
 import { SKY_COLOR } from "./districtColors";
 import { DistrictLabels, Districts, GroundPlane, Plaza } from "./Ground";
 import { Interior } from "./Interior";
@@ -71,7 +71,7 @@ function SnapshotBridge() {
 }
 
 export default function Town({ repo, layout, entries, showStats, debug }: TownProps) {
-  const plan = useMemo(() => planCamera(layout.bounds), [layout.bounds]);
+  const plan = useMemo(() => planCamera(layout.bounds, mainDistrict(layout)), [layout]);
   const quality = useWorldStore((s) => s.quality);
   const settings = QUALITY_SETTINGS[quality];
   return (
@@ -80,7 +80,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       key={layout.repoId}
       shadows="percentage"
       dpr={settings.dpr}
-      camera={{ position: plan.position, near: plan.near, far: plan.far, fov: 45 }}
+      camera={{ position: plan.position, near: plan.near, far: plan.far, fov: FOV_DEGREES }}
       gl={{ antialias: true, preserveDrawingBuffer: debug, toneMapping: NeutralToneMapping }}
     >
       <SkyDome radius={plan.far * 0.6} />

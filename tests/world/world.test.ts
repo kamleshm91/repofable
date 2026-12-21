@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
 import { buildRepoModel } from "@/lib/model/buildRepoModel";
-import { clampPan, planCamera } from "@/world/camera";
+import { FOV_DEGREES, TOWN_POLAR, clampPan, mainDistrict, planCamera } from "@/world/camera";
 import { districtColor } from "@/world/districtColors";
 import { ARCHETYPES, groupLotsByArchetype, lotTransform } from "@/world/instances";
 import { MAX_LABELS, planLabels } from "@/world/labels";
@@ -110,6 +110,33 @@ describe("camera", () => {
       expect(plan.far).toBeGreaterThan(plan.maxDistance);
       expect(plan.panLimit).toEqual({ x: bounds.width / 2, z: bounds.depth / 2 });
     }
+  });
+
+  it("uses a narrow lens and opens at the fixed 50 degree tilt, looking at the main district", () => {
+    expect(FOV_DEGREES).toBe(25);
+    const bounds = { width: 600, depth: 450 };
+    const home = { x: -120, z: 80, radius: 90 };
+    const plan = planCamera(bounds, home);
+    expect(plan.target).toEqual([home.x, 0, home.z]);
+    const [x, y, z] = plan.position;
+    const dist = Math.hypot(x - home.x, y, z - home.z);
+    expect(Math.acos(y / dist)).toBeCloseTo(TOWN_POLAR, 6);
+    expect(TOWN_POLAR * (180 / Math.PI)).toBeCloseTo(50, 6);
+    expect(dist).toBeLessThan(planCamera(bounds).maxDistance);
+    // The whole town stays reachable by zooming out.
+    expect(plan.maxDistance).toBeGreaterThan(Math.hypot(600, 450) / 2 / Math.sin((FOV_DEGREES * Math.PI) / 360));
+  });
+
+  it("picks the top-level district with the most buildings as the main one", () => {
+    const d = (path: string, x: number) => ({ folderId: path, path, level: 1, x, z: 0, width: 100, length: 100, tint: 0, label: path });
+    const lot = (x: number) => ({ x, z: 0 }) as never;
+    const layout = {
+      bounds: { width: 400, depth: 200 },
+      districts: [d("a", -100), d("b", 100)],
+      lots: [lot(-100), lot(90), lot(100), lot(110)],
+    };
+    expect(mainDistrict(layout)).toEqual({ x: 100, z: 0, radius: Math.hypot(100, 100) / 2 });
+    expect(mainDistrict({ ...layout, districts: [] }).radius).toBeCloseTo(Math.hypot(400, 200) / 2);
   });
 
   it("clamps panning to the town", () => {

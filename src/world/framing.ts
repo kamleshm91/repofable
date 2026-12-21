@@ -1,6 +1,6 @@
 import type { DistrictLayout, LotLayout } from "@/types";
 import { clamp } from "@/lib/layout/random";
-import type { CameraPlan } from "./camera";
+import { FOV_DEGREES, type CameraPlan } from "./camera";
 import { ROOM_HEIGHT, SLAB, roomWorldCenter, type InteriorLayout, type RoomLayout } from "./interiorLayout";
 
 /** A camera pose as it is looked at: where, how far, and from which side. Easier to tween than raw positions. */
@@ -11,7 +11,6 @@ export interface Orbit {
   polar: number;
 }
 
-export const FOV_DEGREES = 45;
 export const TWEEN_SECONDS = 0.9;
 
 export function orbitToPosition(o: Orbit): [number, number, number] {
