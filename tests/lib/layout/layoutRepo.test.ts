@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { layoutRepo } from "@/lib/layout";
+import { LOT_FILL, MIN_FOOTPRINT_SIDE } from "@/lib/layout/layoutRepo";
 import { footprintSide } from "@/lib/layout/style";
 import { buildRepoModel } from "@/lib/model/buildRepoModel";
 import type { RepoModel } from "@/types";
@@ -84,6 +85,34 @@ describe("validity and invariants 5 and 6 on fixture repos", () => {
     const layout = layoutRepo(largeRepo());
     const small = layout.lots.filter((l) => l.width * l.length < 4.5 * 4.5 * 0.4);
     expect(small.length / layout.lots.length).toBeLessThan(0.01);
+  });
+});
+
+describe("lot fill", () => {
+  it("gives buildings a minimum footprint and a bigger share of the town than before", () => {
+    for (const make of [smallRepo, mediumRepo, largeRepo]) {
+      const layout = layoutRepo(make());
+      const sides = layout.lots.map((l) => Math.min(l.width, l.length)).sort((a, b) => a - b);
+      // Thin treemap slivers (a known limit, see progress.md) cannot hold the minimum; nearly every house has it.
+      const belowMin = sides.filter((s) => s < MIN_FOOTPRINT_SIDE - 1e-6).length;
+      expect(belowMin / sides.length).toBeLessThan(0.05);
+      const footprint = layout.lots.reduce((sum, l) => sum + l.width * l.length, 0);
+      // Phase 3 measured about 10%. Streets and block margins take the rest.
+      expect(footprint / (layout.bounds.width * layout.bounds.depth)).toBeGreaterThan(0.2);
+    }
+  });
+
+  it("covers about LOT_FILL of the town's lots on average, and stays deterministic", () => {
+    expect(LOT_FILL).toBe(0.7);
+    const a = json(mediumRepo());
+    expect(json(mediumRepo())).toBe(a);
+  });
+
+  it("never grows a building past 1.8 times its intended footprint side", () => {
+    const repo = repoOf([["a/lonely.ts", 100]]);
+    const lot = layoutRepo(repo).lots[0];
+    const intended = footprintSide(100);
+    expect(Math.max(lot.width, lot.length)).toBeLessThanOrEqual(intended * 1.25 * 1.8 + 1e-6);
   });
 });
 

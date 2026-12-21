@@ -1,10 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`snapshots > capped repo layout hash 1`] = `"866f979d0073379869fe57d659d09d982c1d8a1f"`;
+exports[`snapshots > capped repo layout hash 1`] = `"0b4e288b9a13d8c56e4cc1fcac9296602129bad9"`;
 
-exports[`snapshots > large repo layout hash 1`] = `"189089a9631b653952f402660161c22581552278"`;
+exports[`snapshots > large repo layout hash 1`] = `"1ac0398be2ac75fbdbabbaaf3e480f1aa71615c5"`;
 
-exports[`snapshots > medium repo layout hash 1`] = `"7db10f85ea8c5f97f17bdb201812f926fb189f5b"`;
+exports[`snapshots > medium repo layout hash 1`] = `"b4f39bb07786a8b5f0769bc73ff394a0c0771d1d"`;
 
 exports[`snapshots > small repo layout (full JSON) 1`] = `
 "{
@@ -55,8 +55,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:/",
       "x": 42.619,
       "z": -16.467,
-      "width": 4.826,
-      "length": 5.944,
+      "width": 5.733,
+      "length": 7.061,
       "height": 3,
       "rotationY": 3.142,
       "style": {
@@ -74,8 +74,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:/",
       "x": 42.619,
       "z": 17.272,
-      "width": 4.878,
-      "length": 5.516,
+      "width": 5.733,
+      "length": 6.483,
       "height": 3,
       "rotationY": 0,
       "style": {
@@ -93,8 +93,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
       "x": -15.223,
       "z": 23.642,
-      "width": 5.757,
-      "length": 5.626,
+      "width": 10.362,
+      "length": 10.126,
       "height": 6,
       "rotationY": 0,
       "style": {
@@ -112,8 +112,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
       "x": 0.629,
       "z": 23.642,
-      "width": 4.899,
-      "length": 4.943,
+      "width": 8.819,
+      "length": 8.897,
       "height": 3,
       "rotationY": 0,
       "style": {
@@ -131,8 +131,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
       "x": -17.881,
       "z": -7.097,
-      "width": 22.345,
-      "length": 21.66,
+      "width": 40.221,
+      "length": 38.989,
       "height": 18,
       "rotationY": 3.142,
       "style": {
@@ -150,8 +150,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
       "x": -33.733,
       "z": 23.642,
-      "width": 6.281,
-      "length": 5.952,
+      "width": 11.306,
+      "length": 10.714,
       "height": 6,
       "rotationY": 0,
       "style": {
@@ -169,8 +169,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
       "x": 20.737,
       "z": 0.125,
-      "width": 4.775,
-      "length": 4.8,
+      "width": 5.529,
+      "length": 5.558,
       "height": 3,
       "rotationY": 0,
       "style": {
@@ -188,8 +188,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
       "x": 20.737,
       "z": 19.053,
-      "width": 4.558,
-      "length": 4.984,
+      "width": 5.529,
+      "length": 6.046,
       "height": 3,
       "rotationY": 0,
       "style": {
@@ -207,8 +207,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
       "x": 20.737,
       "z": -18.928,
-      "width": 4.427,
-      "length": 5.22,
+      "width": 5.529,
+      "length": 6.519,
       "height": 3,
       "rotationY": 3.142,
       "style": {
@@ -303,7 +303,7 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:square",
       "kind": "square",
-      "x": 0,
+      "x": 10,
       "z": 0
     },
     {
@@ -318,4 +318,4 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
 }"
 `;
 
-exports[`snapshots > tiny repo layout hash 1`] = `"c6554116a376eea54b4dbf5d3f438214f98b01bf"`;
+exports[`snapshots > tiny repo layout hash 1`] = `"238eb21d65d2ddde4730893ac60f456f3a546d56"`;

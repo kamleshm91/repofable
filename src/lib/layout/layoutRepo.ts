@@ -38,6 +38,12 @@ const STARVED_BELOW = 0.4;
 const BOOST_STEP = 1.5;
 const MAX_BOOST = 16;
 const MIN_LOT_SIDE = 0.05;
+/** Share of its tile a building's footprint covers. The rest is yard, so houses do not touch. */
+export const LOT_FILL = 0.7;
+/** No house is drawn smaller than this on a side while its tile can hold it (the smallest footprint side is 4.5). */
+export const MIN_FOOTPRINT_SIDE = 4.5;
+/** A building may grow to fill a roomy tile, but not past this multiple of its intended side. */
+const MAX_GROWTH = 1.8;
 const EMPTY_TOWN = { width: 48, depth: 36 };
 
 interface Item {
@@ -205,14 +211,20 @@ function placeLots(
     let l = item.plan.side / Math.sqrt(item.plan.aspect);
     // Orient the building like its tile, so a wide tile gets a wide building.
     if (cw < cl !== w < l) [w, l] = [l, w];
-    // Shrink to fit, never grow. The building is centered in the tile, so it cannot overlap
-    // a neighbour or leave its district.
+    // Fill the tile: grow or shrink the building until its footprint covers LOT_FILL of the tile,
+    // within what fits (the building is centered, so it cannot overlap a neighbour or leave its
+    // district), never below the minimum footprint and never past MAX_GROWTH times its intended size.
     const lotMargin = Math.min(LOT_MARGIN, Math.min(cw, cl) / 8);
     const availW = cw - 2 * lotMargin;
     const availL = cl - 2 * lotMargin;
-    const scale = Math.min(1, availW / w, availL / l);
-    shrink.push(scale * scale);
-    if (scale * scale < STARVED_BELOW) starved.add(leaf.data.id);
+    const fits = Math.min(availW / w, availL / l);
+    // Measured against the intended size, as before: the fit loop reads this to grow starved blocks.
+    const fitScale = Math.min(1, fits);
+    shrink.push(fitScale * fitScale);
+    if (fitScale * fitScale < STARVED_BELOW) starved.add(leaf.data.id);
+    const wanted = Math.sqrt((LOT_FILL * cw * cl) / (w * l));
+    const floor = MIN_FOOTPRINT_SIDE / Math.min(w, l);
+    const scale = Math.min(fits, Math.max(floor, Math.min(wanted, MAX_GROWTH)));
 
     const cx = leaf.x0 + cell.x0 + cw / 2;
     const cz = leaf.y0 + cell.y0 + cl / 2;
