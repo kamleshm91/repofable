@@ -67,7 +67,7 @@ export interface FileNode {
   language: Language;
   bytes: number;
   sha: string;                // git blob sha
-  loc?: number;               // known after content is loaded
+  loc?: number;               // non-blank lines; known after content is loaded
   parseStatus: ParseStatus;
   symbolCount?: number;       // known after parse or deep scan
   symbols?: SymbolNode[];     // present only after parse
@@ -91,8 +91,8 @@ export interface SymbolNode {
   symbolKind: SymbolKind;
   startLine: number;          // 1-based, inclusive
   endLine: number;            // 1-based, inclusive
-  exported: boolean;
-  params?: string[];          // parameter names
+  exported: boolean;          // JS/TS: has `export`. Python: public by naming convention. Class members: publicly visible
+  params?: string[];          // parameter names (`...rest`, `*args`; Python `self`/`cls` omitted)
   signature?: string;         // first line of the declaration
   doc?: string;               // leading doc comment, trimmed
   complexity?: number;        // optional cyclomatic estimate

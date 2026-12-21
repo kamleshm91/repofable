@@ -3,15 +3,15 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 1 — Repo ingestion (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0` and `phase-1`.
+- **Current phase:** Phase 2 — Parsing (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0`, `phase-1` and `phase-2`.
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 2 — Parsing. Copy tree-sitter grammars (JavaScript, TypeScript, TSX, Python) into `public/wasm`, then write extractors in `src/lib/parser/`.
+- **Next step:** Start Phase 3 — Layout engine. Begin with `hash32`, a seeded PRNG and stable sort helpers in `src/lib/layout/`, with tests.
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
 - [x] Phase 1 — Repo ingestion
-- [ ] Phase 2 — Parsing
+- [x] Phase 2 — Parsing
 - [ ] Phase 3 — Layout engine
 - [ ] Phase 4 — Grey-box town
 - [ ] Phase 5 — Navigation and zoom levels
@@ -33,6 +33,8 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 
 - Phase 1: `src/lib/github/{url,errors,ignore,cache,api,loadRepo,loadFile,http,server}.ts`, `src/lib/model/{language,buildRepoModel,types}.ts`, `src/types/api.ts`, routes `src/app/api/repo/route.ts` and `src/app/api/file/route.ts`. 127 tests in `tests/lib/**` (URL parsing, ignore rules, builder invariants 1-3, cap, loaders with a fake GitHub API, error mapping, FsCache).
 - Decision D-014 logged (cap algorithm, stats semantics, error codes); `data-model.md` and `architecture.md` updated to match.
+- Phase 2: `src/lib/parser/{init,util,ecma,javascript,typescript,python,parseFile,types,index}.ts`, grammars in `public/wasm/` (+ README with provenance). 158 tests total; parser tests in `tests/lib/parser/` use hand-written expectations on `tests/fixtures/samples/*`. Decision D-015 logged.
+- Verified in a real browser bundle (headless Chrome, throwaway page since removed): TS and Python parsed from `/wasm`.
 
 ## In progress
 Nothing.
@@ -50,11 +52,16 @@ Nothing.
 - `src/lib/github/cache.ts`: FsCache has no size limit or eviction. vscode's model is 2.4 MB of JSON. Fine for dev; replace before deploy (Phase 12).
 - No per-IP rate limiting on `/api/*` yet (architecture section 10). Scheduled for Phase 12.
 - Ref-to-SHA lookups are cached for 5 minutes (`REF_TTL_MS` in `loadRepo.ts`), so a new push can take that long to show up.
+- `src/lib/parser/ecma.ts`: `ImportRef.external` is a syntactic guess (see D-015). Python absolute imports of local modules show as external until Phase 11.
+- Parser timing was measured in Node. Headless Chrome froze `performance.now()`, so browser timing is not measured. Check in the real UI from Phase 6.
+- `src/lib/parser/`: nested functions, constants, overload signatures and abstract method signatures are not symbols. `complexity` is not computed.
+- `tests/fixtures/samples/` is excluded from `tsc` and ESLint (`tsconfig.json`, `eslint.config.mjs`) because the files are deliberately incomplete source.
 - Project name: user prompt says "Codeville", docs say "RepoFable" (D-001, Proposed). Using RepoFable.
 - `next.config.ts` has `cacheComponents` and `partialPrefetching` on (from the template). Keep in mind for Phase 1 route handlers.
 
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 2 | Built parser: grammars in public/wasm, JS/TS/TSX/Python extractors, parseFile with fallbacks. 158 tests, 2,000-line parse about 10 ms, verified in a browser bundle (D-015). |
 | 2026-12-21 | 1 | Built ingestion: URL parsing, ignore rules, model builder with cap, cache, Octokit adapter, /api/repo and /api/file. Live-verified on Hello-World, vuejs/core, microsoft/vscode, torvalds/linux. Fixed a cap bug found on vscode (D-014). |
 | 2026-12-21 | 0 | Scaffolded project, deps, scripts, folder structure, types mirror, client-only cube scene. All checks green. |

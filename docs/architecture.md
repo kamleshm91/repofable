@@ -127,6 +127,7 @@ Repos over a hard limit (default 50,000 tree entries), or whose tree GitHub itse
 - Grammar `.wasm` files are copied into `public/wasm` at build time.
 - Parsing must never block the main thread for long. Move to a Web Worker if a file takes over 50 ms.
 - If parsing fails, fall back to a single "room" per file and show the raw source.
+- Measured parse time for a 2,000-line file is about 10 ms, so no worker is used (see D-015). Revisit if a profile in the real UI says otherwise.
 
 ## 10. Security and limits
 - Only public repositories in the MVP.
