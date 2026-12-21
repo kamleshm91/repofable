@@ -105,8 +105,9 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 8: SSAO settings were tuned by eye in software rendering; recheck them on a real GPU.
 
 ## Village rebuild (D-047) - resume here
-- Current: **R0 done, R1 in progress**. Order: R0 audit, R1 planner, R2 roads/ground/water, R3 lighting, R4 buildings, R5 nature/props, R6 life, R7 interiors/code panel, R8 polish.
+- Current: **R0 and R1 done** (planner audit green on 20 / 500 / 3,000 files: 0 violations of all 9 checks; plan 71 / 384 / 2,043 ms, audit 12 / 205 / 2,241 ms, measured in node). **Next: R2** (road meshes, ground, water, plaza). The planner is NOT yet wired into the renderer: the app still shows the legacy layout. Order: R0 audit, R1 planner, R2 roads/ground/water, R3 lighting, R4 buildings, R5 nature/props, R6 life, R7 interiors/code panel, R8 polish.
 - R0 baseline (legacy treemap layout, `npm run audit:legacy`, 20 / 500 / 3,000 files): building-building 1 / 103 / 775; building-road 0 / 20 / 127; prop-in-building 2 / 40 / 268; prop-on-road 19 / 70 / 217; in-water 0 (no water exists); door-unreachable 10 / 479 / 2,921; lamp-gap 5 / 65 / 319; model-scale 67 of 108 models (the kit is about a third of real size); district-buffer 3 / 3 / 6.
+- R1 known limits (be harsh): the layout is a tree of thin streets, so only a small share of the ground is built (the debug PNG shows long bare trunks and big empty land); streets are axis-aligned (organic curves come from R2 splines inside the reserved corridors); no nav graph yet (roads are not split at crossings, the audit joins crossing streets itself); the model-scale audit covers planned footprints only, the 67 legacy GLBs fail until R4; no trees, props, people, animals or vehicles yet (R5, R6); the lamp rule is checked on geometry only, no light is rendered (R3); 3,000-file planning takes about 2 s in node, needs caching or a worker before wiring in.
 - Tools: `npm run audit:world` (new planner; exits 1 on any violation), `npm run audit:legacy`, PNGs in `.cache/audit/`. Scale tests: `tests/lib/scale`. Audit tests: `tests/lib/audit`.
 
 ## Walk-mode program (D-028) - resume here

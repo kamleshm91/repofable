@@ -8,6 +8,7 @@ import {
   pointPolyline,
   pointSegment,
   polylineLength,
+  segSeg,
   segmentObbDistance,
   type Obb,
   type Pt,
@@ -56,11 +57,13 @@ export function runAudit(world: AuditWorld): AuditReport {
   }
   type Seg = { road: AuditRoad; a: Pt; b: Pt };
   const sHash = new SpatialHash<Seg>(32);
+  const allSegs: Seg[] = [];
   for (const road of world.roads) {
     const hw = corridor(road);
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1];
       const b = road.points[i];
+      allSegs.push({ road, a, b });
       sHash.insert({ road, a, b }, Math.min(a.x, b.x) - hw, Math.min(a.z, b.z) - hw, Math.max(a.x, b.x) + hw, Math.max(a.z, b.z) + hw);
     }
   }
@@ -153,10 +156,17 @@ export function runAudit(world: AuditWorld): AuditReport {
     for (const end of [road.points[0], road.points[road.points.length - 1]]) {
       for (const s of sHash.query(end.x - 2, end.z - 2, end.x + 2, end.z + 2)) {
         if (s.road === road) continue;
-        if (pointSegment(end, s.a, s.b).dist <= NODE_TOL + (s.road.width / 2 > 2 ? 0 : 0)) {
+        // a road that ends inside another street's paved corridor is joined to it (door paths end at the carriageway edge)
+        if (pointSegment(end, s.a, s.b).dist <= corridor(s.road) + NODE_TOL) {
           parent[find(index.get(road) as number)] = find(index.get(s.road) as number);
         }
       }
+    }
+  }
+  // streets that cross are joined too (a lane running through a trunk street)
+  for (const s of allSegs) {
+    for (const o of sHash.query(Math.min(s.a.x, s.b.x) - 1, Math.min(s.a.z, s.b.z) - 1, Math.max(s.a.x, s.b.x) + 1, Math.max(s.a.z, s.b.z) + 1)) {
+      if (o.road !== s.road && segSeg(s.a, s.b, o.a, o.b)) parent[find(index.get(s.road) as number)] = find(index.get(o.road) as number);
     }
   }
   let plazaComponent = -1;

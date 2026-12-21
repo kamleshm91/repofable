@@ -245,3 +245,6 @@ export interface WorldState {
 5. No `lot` overlaps another `lot`. No lot lies outside its district (the district whose id is `lot.folderId`).
 6. Every `lot.fileId` and `district.folderId` exists in the `RepoModel`. Every file and every synthetic collection folder has exactly one lot.
 7. Symbol line ranges lie inside the file, and child ranges lie inside the parent range.
+
+## 4b. VillagePlan (R1, `src/types/village.ts`)
+Output of `planVillage(repo)` in `src/lib/village`. Plain JSON, deterministic. Units are meters. Fields: `streets` (polylines with kind main/lane/path/bridge/ford, carriageway width, sidewalk), `plots` and `buildings` (class from `docs/scale.md`, footprint, rotation with the door on local +z, door point, pad height), `districts` (top-level neighbourhoods with character), `props` (lamps, signposts, gate posts, fountain), `buffers` (hedge or wall polylines), `river`, `forest`, `terrain` (5 m heightfield) and `dropped` (must be empty). `LayoutModel` still feeds the orbit view until the planner is wired into the renderer.

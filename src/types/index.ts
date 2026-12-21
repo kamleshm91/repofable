@@ -2,4 +2,4 @@ export type * from "./repo";
 export type * from "./symbols";
 export type * from "./layout";
 export type * from "./world";
-export type * from "./api";
+export type * from "./api";export * from "./village";

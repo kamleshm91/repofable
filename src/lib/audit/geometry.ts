@@ -82,7 +82,7 @@ export function pointSegment(p: Pt, a: Pt, b: Pt): { dist: number; t: number } {
   return { dist: Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t)), t };
 }
 
-function segSeg(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+export function segSeg(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
   const o = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
   const d1 = o(c, d, a);
   const d2 = o(c, d, b);

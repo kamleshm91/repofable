@@ -231,3 +231,7 @@ Consequences: `LayoutModel` stays for the orbit view until the planner is wired 
 
 **D-048 — Scale bible and audit are the gate** · Accepted
 Decision: 1 unit = 1 m (`docs/scale.md`, `src/lib/scale/bible.ts`). `npm run audit:world` (planner) and `npm run audit:legacy` (old layout) check nine rules on three repos (20, 500, 3,000 files) and write a top-down PNG to `.cache/audit/`. Legacy models that fail the scale test are listed in `tests/lib/scale/known-out-of-range.json`; the list may only shrink.
+
+**D-049 — Village planner structure** · Accepted
+Decision: neighbourhoods are comb blocks (a trunk street with plots on both sides, side lanes that cross it, child blocks hanging off the lanes), packed in disjoint rectangles with 8 m (top level) or 6 m gaps, so overlaps are impossible by construction and the occupancy grid and audit prove it. Root files line High Street east and west of the market square, the entry file is the town hall at the east end, top-level folders hang off two wings (north and south). A river band is reserved west of High Street; lanes that cross it become bridges, or fords for narrow lanes. A folder's files past 12 go to side rows. Lamps every 12.5 m (alternating sides), at junctions, bridge ends and around the plaza.
+Consequences: R1 limits (below) are known and logged in docs/progress.md.

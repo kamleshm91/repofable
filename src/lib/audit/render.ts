@@ -29,7 +29,7 @@ export function renderDebug(world: AuditWorld, report: AuditReport, maxSide = 24
     if (ix < 0 || iy < 0 || ix >= width || iy >= height) return;
     const o = (iy * width + ix) * 4;
     const a = (c[3] ?? 255) / 255;
-    for (let k = 0; k < 3; k++) rgba[o + k] = Math.round(rgba[o + k] * (1 - a) + c[k] * a);
+    for (let k = 0; k < 3; k++) rgba[o + k] = Math.round(rgba[o + k] * (1 - a) + (c[k] as number) * a);
   };
   const disc = (p: Pt, r: number, c: Color) => {
     const q = toPx(p);
