@@ -3,14 +3,14 @@
 Update this file at the end of every working session. A fresh Claude Code session should be able to read this file and know exactly where to continue.
 
 ## Current status
-- **Current phase:** Phase 0 — Scaffolding (complete, awaiting "continue")
-- **Status:** Done. Tagged `phase-0`.
+- **Current phase:** Phase 1 — Repo ingestion (complete, awaiting "continue")
+- **Status:** Done. Tagged `phase-0` and `phase-1`.
 - **Last updated:** 2026-12-21
-- **Next step:** Start Phase 1 — Repo ingestion. Begin with `parseRepoUrl` plus tests in `src/lib/github/`.
+- **Next step:** Start Phase 2 — Parsing. Copy tree-sitter grammars (JavaScript, TypeScript, TSX, Python) into `public/wasm`, then write extractors in `src/lib/parser/`.
 
 ## Phase checklist
 - [x] Phase 0 — Scaffolding
-- [ ] Phase 1 — Repo ingestion
+- [x] Phase 1 — Repo ingestion
 - [ ] Phase 2 — Parsing
 - [ ] Phase 3 — Layout engine
 - [ ] Phase 4 — Grey-box town
@@ -31,6 +31,9 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - `src/types/*` mirrors `docs/data-model.md` (full types, not empty stubs).
 - Client-only scene: `src/ui/SceneLoader.tsx` (`next/dynamic`, `ssr: false`) loads `src/world/Scene.tsx` (ground, light, rotating cube).
 
+- Phase 1: `src/lib/github/{url,errors,ignore,cache,api,loadRepo,loadFile,http,server}.ts`, `src/lib/model/{language,buildRepoModel,types}.ts`, `src/types/api.ts`, routes `src/app/api/repo/route.ts` and `src/app/api/file/route.ts`. 127 tests in `tests/lib/**` (URL parsing, ignore rules, builder invariants 1-3, cap, loaders with a fake GitHub API, error mapping, FsCache).
+- Decision D-014 logged (cap algorithm, stats semantics, error codes); `data-model.md` and `architecture.md` updated to match.
+
 ## In progress
 Nothing.
 
@@ -42,10 +45,16 @@ Nothing.
 ## Known issues
 - `package.json`: `three` pinned to 0.187.0 and `@types/node` to ^22, because `postprocessing` peers on `three < 0.188` and vitest 5 needs `@types/node >= 22`. Revisit when upstream relaxes.
 - `THREE.Clock` deprecation warning may appear in dev console. It comes from inside @react-three/fiber, not our code.
+- Rate-limit handling is verified by unit tests with simulated GitHub headers (`tests/lib/github/errors.test.ts`), not against a real rate-limited response.
+- `src/lib/github/url.ts`: a folder link like `/tree/main/src` is read as ref `main/src` and returns NOT_FOUND, because refs can contain slashes.
+- `src/lib/github/cache.ts`: FsCache has no size limit or eviction. vscode's model is 2.4 MB of JSON. Fine for dev; replace before deploy (Phase 12).
+- No per-IP rate limiting on `/api/*` yet (architecture section 10). Scheduled for Phase 12.
+- Ref-to-SHA lookups are cached for 5 minutes (`REF_TTL_MS` in `loadRepo.ts`), so a new push can take that long to show up.
 - Project name: user prompt says "Codeville", docs say "RepoFable" (D-001, Proposed). Using RepoFable.
 - `next.config.ts` has `cacheComponents` and `partialPrefetching` on (from the template). Keep in mind for Phase 1 route handlers.
 
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | 1 | Built ingestion: URL parsing, ignore rules, model builder with cap, cache, Octokit adapter, /api/repo and /api/file. Live-verified on Hello-World, vuejs/core, microsoft/vscode, torvalds/linux. Fixed a cap bug found on vscode (D-014). |
 | 2026-12-21 | 0 | Scaffolded project, deps, scripts, folder structure, types mirror, client-only cube scene. All checks green. |

@@ -73,10 +73,13 @@ Key idea: the town is built from the cheap git tree (paths and sizes). Expensive
 ## 3. API contract
 
 `GET /api/repo?url=<github url>&ref=<optional>`
-→ `200 { repo: RepoModel }` or `4xx/5xx { error: { code, message } }`
+→ `200 { repo: RepoModel }` or `4xx/5xx { error: { code, message, retryAfterSeconds? } }`
+The `X-RepoFable-Cache: hit|miss` response header says whether the model came from the cache. An explicit `ref` param wins over a `/tree/<ref>` in the URL.
+
+Error codes: `INVALID_URL` 400, `INVALID_PARAM` 400, `NOT_FOUND` 404, `PRIVATE_OR_MISSING` 404, `RATE_LIMITED` 429, `TOO_LARGE` 413, `BINARY_FILE` 415, `UPSTREAM_ERROR` 502, `INTERNAL` 500.
 
 `GET /api/file?repo=<repoId>&path=<path>`
-→ `200 { path, language, content, truncated: boolean }`
+→ `200 { path, language, content, truncated: boolean }`. `repoId` must be `github:owner/name@sha`. Content over 500 KB is cut and `truncated` is true. Files over GitHub's 1 MB contents limit return `TOO_LARGE`; binary files return `BINARY_FILE`.
 
 `GET /api/history?repo=<repoId>` (Phase 10)
 → `200 { history: HistoryModel }`
@@ -93,9 +96,11 @@ Responses include the commit SHA so clients and caches key on immutable data.
 ## 5. Ingestion rules
 Ignore by default: `node_modules`, `.git`, `dist`, `build`, `.next`, `coverage`, `vendor`, lock files, minified files, binaries, images, fonts, and files over a size cap (default 500 KB for parsing; still shown as a building if code, but not parsed).
 
-Caps: if a repo exceeds `MAX_FILES` (default 5000), keep the largest files per folder and add a synthetic "collection" building per folder representing the rest. Mark `stats.truncated = true`. Never fail silently.
+Caps: if a repo exceeds `MAX_FILES` (default 5000), keep the largest files per folder and add a synthetic "collection" building per folder representing the rest. Mark `stats.truncated = true`. Never fail silently. See D-014 for the exact algorithm.
 
-Repos over a hard limit (default 50,000 tree entries) return `TOO_LARGE`.
+Oversized files: code over the parse cap is kept as an unparsed building (`skipped_large`); non-code over the cap is dropped.
+
+Repos over a hard limit (default 50,000 tree entries), or whose tree GitHub itself truncated, return `TOO_LARGE`.
 
 ## 6. Determinism
 - Treemap input is sorted by path before layout.

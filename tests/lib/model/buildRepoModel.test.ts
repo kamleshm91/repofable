@@ -160,25 +160,41 @@ describe("buildRepoModel cap", () => {
     const files = nodes.filter((n): n is FileNode => n.kind === "file");
     const synthetic = nodes.filter((n): n is FolderNode => n.kind === "folder" && !!n.synthetic);
 
-    // Fits the budget: kept files plus one placeholder per overflowing folder.
-    expect(files.length + synthetic.length).toBeLessThanOrEqual(10);
+    // Fits the budget and uses all of it: kept files plus one placeholder per overflowing folder.
+    expect(files.length + synthetic.length).toBe(10);
     expect(synthetic.length).toBeGreaterThan(0);
 
-    // Nothing is lost silently: total file count is unchanged.
+    // Nothing is lost silently: total file count and bytes are unchanged.
     expect(m.stats.fileCount).toBe(entries.length);
     expect(m.stats.totalBytes).toBe(entries.reduce((s, e) => s + (e.size ?? 0), 0));
 
-    // In folder a, the survivors are the biggest ones.
-    const keptInA = files.filter((f) => f.path.startsWith("a/")).map((f) => f.bytes);
-    const minKept = Math.min(...keptInA);
-    const droppedInA = 10 - keptInA.length;
-    expect(droppedInA).toBeGreaterThan(0);
-    expect(minKept).toBeGreaterThanOrEqual(100 + droppedInA);
+    // In every folder the survivors are a prefix of its files ranked by size.
+    for (const dir of ["a", "b"]) {
+      const all = entries.filter((e) => e.path.startsWith(`${dir}/`)).map((e) => e.size ?? 0).sort((x, y) => y - x);
+      const keptSizes = files.filter((f) => f.path.startsWith(`${dir}/`)).map((f) => f.bytes).sort((x, y) => y - x);
+      expect(keptSizes).toEqual(all.slice(0, keptSizes.length));
+      const synth = synthetic.find((s) => s.path === `${dir}/__collection__`);
+      expect(synth?.stats.fileCount ?? 0).toBe(all.length - keptSizes.length);
+      if (synth) {
+        expect(synth.name).toBe(`+${synth.stats.fileCount} more`);
+        expect(synth.depth).toBe(2);
+        expect(synth.stats.fileCount).toBeGreaterThanOrEqual(2); // a 1-file placeholder would save nothing
+      }
+    }
+  });
 
-    const synthA = synthetic.find((s) => s.path === "a/__collection__");
-    expect(synthA?.stats.fileCount).toBe(droppedInA);
-    expect(synthA?.name).toBe(`+${droppedInA} more`);
-    expect(synthA?.depth).toBe(2);
+  it("still shows individual files in a repo with thousands of tiny folders", () => {
+    // Regression: a uniform quota once left every file hidden behind placeholders.
+    const many = Array.from({ length: 400 }, (_, i) => [blob(`d${i}/a.ts`, 10 + i), blob(`d${i}/b.ts`, 5), blob(`d${i}/c.ts`, 1)]).flat();
+    const m = buildRepoModel(many, META, { maxFiles: 700 });
+    const nodes = allNodes(m);
+    const files = nodes.filter((n) => n.kind === "file");
+    const synthetic = nodes.filter((n) => n.kind === "folder" && n.synthetic);
+    // 400 placeholders (one per folder) leave exactly 300 slots for the biggest files.
+    expect(files.length).toBe(300);
+    expect(files.length + synthetic.length).toBe(700);
+    expect(m.stats.fileCount).toBe(1200);
+    expectInvariants(m);
   });
 
   it("is deterministic when capped, including size ties", () => {

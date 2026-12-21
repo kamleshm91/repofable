@@ -37,11 +37,11 @@ export interface RepoModel {
 
 export interface RepoStats {
   folderCount: number;
-  fileCount: number;
+  fileCount: number;          // all included files, including those collapsed into synthetic folders
   totalBytes: number;
   languages: Partial<Record<Language, number>>;  // file counts
-  truncated: boolean;         // true if caps were applied
-  skippedCount: number;       // ignored or dropped entries
+  truncated: boolean;         // true if the MAX_FILES cap was applied
+  skippedCount: number;       // entries left out by ignore rules (also submodules and symlinks)
 }
 
 export interface FolderNode {
@@ -52,7 +52,8 @@ export interface FolderNode {
   depth: number;              // root = 0
   children: Array<FolderNode | FileNode>;  // sorted: folders first, then by name
   stats: { fileCount: number; totalBytes: number };
-  synthetic?: boolean;        // true for "collection" folders made by the file cap
+  synthetic?: boolean;        // true for "collection" folders made by the file cap. They have no children;
+                              // their stats describe the files they stand in for
 }
 
 export type ParseStatus = 'unparsed' | 'parsed' | 'unsupported' | 'failed' | 'skipped_large';
@@ -264,7 +265,7 @@ export interface WorldState {
 ## 8. Invariants (enforce in tests)
 1. Every node id is unique within a repo.
 2. `children` ordering is stable: folders first, then files, each sorted by name (case-insensitive, then by raw string for ties).
-3. `folder.stats` equals the sum over all descendants.
+3. `folder.stats` equals the sum over its children (a file counts as 1 and its bytes; a synthetic folder contributes its preset stats).
 4. Layout of the same `RepoModel` always yields byte-identical JSON.
 5. No `lot` overlaps another `lot`. No lot lies outside its district.
 6. Every `lot.fileId` and `district.folderId` exists in the `RepoModel`.

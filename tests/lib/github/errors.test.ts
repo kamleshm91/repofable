@@ -58,6 +58,11 @@ describe("errorResponse", () => {
     expect(await res.json()).toEqual({ error: { code: "RATE_LIMITED", message: "slow down", retryAfterSeconds: 12 } });
   });
 
+  it("rethrows Next.js control-flow errors", () => {
+    const signal = Object.assign(new Error("bail out"), { digest: "DYNAMIC_SERVER_USAGE" });
+    expect(() => errorResponse(signal)).toThrow(signal);
+  });
+
   it("hides details of unexpected errors", async () => {
     const res = errorResponse(new Error("secret path /etc/x"));
     expect(res.status).toBe(500);

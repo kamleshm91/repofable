@@ -10,6 +10,8 @@ export function errorResponse(e: unknown): Response {
     if (e.retryAfterSeconds) headers.set("Retry-After", String(e.retryAfterSeconds));
     return Response.json(body, { status: e.status, headers });
   }
+  // Next.js control-flow errors (prerender bail-outs, redirects) carry a `digest` and must propagate.
+  if (typeof e === "object" && e !== null && typeof (e as { digest?: unknown }).digest === "string") throw e;
   // Unknown failures are logged server-side; details are not leaked to the client.
   console.error("Unhandled API error:", e);
   const body: ApiErrorBody = { error: { code: "INTERNAL", message: "Something went wrong on our side." } };

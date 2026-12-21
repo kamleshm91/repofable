@@ -58,3 +58,8 @@ Consequences: History data modeling is planned from the start (`HistoryModel`), 
 
 **D-013 — Audience (A: explorers/sharers or B: onboarding developers)** · Open
 Decision: Pending. Default to A, keep B possible through search and the code panel. Decide before Phase 8.
+
+**D-014 — File cap algorithm, stats semantics and API error codes (Phase 1)** · Accepted
+Context: `architecture.md` said "keep the largest files per folder, add a synthetic collection per folder". A uniform per-folder quota failed on microsoft/vscode (4,591 folders): it kept 0 files and showed only placeholders.
+Decision: (1) A folder collapses only when at least 2 files are dropped, since a one-file placeholder saves nothing. (2) The largest per-folder quota that fits `MAX_FILES` is found by binary search, then leftover slots go to the biggest dropped files overall (ties by path). Slots used = individual files + placeholders, so the result is exactly `MAX_FILES` when capped. (3) A synthetic folder has no children and carries preset stats; `folder.stats` is the sum over children (invariant 3 reworded in `data-model.md`). `RepoStats.fileCount` counts all included files, collapsed ones included; `skippedCount` counts only ignore-rule, submodule and symlink skips. (4) Added API error codes `INVALID_URL`, `INVALID_PARAM`, `BINARY_FILE`, `UPSTREAM_ERROR`, `INTERNAL` alongside the four listed in `architecture.md`.
+Consequences: vscode becomes 2,794 files + 2,206 placeholders. Layout (Phase 3) must treat synthetic folders as single "collection" lots and must not depend on `fetchedAt`, which changes between fetches of the same SHA.

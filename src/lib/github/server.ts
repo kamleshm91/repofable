@@ -18,9 +18,10 @@ function positiveInt(raw: string | undefined, fallback: number): number {
 
 /** Server-only: reads GITHUB_TOKEN, which must never reach the client bundle. */
 export function getServerContext(): ServerContext {
+  // The cache dir is runtime config, so the turbopackIgnore comment stops Turbopack tracing the project for it.
   ctx ??= {
     api: createOctokitApi({ token: process.env.GITHUB_TOKEN }),
-    cache: new FsCache(resolve(process.cwd(), process.env.CACHE_DIR || ".cache")),
+    cache: new FsCache(resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.CACHE_DIR || ".cache")),
     maxFiles: positiveInt(process.env.MAX_FILES, DEFAULT_MAX_FILES),
   };
   return ctx;

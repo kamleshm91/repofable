@@ -5,8 +5,10 @@ import { RepoError } from "@/lib/github/errors";
 import type { RepoResponse } from "@/types";
 
 export async function GET(request: Request) {
+  // Read outside the try: with Cache Components, touching request.url during prerender
+  // throws a bail-out signal that must reach Next.js, not our error handler.
+  const params = new URL(request.url).searchParams;
   try {
-    const params = new URL(request.url).searchParams;
     const url = params.get("url");
     if (!url) throw new RepoError("INVALID_URL", "Missing the `url` parameter.");
 

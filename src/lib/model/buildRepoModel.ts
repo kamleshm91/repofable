@@ -61,12 +61,12 @@ function collectCandidates(entries: RawTreeEntry[]): { candidates: Candidate[]; 
   return { candidates, skipped };
 }
 
-/**
- * Largest per-folder quota `q` such that keeping the `q` biggest files of every folder,
- * plus one collection placeholder for each folder that overflowed, fits in `maxFiles`.
- */
+/** Slots a folder uses at quota `q`: it only collapses when that saves at least one slot. */
+const slotsAtQuota = (count: number, q: number) => (count <= q + 1 ? count : q + 1);
+
+/** Largest per-folder quota whose total slot usage fits in `maxFiles`. */
 function perFolderQuota(counts: number[], maxFiles: number): number {
-  const cost = (q: number) => counts.reduce((sum, c) => sum + Math.min(c, q) + (c > q ? 1 : 0), 0);
+  const cost = (q: number) => counts.reduce((sum, c) => sum + slotsAtQuota(c, q), 0);
   let lo = 0;
   let hi = Math.max(...counts);
   while (lo < hi) {
@@ -77,6 +77,11 @@ function perFolderQuota(counts: number[], maxFiles: number): number {
   return lo;
 }
 
+/**
+ * Keeps the biggest files of each folder and collapses the rest into one synthetic
+ * placeholder per folder. A uniform quota alone wastes budget when folders vary a lot in
+ * size, so the leftover slots go to the biggest dropped files overall.
+ */
 function applyCap(candidates: Candidate[], maxFiles: number) {
   const byDir = new Map<string, Candidate[]>();
   for (const c of candidates) {
@@ -87,20 +92,49 @@ function applyCap(candidates: Candidate[], maxFiles: number) {
   }
   const quota = perFolderQuota([...byDir.values()].map((l) => l.length), maxFiles);
 
-  const kept: Candidate[] = [];
-  const collapsed = new Map<string, Collapsed>();
+  // Biggest first; path breaks ties so the choice never depends on input order.
+  const bySize = (a: Candidate, b: Candidate) => b.bytes - a.bytes || compareStrings(a.path, b.path);
+  const kept = new Set<Candidate>();
+  const dropped: Candidate[] = [];
+  const remaining = new Map<string, number>();
+  let used = 0;
   for (const [dir, list] of byDir) {
-    if (list.length <= quota) {
-      kept.push(...list);
+    if (list.length <= quota + 1) {
+      list.forEach((c) => kept.add(c));
+      used += list.length;
       continue;
     }
-    // Biggest files stay visible; path breaks ties so the choice is deterministic.
-    const ranked = [...list].sort((a, b) => b.bytes - a.bytes || compareStrings(a.path, b.path));
-    kept.push(...ranked.slice(0, quota));
-    const rest = ranked.slice(quota);
-    collapsed.set(dir, { count: rest.length, bytes: rest.reduce((s, c) => s + c.bytes, 0) });
+    const ranked = [...list].sort(bySize);
+    ranked.slice(0, quota).forEach((c) => kept.add(c));
+    dropped.push(...ranked.slice(quota));
+    remaining.set(dir, list.length - quota);
+    used += quota + 1; // +1 for the placeholder
   }
-  return { kept, collapsed };
+
+  // Spend leftover slots. Re-keeping the last dropped file of a folder removes its
+  // placeholder, so it costs nothing. Within a folder every candidate has the same cost,
+  // so a folder's survivors always remain its biggest files.
+  dropped.sort(bySize);
+  for (const c of dropped) {
+    const dir = parentOf(c.path);
+    const left = remaining.get(dir) ?? 0;
+    const delta = left === 1 ? 0 : 1;
+    if (used + delta > maxFiles) continue;
+    kept.add(c);
+    used += delta;
+    remaining.set(dir, left - 1);
+  }
+
+  const collapsed = new Map<string, Collapsed>();
+  for (const c of dropped) {
+    if (kept.has(c)) continue;
+    const dir = parentOf(c.path);
+    const entry = collapsed.get(dir) ?? { count: 0, bytes: 0 };
+    entry.count += 1;
+    entry.bytes += c.bytes;
+    collapsed.set(dir, entry);
+  }
+  return { kept: candidates.filter((c) => kept.has(c)), collapsed };
 }
 
 function parseStatusFor(language: Language, bytes: number): ParseStatus {
