@@ -7,6 +7,7 @@ import type { LayoutModel, LotLayout } from "@/types";
 import { buildChunkIndex, chunkKey, type Chunk } from "../stream/chunkIndex";
 import { StreamPlanner, type Lod } from "../stream/rings";
 import { TimeSlicer } from "../stream/scheduler";
+import { world } from "./interactions";
 import { walkState, walkStats } from "./state";
 
 /** Milliseconds of chunk work allowed per frame (docs/architecture.md section 13). */
@@ -84,7 +85,9 @@ export function ChunkRenderer({ layout, onLots, glb }: { layout: LayoutModel; on
 
   useFrame(() => {
     const t0 = performance.now();
-    const changes = planner.update(walkState.x, walkState.z, walkState.vx, walkState.vz);
+    // Inside a building the courier stands far from the town: keep it streamed around the door, so leaving shows no pop-in.
+    const inside = world.stage !== null;
+    const changes = inside ? planner.update(world.outside.x, world.outside.z, 0, 0) : planner.update(walkState.x, walkState.z, walkState.vx, walkState.vz);
     walkStats.planMs = performance.now() - t0;
     for (const ch of changes) {
       const key = chunkKey(ch.chunk.cx, ch.chunk.cz);

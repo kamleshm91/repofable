@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useWorldStore } from "@/store/world";
 import { touchInput } from "@/world/walk/input";
+import { interact } from "@/world/walk/interactions";
 import { setSound } from "@/world/walk/sound";
 
 const RADIUS = 52;
@@ -68,10 +70,34 @@ export function WalkOverlay() {
   const [sound, setOn] = useState(false);
   // Rendered only after the town has loaded in the browser, so reading the media query here cannot mismatch server HTML.
   const [touch] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  const prompt = useWorldStore((s) => s.walk.prompt);
+  const inside = useWorldStore((s) => s.walk.inside !== null);
+  const aerial = useWorldStore((s) => s.walk.aerial);
   return (
     <>
+      {prompt && (
+        <button
+          type="button"
+          data-testid="walk-prompt"
+          onClick={interact}
+          className="absolute bottom-32 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-amber-400 bg-white px-5 py-2 text-sm font-semibold text-slate-900 shadow-lg"
+        >
+          <kbd className="mr-2 rounded bg-slate-900 px-1.5 py-0.5 text-xs text-white">F</kbd>
+          {prompt}
+        </button>
+      )}
+      {!inside && (
+        <button
+          type="button"
+          aria-pressed={aerial}
+          onClick={() => useWorldStore.getState().setWalk({ aerial: !aerial })}
+          className="absolute bottom-3 right-32 z-20 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow"
+        >
+          {aerial ? "🚶 Ground view (V)" : "🦅 Aerial view (V)"}
+        </button>
+      )}
       <div className="pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-xs text-slate-900 shadow">
-        WASD walk · Shift run · Space jump · Q/E turn · H wave · C sit · click to walk · drag to look
+        WASD walk · Shift run · Space jump · Q/E turn · F use door or book · V aerial · H wave · C sit · click to walk
       </div>
       <button
         className="absolute bottom-3 right-3 z-20 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow"

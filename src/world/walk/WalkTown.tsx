@@ -23,6 +23,9 @@ import { buildCollision } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
 import { GlbBuildings } from "./GlbBuildings";
+import { InteriorStage } from "./InteriorStage";
+import { world as scene } from "./interactions";
+import { useFocusTeleport } from "./teleport";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
 import { WalkAnimals } from "./WalkAnimals";
@@ -58,7 +61,7 @@ function startPose(layout: LayoutModel) {
   walkState.vx = walkState.vz = 0;
 }
 
-export default function WalkTown({ layout, entries, debug }: Props) {
+export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const plan = useMemo(() => planCamera(layout.bounds, mainDistrict(layout)), [layout]);
   const island = useMemo(() => planIsland(layout.bounds, plan.maxDistance), [layout, plan.maxDistance]);
   const seed = useMemo(() => hash32(layout.repoId), [layout.repoId]);
@@ -83,6 +86,17 @@ export default function WalkTown({ layout, entries, debug }: Props) {
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
   useMemo(() => startPose(layout), [layout]);
+  const inside = useWorldStore((s) => s.walk.inside);
+  useEffect(() => {
+    useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false });
+    scene.stage = null;
+    scene.stageWorld = null;
+    return () => useWorldStore.getState().setWalk({ mode: false, prompt: null, entering: null, inside: null });
+  }, [layout]);
+  useEffect(() => {
+    for (const lot of layout.lots) scene.names.set(lot.fileId, entries.get(lot.fileId)?.name ?? lot.fileId);
+  }, [layout, entries]);
+  useFocusTeleport(layout);
 
   useEffect(() => {
     // Keep the address in step with the player so a shared link reopens at the same spot (docs/architecture.md section 13).
@@ -92,7 +106,7 @@ export default function WalkTown({ layout, entries, debug }: Props) {
       u.searchParams.set("r", walkState.yaw.toFixed(2));
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene };
     return () => window.clearInterval(id);
   }, [debug, island]);
 
@@ -141,7 +155,8 @@ export default function WalkTown({ layout, entries, debug }: Props) {
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} />
       </Suspense>
       <Dust />
-      <Player world={collision} island={island} />
+      <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />
+      <InteriorStage repo={repo} entries={entries} />
       <Effects />
       <QualityGovernor />
     </Canvas>

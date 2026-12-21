@@ -40,6 +40,9 @@ interface WorldStore extends WorldState {
   interior: InteriorLayout | null;
   setInterior: (interior: InteriorLayout | null) => void;
   /** `true` once the user picked a tier (or the URL did): the frame-rate governor then leaves it alone. */
+  /** Walk mode UI state: `prompt` is the interaction on offer ("Enter app.py"), `entering` the file being opened, `inside` the file whose interior the courier is in. */
+  walk: { mode: boolean; prompt: string | null; entering: string | null; inside: string | null; aerial: boolean };
+  setWalk: (patch: Partial<WorldStore["walk"]>) => void;
   qualityLocked: boolean;
   setQuality: (quality: WorldState["quality"], lock: boolean) => void;
   /** "kit" draws the GLB building kit; "box" is the plain grey-box fallback (`?models=box`), kept for weak devices and debugging. */
@@ -64,6 +67,7 @@ const initial = {
   focus: TOWN,
   nav: null,
   interior: null,
+  walk: { mode: false, prompt: null, entering: null, inside: null, aerial: false },
   qualityLocked: false,
   buildingModels: "kit",
   night: false,
@@ -71,7 +75,7 @@ const initial = {
   deps: null,
   showDeps: false,
   reducedMotion: false,
-} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality" | "setBuildingModels">;
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setQuality" | "setBuildingModels">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -84,7 +88,8 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   goUp: () => {
     const { nav, focus } = get();
     if (!nav || focus.kind === "town") return;
-    const up = parentOf(nav, focus);
+    // Walking has no town-level zoom to step back through: closing the panel returns straight to the world.
+    const up = get().walk.mode ? TOWN : parentOf(nav, focus);
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
   setNight: (night) => set({ night }),
@@ -94,6 +99,7 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   setHistory: (history) => set({ history, timeIndex: null }),
   setTimeIndex: (timeIndex) => set({ timeIndex }),
   setInterior: (interior) => set({ interior }),
+  setWalk: (patch) => set((st) => ({ walk: { ...st.walk, ...patch } })),
   setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),
   setBuildingModels: (buildingModels) => set({ buildingModels }),
   selectSymbol: (id) => set({ selectedSymbolId: id }),
@@ -103,5 +109,5 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   },
   setFps: (fps) => set({ fps }),
   // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
-  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, reducedMotion: get().reducedMotion }),
+  reset: () => set({ ...initial, walk: { ...initial.walk, mode: get().walk.mode }, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, reducedMotion: get().reducedMotion }),
 }));

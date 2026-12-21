@@ -14,7 +14,8 @@ import {
 import type { LayoutModel, LotLayout } from "@/types";
 import { assetPath, type AssetLevel } from "../assets";
 import { createTintMaterial, loadGeometry, resolvedGeo } from "./glbKit";
-import { fitScale, pickAsset } from "./buildingKit";
+import { doorWorld, fitScale, pickAsset } from "./buildingKit";
+import { world } from "./interactions";
 import { walkStats } from "./state";
 
 interface Batch {
@@ -53,6 +54,8 @@ class BuildingBatcher {
 
   update(near: LotLayout[], far: LotLayout[]) {
     this.last = { near, far };
+    // Doors of the detailed buildings, for the enter prompt.
+    world.doors = near.flatMap((l) => doorWorld(l, l.fileId === this.hallId) ?? []);
     const groups = new Map<string, LotLayout[]>();
     const add = (lots: LotLayout[], level: AssetLevel) => {
       for (const lot of lots) {

@@ -97,3 +97,35 @@ export const PROP_ASSETS: readonly PropAsset[] = [
   { name: "chicken", tris: 220, width: 0.20, depth: 0.37, height: 0.41 },
 ];
 export const propPath = (name: string) => `/models/${name}.glb`;
+
+/** Door position per building, model space (glTF axes): the `socket_door` empty. The door faces +Z. */
+export const DOORS: Readonly<Record<string, readonly [number, number, number]>> = {
+  "townhouse-a": [-0.50, 0.00, 1.45],
+  "townhouse-b": [-0.50, 0.00, 1.45],
+  "townhouse-c": [-0.50, 0.00, 1.45],
+  "barn-a": [0.00, 0.00, 2.25],
+  "hall-a": [0.00, 0.00, 1.55],
+  "workshop-a": [-0.80, 0.00, 1.35],
+  "library-a": [0.00, 0.00, 1.55],
+  "shop-a": [-0.80, 0.00, 1.25],
+  "cabin-a": [-0.40, 0.00, 1.15],
+  "tower-a": [0.00, 0.00, 1.35],
+  "barn-b": [0.00, 0.00, 2.25],
+  "hall-b": [0.00, 0.00, 1.55],
+  "workshop-b": [-0.80, 0.00, 1.35],
+  "library-b": [0.00, 0.00, 1.55],
+  "shop-b": [-0.80, 0.00, 1.25],
+  "cabin-b": [-0.40, 0.00, 1.15],
+  "tower-b": [0.00, 0.00, 1.35],
+  "barn-c": [0.00, 0.00, 2.25],
+  "hall-c": [0.00, 0.00, 1.55],
+  "workshop-c": [-0.80, 0.00, 1.35],
+  "library-c": [0.00, 0.00, 1.55],
+  "shop-c": [-0.80, 0.00, 1.25],
+  "cabin-c": [-0.40, 0.00, 1.15],
+  "tower-c": [0.00, 0.00, 1.30],
+  "town-hall": [0.00, 0.00, 3.02],
+  "cottage-a": [-0.55, 0.00, 1.25],
+  "cottage-b": [0.00, 0.00, 1.30],
+  "cottage-c": [0.55, 0.00, 1.25],
+};

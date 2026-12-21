@@ -10,6 +10,8 @@ import { dustQueue } from "./Dust";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
 import { playStep } from "./sound";
 import { cutaway } from "./glbKit";
+import { interact, refreshPrompt, world as scene } from "./interactions";
+import { useWorldStore } from "@/store/world";
 import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
 const WALK = 1.9 * PLAYER_SCALE;
@@ -21,7 +23,7 @@ const JUMP_HEIGHT = 0.9 * PLAYER_SCALE;
 const STRIDE = 0.55 * PLAYER_SCALE;
 
 /** Player: keyboard, gamepad, touch stick and click-to-walk; sliding collision; damped third-person camera that stops at walls. */
-export function Player({ world, island }: { world: CollisionWorld; island: IslandPlan }) {
+export function Player({ world, island }: { world: CollisionWorld; island: IslandPlan | null }) {
   const body = useRef<Group>(null);
   const keys = useRef(new Set<string>());
   const camDist = useRef(7 * PLAYER_SCALE);
@@ -39,7 +41,11 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       if (e.code === "Space") jumpQueued.current = true;
       if (e.code === "KeyH" && walkState.jumpT === 0) walkState.emote = "wave";
       if (e.code === "KeyC") walkState.emote = walkState.emote === "sit" ? null : "sit";
-      if (e.code === "KeyF" && walkState.jumpT === 0) walkState.emote = "interact";
+      if (e.code === "KeyF" && walkState.jumpT === 0) {
+        walkState.emote = "interact";
+        interact();
+      }
+      if (e.code === "KeyV" && !useWorldStore.getState().walk.inside) useWorldStore.getState().setWalk({ aerial: !useWorldStore.getState().walk.aerial });
       if (["Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
@@ -141,25 +147,39 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       body.current.rotation.y = walkState.facing;
     }
 
+    const aerial = useWorldStore.getState().walk.aerial && !scene.stage;
     // Camera: behind and above, pulled in by walls, a small FOV kick and a gentle sway while running.
     const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE;
     const fx = -Math.sin(walkState.yaw);
     const fz = -Math.cos(walkState.yaw);
-    const clear = cameraClearance(world, walkState.x, walkState.z, -fx, -fz, wantDist, RADIUS * 2.2, 2.5 * PLAYER_SCALE);
+    const clear = cameraClearance(world, walkState.x, walkState.z, -fx, -fz, wantDist, RADIUS * 2.2, (scene.stage ? 0.9 : 2.5) * PLAYER_SCALE);
     // Pull in fast (never show the inside of a wall), ease back out slowly.
     camDist.current += (clear - camDist.current) * (1 - Math.exp(-(clear < camDist.current ? 18 : 3) * dt));
     const sway = walkState.speed > 1 ? Math.sin(time.current * (walkState.running ? 9 : 6)) * 0.05 * PLAYER_SCALE : 0;
     const rx = Math.cos(walkState.yaw);
     const rz = -Math.sin(walkState.yaw);
-    const tx = walkState.x - fx * camDist.current + rx * sway;
-    const tz = walkState.z - fz * camDist.current + rz * sway;
-    const ty = 4.2 * PLAYER_SCALE * (camDist.current / wantDist * 0.5 + 0.5);
-    const c = 1 - Math.exp(-7 * dt);
+    const back = aerial ? 14 * PLAYER_SCALE : camDist.current;
+    let tx = walkState.x - fx * back + rx * sway;
+    let tz = walkState.z - fz * back + rz * sway;
+    if (scene.stage) {
+      // Indoors the camera never leaves through the doorway or a side wall.
+      const half = scene.stage.bounds.width / 2 - 0.8 * PLAYER_SCALE;
+      tz = Math.min(tz, -0.8 * PLAYER_SCALE);
+      tx = Math.max(scene.stage.exit.x - half, Math.min(scene.stage.exit.x + half, tx));
+    }
+    // Aerial view: high and a little behind, looking down at the courier; still walkable, and the streaming rings stay centred on them.
+    const baseTy = 4.2 * PLAYER_SCALE * (camDist.current / wantDist * 0.5 + 0.5);
+    let ty = aerial ? 34 * PLAYER_SCALE : baseTy;
+    // Indoors the camera stays under the ceiling.
+    if (scene.stage) ty = Math.min(ty, scene.stage.ceilingY - 0.4 * PLAYER_SCALE);
+    const c = scene.snapCamera ? 1 : 1 - Math.exp(-7 * dt);
+    scene.snapCamera = false;
     camera.position.x += (tx - camera.position.x) * c;
     camera.position.y += (ty - camera.position.y) * c;
     camera.position.z += (tz - camera.position.z) * c;
     // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
-    camera.lookAt(walkState.x + fx * 1.6 * PLAYER_SCALE, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * 1.6 * PLAYER_SCALE);
+    camera.lookAt(walkState.x + fx * (aerial ? 0 : 1.6) * PLAYER_SCALE, 1.3 * PLAYER_SCALE + walkState.y * 0.5, walkState.z + fz * (aerial ? 0 : 1.6) * PLAYER_SCALE);
+    refreshPrompt();
     cutaway.cam.value.copy(camera.position);
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
     cutaway.radius.value = 2.2 * PLAYER_SCALE;

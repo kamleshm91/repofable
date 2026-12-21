@@ -86,7 +86,7 @@ export interface Part {
   color: string;
 }
 
-const KIND_TINT: Record<RoomKind, string> = {
+export const KIND_TINT: Record<RoomKind, string> = {
   class: "#d9c6f0",
   method: "#c6dcf5",
   function: "#cdebc9",
@@ -205,7 +205,7 @@ export function roomCountOf(layout: InteriorLayout): number {
   return layout.rooms.filter((r) => r.kind !== "open").length;
 }
 
-function shade(hex: string, factor: number): string {
+export function shade(hex: string, factor: number): string {
   const n = parseInt(hex.slice(1), 16);
   const ch = (shift: number) => Math.round(clamp(((n >> shift) & 255) * factor, 0, 255));
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
