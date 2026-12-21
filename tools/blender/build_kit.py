@@ -262,10 +262,11 @@ def make_awning(stripes=6):
         x0 = -0.5 + i / stripes
         x1 = -0.5 + (i + 1) / stripes
         color = WHITE if i % 2 == 0 else CREAM
-        p.quad((x0, 0.6, 0.0), (x1, 0.6, 0.0), (x1, 0.0, 1.0), (x0, 0.0, 1.0), color)  # sloped cloth
-        p.quad((x0, 0.0, 1.0), (x1, 0.0, 1.0), (x1, -0.12, 1.0), (x0, -0.12, 1.0), color)  # front valance
-    p.tri((-0.5, 0.6, 0.0), (-0.5, 0.0, 1.0), (-0.5, 0.0, 0.0), CREAM)
-    p.tri((0.5, 0.6, 0.0), (0.5, 0.0, 0.0), (0.5, 0.0, 1.0), CREAM)
+        # Wound so the faces point up and out (the first version faced down and was culled from above).
+        p.quad((x0, 0.0, 1.0), (x1, 0.0, 1.0), (x1, 0.6, 0.0), (x0, 0.6, 0.0), color)  # sloped cloth
+        p.quad((x0, -0.12, 1.0), (x1, -0.12, 1.0), (x1, 0.0, 1.0), (x0, 0.0, 1.0), color)  # front valance
+    p.tri((-0.5, 0.6, 0.0), (-0.5, 0.0, 0.0), (-0.5, 0.0, 1.0), CREAM)
+    p.tri((0.5, 0.6, 0.0), (0.5, 0.0, 1.0), (0.5, 0.0, 0.0), CREAM)
     return p, []
 
 
@@ -385,8 +386,9 @@ def make_stall(stripes=6):
     for i in range(stripes):
         x0, x1 = -0.54 + 1.08 * i / stripes, -0.54 + 1.08 * (i + 1) / stripes
         color = "#e5484d" if i % 2 == 0 else "#fff4dc"
-        p.quad((x0, 0.92, -0.3), (x1, 0.92, -0.3), (x1, 0.78, 0.38), (x0, 0.78, 0.38), color)
-        p.quad((x0, 0.78, 0.38), (x1, 0.78, 0.38), (x1, 0.7, 0.38), (x0, 0.7, 0.38), color)
+        # Wound so the canopy faces up and the valance faces front (they used to face down and back, and were culled).
+        p.quad((x0, 0.78, 0.38), (x1, 0.78, 0.38), (x1, 0.92, -0.3), (x0, 0.92, -0.3), color)
+        p.quad((x0, 0.7, 0.38), (x1, 0.7, 0.38), (x1, 0.78, 0.38), (x0, 0.78, 0.38), color)
     return p, ["ground"]
 
 

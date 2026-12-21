@@ -2,7 +2,7 @@ import type { LotLayout } from "@/types";
 
 /** The square is guaranteed at least this much clear ground around its center. */
 export const PLAZA_MIN_RADIUS = 3;
-const PLAZA_RADII = [6, 4.5, PLAZA_MIN_RADIUS];
+const PLAZA_RADII = [9, 7, 5.5, 4.5, PLAZA_MIN_RADIUS];
 const CELL = 20;
 
 /** Distance from a point to an axis-aligned rectangle (0 when inside). */

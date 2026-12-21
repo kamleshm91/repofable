@@ -149,8 +149,8 @@ Every data-driven item has one rule, so a viewer can learn to read it. Placement
 | Item | Rule (source in code: `src/world/decor.ts`, `life.ts`) |
 |---|---|
 | Fountain | One in the square, always. |
-| Market stalls and lamps | Six stalls and twelve lamps ring the square; a lamp at two corners of every district of level 2 or less. |
-| Trees, hedges, fences | Every district is lined with them; a folder named test, tests, spec, specs, `__tests__` or e2e gets only pines. |
+| Market square | The square is as big as the clear ground the layout left (3 to 9 units radius): a fountain, a ring of 4, 6 or 8 stalls facing it (red and cream canopies), and four lamps. One lamp at a corner of each top-level district, and no others. |
+| Trees, hedges, fences | Groves along each district's edges, about one per 44 units: a large tree between two hedge bushes, a hedge row with fence runs, or a pair of large pines. A grove is planted whole or not at all. A folder named test, tests, spec, specs, `__tests__` or e2e gets only pines. |
 | Well | One in each folder named utils, util, utilities, shared, common, lib, helpers, core or internal (shared code). |
 | Flowerbeds | Three in each folder named docs, doc, documentation, examples, example or samples. |
 | Cobblestone roads | The layout's street segments: a pale road with a kerb line either side, on top of the sandy yard of the folder that holds them. Straight only; curves were skipped. |
@@ -192,3 +192,6 @@ Grass is the default ground. The only sand is the layout's street segments (narr
 | Roof height | Archetype pitch times a seeded 0.85 to 1.30. |
 | Cross-gable, dormer, porch | Seeded, only on houses above a size (cross-gable 8 units, dormer 7, porch 6); never on towers, halls, libraries, domes or cones. |
 The grey-box renderer is available with `?models=box`.
+
+## 14. Landmarks (visual overhaul step 6, D-027)
+The entry-point file (the town hall) is drawn as a round keep with a rainbow cone roof, rising through the middle of the hall to at least 16 units above its walls, so it is taller than almost every house. The opening camera aims most of the way from the middle of the hall's top-level district to the tower. The tower stands where the treemap puts the entry file's folder, not at the exact center of the town: the folder rule (a file lives in its own district) outranks centering. The market square is at the free ground nearest the center.

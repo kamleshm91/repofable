@@ -139,6 +139,21 @@ describe("camera", () => {
     expect(mainDistrict({ ...layout, districts: [] }).radius).toBeCloseTo(Math.hypot(400, 200) / 2);
   });
 
+  it("opens on the district that holds the town hall, aimed most of the way to the tower", () => {
+    const d = (path: string, x: number) => ({ folderId: path, path, level: 1, x, z: 0, width: 100, length: 100, tint: 0, label: path });
+    const lot = (x: number) => ({ x, z: 0 }) as never;
+    const layout = {
+      bounds: { width: 400, depth: 200 },
+      districts: [d("a", -100), d("b", 100)],
+      lots: [lot(-100), lot(-90), lot(-80), lot(120)],
+      landmarks: [{ id: "h", kind: "town_hall" as const, x: 130, z: 0 }],
+    };
+    const focus = mainDistrict(layout);
+    expect(focus.x).toBeGreaterThan(100); // pulled toward the tower at 130, though "a" holds more houses
+    expect(focus.x).toBeLessThanOrEqual(130);
+    expect(focus.radius).toBeCloseTo(Math.hypot(100, 100) / 2);
+  });
+
   it("clamps panning to the town", () => {
     const limit = { x: 100, z: 50 };
     expect(clampPan({ x: 10, z: -20 }, limit)).toEqual({ x: 10, z: -20 });

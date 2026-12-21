@@ -93,7 +93,7 @@ export default function Town({ repo, layout, entries, showStats, debug }: TownPr
       <CameraRig plan={plan} layout={layout} />
       <GroundPlane bounds={layout.bounds} maxDistance={plan.maxDistance} />
       <Districts districts={layout.districts} />
-      <Plaza landmarks={layout.landmarks} />
+      <Plaza layout={layout} />
       <Roads roads={layout.roads} />
       <DistrictLabels districts={layout.districts} />
       <Suspense fallback={null}>

@@ -4,9 +4,9 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useWorldStore } from "@/store/world";
 import { BufferGeometry, CanvasTexture, Color, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Object3D, SRGBColorSpace, Shape, ShapeGeometry } from "three";
-import { PLAZA_MIN_RADIUS } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
 import { BEACH_COLOR, GROUND_COLOR, PLAZA_COLOR, districtColor, mixHex } from "./districtColors";
+import { plazaRadius } from "./decor";
 import { planIsland, type IslandPlan } from "./island";
 import { PALETTE } from "./palette";
 import { toonGradient } from "./materials";
@@ -192,12 +192,13 @@ export function Districts({ districts }: { districts: LayoutModel["districts"] }
   );
 }
 
-export function Plaza({ landmarks }: { landmarks: LayoutModel["landmarks"] }) {
-  const square = landmarks.find((l) => l.kind === "square");
+export function Plaza({ layout }: { layout: LayoutModel }) {
+  const square = layout.landmarks.find((l) => l.kind === "square");
+  const radius = useMemo(() => plazaRadius(layout), [layout]);
   if (!square) return null;
   return (
     <mesh position={[square.x, 0.02, square.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={DISTRICT_ORDER + 50}>
-      <circleGeometry args={[PLAZA_MIN_RADIUS, 48]} />
+      <circleGeometry args={[radius, 48]} />
       <meshToonMaterial gradientMap={toonGradient()} color={PLAZA_COLOR} depthWrite={false} />
     </mesh>
   );

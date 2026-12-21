@@ -29,6 +29,8 @@ export function rotateOffset(x: number, z: number, rotationY: number): [number, 
 }
 
 const WHITE = "#ffffff";
+/** Minimum height of the hall's tower above its walls, so it stands out of any neighbourhood. */
+const TOWER_BASE = 16;
 
 /** Every far-view instance of one building: body, roof, and the extras its archetype asks for. */
 export function piecesForLot(lot: LotLayout, index: number, a: Appearance): PieceInstance[] {
@@ -79,9 +81,10 @@ export function piecesForLot(lot: LotLayout, index: number, a: Appearance): Piec
     out.push({ piece: "awning", lot: index, position: [x + dx, 2.3, z + dz], rotationY, scale: [w * 0.7, 1.1, 1.0], color: a.accent });
   }
   if (a.castle) {
-    const side = Math.min(w, l) * 0.28;
-    const [dx, dz] = rotateOffset(0, l / 2 - side / 2 - 0.3, rotationY);
-    out.push({ piece: "castle_tower", lot: index, position: [x + dx, h, z + dz], rotationY, scale: [side * 1.15, 3.4 + side * 1.3, side * 1.15], color: WHITE });
+    // The entry point is the town's landmark: a round keep with a rainbow cone roof rising through the middle of the hall,
+    // taller than any house around it.
+    const side = Math.min(w, l) * 0.8;
+    out.push({ piece: "castle_tower", lot: index, position: [x, h * 0.6, z], rotationY, scale: [side, TOWER_BASE + side * 2 + h * 0.4, side], color: WHITE });
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { PLAZA_MIN_RADIUS, hash32 } from "@/lib/layout";
+import { clamp } from "@/lib/layout/random";
 import type { LayoutModel } from "@/types";
 import type { DecorPiece } from "./kit";
 import { PALETTE } from "./palette";
@@ -49,11 +50,30 @@ class Grid<T> {
   }
 }
 
+export const PLAZA_MAX_RADIUS = 9;
+
+/**
+ * The market square's radius: the clear ground the layout left around the square (it guarantees at least
+ * PLAZA_MIN_RADIUS), up to PLAZA_MAX_RADIUS, with half a unit to spare so stalls never touch a house.
+ */
+export function plazaRadius(layout: Pick<LayoutModel, "lots" | "landmarks">): number {
+  const square = layout.landmarks.find((l) => l.kind === "square");
+  if (!square) return PLAZA_MIN_RADIUS;
+  let nearest = Infinity;
+  for (const lot of layout.lots) {
+    const dx = Math.max(Math.abs(square.x - lot.x) - lot.width / 2, 0);
+    const dz = Math.max(Math.abs(square.z - lot.z) - lot.length / 2, 0);
+    nearest = Math.min(nearest, Math.hypot(dx, dz));
+  }
+  return clamp(Math.floor((nearest - 0.5) * 2) / 2, PLAZA_MIN_RADIUS, PLAZA_MAX_RADIUS);
+}
+
 /** Plan the town's scenery. `budget` caps the count so a low tier stays light; lamps and stalls are kept first. */
 export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "landmarks">, budget: number): DecorItem[] {
   if (budget <= 0) return [];
   const square = layout.landmarks.find((l) => l.kind === "square");
-  const plaza = square ? { x: square.x, z: square.z, r: PLAZA_MIN_RADIUS + 1 } : null;
+  const market = plazaRadius(layout);
+  const plaza = square ? { x: square.x, z: square.z, r: market + 1 } : null;
 
   const lots = new Grid<{ x: number; z: number; r: number }>();
   for (const lot of layout.lots) {
@@ -77,19 +97,24 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
   const scenery: Array<{ rank: number; item: DecorItem }> = [];
 
   if (plaza) {
-    const r = PLAZA_MIN_RADIUS;
-    // The square's fountain: the town's meeting place, always there.
-    props.push({ piece: "fountain", x: plaza.x, z: plaza.z, rotationY: 0, scale: [r * 0.9, r * 0.5, r * 0.9], color: WHITE });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      props.push({ piece: "lamp", x: plaza.x + Math.cos(a) * (r + 0.6), z: plaza.z + Math.sin(a) * (r + 0.6), rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
+    const r = market;
+    // The market square: a fountain in the middle, a ring of stalls facing it (more of them in a bigger square) and four lamp posts.
+    const fountain = r * 0.55;
+    props.push({ piece: "fountain", x: plaza.x, z: plaza.z, rotationY: 0, scale: [fountain, fountain * 0.55, fountain], color: WHITE });
+    for (let i = 0; i < 4; i++) {
+      const a = ((i + 0.5) / 4) * Math.PI * 2;
+      props.push({ piece: "lamp", x: plaza.x + Math.cos(a) * (r - 0.3), z: plaza.z + Math.sin(a) * (r - 0.3), rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
     }
-    for (let i = 0; i < 6; i++) {
-      const a = ((i + 0.5) / 6) * Math.PI * 2;
-      const x = plaza.x + Math.cos(a) * r * 0.55;
-      const z = plaza.z + Math.sin(a) * r * 0.55;
+    const stalls = r >= 7 ? 8 : r >= 4.5 ? 6 : 4;
+    // Sized from the room around the ring, so neighbouring stalls never overlap.
+    const spacing = (2 * Math.PI * r * 0.66) / stalls;
+    const size = clamp(Math.min(r * 0.55, spacing * 0.85), 2.2, 4.5);
+    for (let i = 0; i < stalls; i++) {
+      const a = (i / stalls) * Math.PI * 2;
+      const x = plaza.x + Math.cos(a) * r * 0.66;
+      const z = plaza.z + Math.sin(a) * r * 0.66;
       // A stall's front (+z) faces the middle of the square.
-      props.push({ piece: "stall", x, z, rotationY: Math.atan2(plaza.x - x, plaza.z - z), scale: [4.2, 3.4, 4.2], color: WHITE });
+      props.push({ piece: "stall", x, z, rotationY: Math.atan2(plaza.x - x, plaza.z - z), scale: [size, size * 0.8, size], color: WHITE });
     }
   }
 
@@ -138,35 +163,60 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
       [x1, z1, x0, z1],
       [x0, z1, x0, z0],
     ];
+    const pinesOnly = TEST_FOLDERS.has(name);
+    // Scenery comes in groves, a few per district edge instead of a tree every few steps: one big tree with hedge
+    // bushes beside it, a hedge row with a fence run, or a pair of big pines. Every grove is seeded by its district and edge.
     edges.forEach(([ax, az, bx, bz], e) => {
       const len = Math.hypot(bx - ax, bz - az);
-      const steps = Math.floor(len / 8);
-      for (let i = 0; i <= steps; i++) {
-        const id = `${d.path}#${e}.${i}`;
-        const t = steps === 0 ? 0.5 : (i + (unit(`${id}#j`) - 0.5) * 0.5) / steps;
-        const x = ax + (bx - ax) * Math.min(1, Math.max(0, t));
-        const z = az + (bz - az) * Math.min(1, Math.max(0, t));
+      if (len < 14) return;
+      const ux = (bx - ax) / len;
+      const uz = (bz - az) / len;
+      const count = Math.max(1, Math.round(len / 44));
+      for (let g = 0; g < count; g++) {
+        const id = `${d.path}#${e}.${g}`;
+        const t = (g + 0.5 + (unit(`${id}#j`) - 0.5) * 0.4) / count;
+        const cx = ax + (bx - ax) * t;
+        const cz = az + (bz - az) * t;
         const roll = unit(id);
-        const size = 0.8 + unit(`${id}#s`) * 0.6;
-        const color = PALETTE.foliage[hash32(`${id}#c`) % PALETTE.foliage.length];
-        let item: DecorItem;
-        const pinesOnly = TEST_FOLDERS.has(name);
-        if (pinesOnly || (roll >= 0.45 && roll < 0.65)) item = { piece: "tree_pine", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [3 * size, 5.6 * size, 3 * size], color: PALETTE.foliage[3] };
-        else if (roll < 0.45) item = { piece: "tree_round", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [3.6 * size, 4.2 * size, 3.6 * size], color };
-        else if (roll < 0.9) item = { piece: "bush", x, z, rotationY: unit(`${id}#r`) * 6.28, scale: [2.4 * size, 1.9 * size, 2.4 * size], color };
-        else item = { piece: "fence", x, z, rotationY: Math.atan2(-(bz - az), bx - ax), scale: [4, 1.6, 1], color: WHITE };
-        if (free(x, z, item.piece === "fence" ? 2 : item.scale[0] / 2, d.level)) scenery.push({ rank: hash32(id), item });
+        const rank = hash32(id);
+        const turn = unit(`${id}#r`) * 6.28;
+        // Returns whether the item found room. A grove's companions are only planted if its main item did, so nothing stands alone.
+        const add = (item: DecorItem, radius: number): boolean => {
+          if (!free(item.x, item.z, radius, d.level)) return false;
+          scenery.push({ rank, item });
+          return true;
+        };
+        const big = 1.5 + unit(`${id}#s`) * 0.6;
+        const foliage = PALETTE.foliage[hash32(`${id}#c`) % PALETTE.foliage.length];
+        const pine = (dx: number, size: number): DecorItem => ({ piece: "tree_pine", x: cx + ux * dx, z: cz + uz * dx, rotationY: turn, scale: [3 * size, 5.6 * size, 3 * size], color: PALETTE.foliage[3] });
+        const bush = (dx: number, size = 1): DecorItem => ({ piece: "bush", x: cx + ux * dx, z: cz + uz * dx, rotationY: turn + dx, scale: [2.6 * size, 2 * size, 2.6 * size], color: foliage });
+        if (pinesOnly || roll >= 0.8) {
+          if (add(pine(-2.2, big * 0.9), 2.2)) {
+            add(pine(2.4, big * 0.8), 2);
+            if (!pinesOnly) add(bush(0, 1.1), 1.4);
+          }
+        } else if (roll < 0.55) {
+          // A copse: a large round tree between two hedge bushes.
+          if (add({ piece: "tree_round", x: cx, z: cz, rotationY: turn, scale: [3.6 * big, 4.2 * big, 3.6 * big], color: foliage }, (3.6 * big) / 2)) {
+            add(bush(-4.4 * big * 0.6), 1.3);
+            add(bush(4.4 * big * 0.6), 1.3);
+          }
+        } else {
+          // A hedge row with a fence run beside it.
+          if (add(bush(0, 1.3), 1.3)) {
+            add(bush(-2.4, 1.3), 1.3);
+            add(bush(2.4, 1.3), 1.3);
+            for (const side of [-1, 1]) {
+              const fx = cx + ux * side * 6.4;
+              const fz = cz + uz * side * 6.4;
+              add({ piece: "fence", x: fx, z: fz, rotationY: Math.atan2(-(bz - az), bx - ax), scale: [4, 1.6, 1], color: WHITE }, 2);
+            }
+          }
+        }
       }
     });
-    // A lamp post at the corners of the larger districts.
-    if (d.level <= 2) {
-      for (const [x, z] of [
-        [x0, z0],
-        [x1, z1],
-      ] as const) {
-        if (free(x, z, 1.5, d.level)) props.push({ piece: "lamp", x, z, rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
-      }
-    }
+    // Just a few lamp posts: one at a corner of each top-level district.
+    if (d.level === 1 && free(x0, z0, 1.5, d.level)) props.push({ piece: "lamp", x: x0, z: z0, rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
   }
 
   // Thin the trees by a stable hash rank, so a smaller budget is always a subset of a bigger one.

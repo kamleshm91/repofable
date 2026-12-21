@@ -288,4 +288,59 @@ describe("decor", () => {
     const big = new Set(planDecor(layout, 4000).map((i) => `${i.piece}@${i.x},${i.z}`));
     for (const i of planDecor(layout, 1500)) expect(big.has(`${i.piece}@${i.x},${i.z}`)).toBe(true);
   });
+
+  it("builds a market square: a fountain, a ring of stalls clear of it, and only four lamps there", async () => {
+    const { planDecor, plazaRadius, PLAZA_MAX_RADIUS } = await import("@/world/decor");
+    const square = layout.landmarks.find((l) => l.kind === "square")!;
+    const r = plazaRadius(layout);
+    expect(r).toBeGreaterThanOrEqual(3);
+    expect(r).toBeLessThanOrEqual(PLAZA_MAX_RADIUS);
+    const items = planDecor(layout, 6000);
+    const near = (i: { x: number; z: number }) => Math.hypot(i.x - square.x, i.z - square.z) <= r;
+    const fountain = items.filter((i) => i.piece === "fountain");
+    expect(fountain).toHaveLength(1);
+    const stalls = items.filter((i) => i.piece === "stall");
+    expect(stalls.length).toBeGreaterThanOrEqual(4);
+    for (const st of stalls) {
+      const d = Math.hypot(st.x - square.x, st.z - square.z);
+      expect(d - st.scale[0] / 2, "stall clear of the fountain").toBeGreaterThan(fountain[0].scale[0] / 2);
+      expect(d + st.scale[0] / 2, "stall inside the square").toBeLessThanOrEqual(r + 1e-6);
+    }
+    expect(items.filter((i) => i.piece === "lamp" && near(i))).toHaveLength(4);
+  });
+
+  it("keeps lamps few (the square's four plus one per top-level district) and trees large", async () => {
+    const { planDecor } = await import("@/world/decor");
+    const items = planDecor(layout, 6000);
+    const topLevel = layout.districts.filter((d) => d.level === 1).length;
+    expect(items.filter((i) => i.piece === "lamp").length).toBeLessThanOrEqual(4 + topLevel);
+    for (const t of items.filter((i) => i.piece === "tree_round")) expect(t.scale[0]).toBeGreaterThanOrEqual(5.4 - 1e-9);
+    for (const t of items.filter((i) => i.piece === "tree_pine")) expect(t.scale[0]).toBeGreaterThanOrEqual(3.5);
+  });
+
+  it("groups hedges with trees: bushes come next to a tree, a fence run, or another bush", async () => {
+    const { planDecor } = await import("@/world/decor");
+    const items = planDecor(layout, 6000);
+    const bushes = items.filter((i) => i.piece === "bush");
+    expect(bushes.length).toBeGreaterThan(0);
+    const others = items.filter((i) => i.piece !== "lamp" && i.piece !== "stall");
+    const lonely = bushes.filter((b) => !others.some((o) => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 7));
+    expect(lonely.length / bushes.length).toBeLessThan(0.2);
+  });
+});
+
+describe("landmark tower", () => {
+  it("draws the entry point as a tall tower in the middle of its hall, taller than 95% of the houses", () => {
+    const { layout, entries } = town(largeRepo);
+    const hall = layout.lots.find((l) => l.style.archetype === "hall")!;
+    const a = appearanceOf(entries.get(hall.fileId)!, hall);
+    expect(a.castle).toBe(true);
+    const tower = piecesForLot(hall, 0, a).find((p) => p.piece === "castle_tower")!;
+    expect([tower.position[0], tower.position[2]]).toEqual([hall.x, hall.z]);
+    const top = tower.position[1] + tower.scale[1];
+    // Above all but the very tallest files (a ten-floor tower file can outgrow anything).
+    const tops = layout.lots.filter((l) => l !== hall).map((l) => l.height + appearanceOf(entries.get(l.fileId)!, l).roofHeight).sort((x, y) => x - y);
+    expect(top).toBeGreaterThan(tops[Math.floor(tops.length * 0.95)]);
+    expect(tower.scale[1]).toBeGreaterThan(12);
+  });
 });
