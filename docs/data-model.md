@@ -248,3 +248,6 @@ export interface WorldState {
 
 ## 4b. VillagePlan (R1, `src/types/village.ts`)
 Output of `planVillage(repo)` in `src/lib/village`. Plain JSON, deterministic. Units are meters. Fields: `streets` (polylines with kind main/lane/path/bridge/ford, carriageway width, sidewalk), `plots` and `buildings` (class from `docs/scale.md`, footprint, rotation with the door on local +z, door point, pad height), `districts` (top-level neighbourhoods with character), `props` (lamps, signposts, gate posts, fountain), `buffers` (hedge or wall polylines), `river`, `forest`, `terrain` (5 m heightfield) and `dropped` (must be empty). `LayoutModel` still feeds the orbit view until the planner is wired into the renderer.
+
+## Town plan (G1)
+`TownPlan`, `RoadEdge`, `TownBlock`, `TownBuilding`, `TownProp`, `Coast` live in `src/lib/town/types.ts` (render-side plan, not part of `RepoModel`). World frame: x east, z south (sea at +z), y up; a door faces (sin rotationY, cos rotationY).

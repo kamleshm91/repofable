@@ -57,6 +57,12 @@ export interface AuditWorld {
   models: AuditModel[];
   /** The village's own nav-graph polylines, drawn in the debug image when present. */
   nav?: Pt[][];
+  /** The street graph (junction nodes and straight edges): checked for connection and dead ends. */
+  graph?: { nodes: Array<{ id: string; x: number; z: number }>; edges: Array<{ id: string; a: string; b: string }> };
+  /** Door aprons (clear rectangles in front of doors), each tied to its building. */
+  aprons?: Array<Obb & { buildingId: string }>;
+  /** Sea: z of the waterline at x; nothing but the pier may stand at or beyond it. */
+  coast?: { shoreZ: (x: number) => number; margin: number };
   /** Why a check cannot be run on this world (a legacy world has no water, for instance). */
   notes: string[];
 }
@@ -70,7 +76,9 @@ export type CheckId =
   | "door-unreachable"
   | "lamp-gap"
   | "model-scale"
-  | "district-buffer";
+  | "district-buffer"
+  | "road-graph"
+  | "door-apron";
 
 export interface Violation {
   check: CheckId;
