@@ -22,7 +22,7 @@ import { Tooltip } from "./Tooltip";
 import { MapOverlay } from "./MapOverlay";
 import { Minimap } from "./Minimap";
 import { WalkOverlay } from "./WalkOverlay";
-import { TownLoader, VillageLoader, WalkLoader } from "./TownLoader";
+import { CoastTownLoader, TownLoader, VillageLoader, WalkLoader } from "./TownLoader";
 
 type State =
   | { phase: "idle"; url: string; ref: string; error: string | null }
@@ -58,7 +58,7 @@ const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
 
 function readParams() {
   const p = new URLSearchParams(window.location.search);
-  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", walk: p.get("walk") === "1", village: p.get("village") === "1", quality: p.get("quality"), models: p.get("models") };
+  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", walk: p.get("walk") === "1", village: p.get("village") === "1", town: p.get("town") === "1", quality: p.get("quality"), models: p.get("models") };
 }
 
 export function Explorer() {
@@ -197,7 +197,7 @@ export function Explorer() {
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
   useEscapeUp();
   const panelOpen = useWorldStore((s) => fileOf(s.focus) !== null);
-  const flags = typeof window === "undefined" ? { stats: false, debug: false, walk: false, village: false } : readParams();
+  const flags = typeof window === "undefined" ? { stats: false, debug: false, walk: false, village: false, town: false } : readParams();
 
   if (state.phase === "idle") return <Landing key={state.url + state.ref + (state.error ?? "")} initialUrl={state.url} initialRef={state.ref} error={state.error} onSubmit={submit} />;
 
@@ -209,6 +209,16 @@ export function Explorer() {
         <button type="button" onClick={back} className="rounded-md px-3 py-1 text-sm underline">
           Cancel
         </button>
+      </div>
+    );
+  }
+
+  if (flags.town) {
+    return (
+      <div className="relative h-full w-full">
+        <SceneBoundary onBack={back}>
+          <CoastTownLoader repo={state.repo} />
+        </SceneBoundary>
       </div>
     );
   }

@@ -1,4 +1,3 @@
-import type { VillageBuilding, VillageProp } from "@/types";
 import { hash32 } from "../layout/random";
 import { emptyMesh, mergeMeshes, type MeshData } from "./meshes";
 
@@ -7,8 +6,23 @@ import { emptyMesh, mergeMeshes, type MeshData } from "./meshes";
  * so roads, plots and scale can be judged. R4 replaces them with the real kit (this file is then deleted).
  */
 
-const PLASTER = [[0.93, 0.87, 0.74], [0.9, 0.8, 0.62], [0.82, 0.74, 0.6], [0.94, 0.9, 0.82], [0.78, 0.68, 0.56]];
-const ROOFS = [[0.55, 0.22, 0.16], [0.42, 0.3, 0.24], [0.3, 0.32, 0.36], [0.6, 0.3, 0.18]];
+/** Footprint and height of a stand-in building (the village and the town plan both feed this). */
+export interface PlaceholderBuilding {
+  fileId: string;
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  l: number;
+  height: number;
+  storeys: number;
+  cls: string;
+  rotationY: number;
+}
+
+// Mediterranean pastels: ochre, coral, cream, sky blue, sage; terracotta and a few glazed roofs
+const PLASTER = [[0.92, 0.74, 0.42], [0.9, 0.5, 0.4], [0.96, 0.91, 0.78], [0.55, 0.74, 0.88], [0.66, 0.78, 0.6], [0.93, 0.8, 0.7]];
+const ROOFS = [[0.72, 0.31, 0.2], [0.78, 0.38, 0.22], [0.66, 0.27, 0.18], [0.82, 0.45, 0.26], [0.2, 0.5, 0.6]];
 
 type V3 = [number, number, number];
 
@@ -29,7 +43,7 @@ function addQuad(m: MeshData, a: V3, b: V3, c: V3, d: V3, color: V3): void {
 }
 
 /** A walled box with a gable roof (ridge along local z) and a door on the +z face, in local coordinates, then placed. */
-export function placeholderBuilding(b: VillageBuilding): MeshData {
+export function placeholderBuilding(b: PlaceholderBuilding): MeshData {
   const m = emptyMesh();
   m.colors = [];
   const h = hash32(b.fileId);
@@ -79,12 +93,12 @@ export function placeholderBuilding(b: VillageBuilding): MeshData {
   return m;
 }
 
-export function placeholderBuildings(buildings: readonly VillageBuilding[]): MeshData {
+export function placeholderBuildings(buildings: readonly PlaceholderBuilding[]): MeshData {
   return mergeMeshes(buildings.map(placeholderBuilding));
 }
 
 /** Lamp post: a 3.5 m iron post with a lantern box. */
-export function lampPosts(lamps: readonly VillageProp[], groundY: (x: number, z: number) => number): MeshData {
+export function lampPosts(lamps: ReadonlyArray<{ x: number; z: number }>, groundY: (x: number, z: number) => number): MeshData {
   const parts: MeshData[] = [];
   for (const l of lamps) {
     const m = emptyMesh();

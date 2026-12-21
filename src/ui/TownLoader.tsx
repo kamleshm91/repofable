@@ -19,3 +19,9 @@ export const VillageLoader = dynamic(() => import("@/world/village/VillageScene"
   ssr: false,
   loading: () => <div className="grid h-full w-full place-items-center bg-sky-100 text-sm text-slate-600">Planning the village…</div>,
 });
+
+/** The coastal-hillside town plan (G1 onward): `planTown` drawn over the new coast terrain. Opened with ?town=1. */
+export const CoastTownLoader = dynamic(() => import("@/world/town/TownScene"), {
+  ssr: false,
+  loading: () => <div className="grid h-full w-full place-items-center bg-sky-100 text-sm text-slate-600">Planning the town…</div>,
+});
