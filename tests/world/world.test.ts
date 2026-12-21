@@ -189,7 +189,7 @@ describe("labels", () => {
         }
       }
     }
-  });
+  }, 30_000); // about 2 s alone, but the suite runs files in parallel
 
   it("handles deep and narrow districts", () => {
     const repo = buildRepoModel(

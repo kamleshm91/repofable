@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BufferGeometry, Color, InstancedMesh, Material, MeshToonMaterial, Object3D } from "three";
+import { BoxGeometry, BufferGeometry, Color, InstancedMesh, Material, MeshToonMaterial, Object3D } from "three";
 import { toonGradient } from "./materials";
 import { useWorldStore } from "@/store/world";
 import type { LotLayout } from "@/types";
@@ -12,7 +12,7 @@ import { GROUND_COLOR } from "./districtColors";
 import { facadeFor, selectNear } from "./facade";
 import { lotsInTheWay } from "./interiorLayout";
 import { useKit } from "./kit";
-import { createKitMaterial } from "./materials";
+import { createKitMaterial, createToonMaterial } from "./materials";
 import { fileOf, isInFocus } from "./navigation";
 import { PALETTE } from "./palette";
 import { hour } from "./daynight";
@@ -161,6 +161,48 @@ const FALLBACK = { kind: "file", language: null, ext: "" } as const;
  * about a dozen draw calls however many files there are. Only the bodies react to the pointer.
  */
 export function Buildings({ lots, entries }: { lots: readonly LotLayout[]; entries: Map<string, TownEntry> }) {
+  const models = useWorldStore((s) => s.buildingModels);
+  return models === "box" ? <GreyBoxBuildings lots={lots} entries={entries} /> : <KitBuildings lots={lots} entries={entries} />;
+}
+
+const GREY_WALL = "#c9c9c9";
+const GREY_ROOF = "#8a8a8a";
+
+/**
+ * The plain fallback (`?models=box`): one grey box per lot, with a flatter box on top for the roof, in two draw calls.
+ * It needs no GLB, so it is the way to check the town if the kit fails or a device is too weak for it. Same hover, click, fade and history behaviour.
+ */
+function GreyBoxBuildings({ lots, entries }: { lots: readonly LotLayout[]; entries: Map<string, TownEntry> }) {
+  const box = useMemo(() => new BoxGeometry(1, 1, 1), []);
+  const material = useMemo(() => createToonMaterial(), []);
+  useEffect(
+    () => () => {
+      box.dispose();
+      material.dispose();
+    },
+    [box, material],
+  );
+  const { bodies, roofs } = useMemo(() => {
+    const bodies: PieceInstance[] = [];
+    const roofs: PieceInstance[] = [];
+    lots.forEach((lot, i) => {
+      bodies.push({ piece: "body", lot: i, position: [lot.x, lot.height / 2, lot.z], rotationY: lot.rotationY, scale: [lot.width, lot.height, lot.length], color: GREY_WALL });
+      const rh = Math.min(lot.width, lot.length) * 0.25;
+      roofs.push({ piece: "roof_flat", lot: i, position: [lot.x, lot.height + rh / 2, lot.z], rotationY: lot.rotationY, scale: [lot.width * 1.04, rh, lot.length * 1.04], color: GREY_ROOF });
+    });
+    return { bodies, roofs };
+  }, [lots]);
+  const { hidden, lit, time, links } = useVisibility(lots, entries);
+  useEffect(() => () => useWorldStore.getState().clearHoverIf(null), [lots]);
+  return (
+    <group>
+      <PieceMesh geometry={box} material={material} instances={bodies} lots={lots} hidden={hidden} lit={lit} time={time} links={links} interactive />
+      <PieceMesh geometry={box} material={material} instances={roofs} lots={lots} hidden={hidden} lit={lit} time={time} links={links} />
+    </group>
+  );
+}
+
+function KitBuildings({ lots, entries }: { lots: readonly LotLayout[]; entries: Map<string, TownEntry> }) {
   const kit = useKit();
   const material = useMemo(() => createKitMaterial(), []);
   useEffect(() => () => material.dispose(), [material]);

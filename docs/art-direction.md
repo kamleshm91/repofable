@@ -181,3 +181,13 @@ Bridges are arches, not roads on the ground, so they cross districts without cut
 
 ## 12. Ground and water (visual overhaul, D-027)
 Grass is the default ground. The only sand is the layout's street segments (narrow paths) and the plaza. The town stands on a finite rounded island with a sandy rim, in water (`#6EC6E8`) with a pale shore ring; the water runs out into fog that matches the sky's horizon color, so there is no hard horizon line. Camera: 25 degree lens, town view locked to a 50 degree tilt, opening on the main district.
+
+## 13. Building variety (visual overhaul step 4, D-027)
+| Rule | Source |
+|---|---|
+| Roof color | 55% the language tone (JS yellow, TS blue, TSX purple, Python teal, other red), 45% a seeded red, blue, orange or yellow. |
+| Wall color | Cream plaster for about 75%, a warm pastel for the rest; docs stay blue-white and collections rose. |
+| Roof shape | The layout's shape, except `flat`, which is drawn as a gable (hip for libraries). |
+| Roof height | Archetype pitch times a seeded 0.85 to 1.30. |
+| Cross-gable, dormer, porch | Seeded, only on houses above a size (cross-gable 8 units, dormer 7, porch 6); never on towers, halls, libraries, domes or cones. |
+The grey-box renderer is available with `?models=box`.

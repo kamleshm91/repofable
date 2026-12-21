@@ -42,6 +42,9 @@ interface WorldStore extends WorldState {
   /** `true` once the user picked a tier (or the URL did): the frame-rate governor then leaves it alone. */
   qualityLocked: boolean;
   setQuality: (quality: WorldState["quality"], lock: boolean) => void;
+  /** "kit" draws the GLB building kit; "box" is the plain grey-box fallback (`?models=box`), kept for weak devices and debugging. */
+  buildingModels: "kit" | "box";
+  setBuildingModels: (models: "kit" | "box") => void;
   setHover: (id: string, x: number, y: number) => void;
   /** Clears hover only if it still points at `id`, so a late "pointer out" cannot erase a newer hover. */
   clearHoverIf: (id: string | null) => void;
@@ -62,12 +65,13 @@ const initial = {
   nav: null,
   interior: null,
   qualityLocked: false,
+  buildingModels: "kit",
   night: false,
   history: null,
   deps: null,
   showDeps: false,
   reducedMotion: false,
-} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality">;
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setHistory" | "setTimeIndex" | "setNight" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setQuality" | "setBuildingModels">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -91,6 +95,7 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   setTimeIndex: (timeIndex) => set({ timeIndex }),
   setInterior: (interior) => set({ interior }),
   setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),
+  setBuildingModels: (buildingModels) => set({ buildingModels }),
   selectSymbol: (id) => set({ selectedSymbolId: id }),
   setHover: (id, x, y) => set({ hoverId: id, pointer: { x, y } }),
   clearHoverIf: (id) => {
@@ -98,5 +103,5 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   },
   setFps: (fps) => set({ fps }),
   // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
-  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked, night: get().night, reducedMotion: get().reducedMotion }),
+  reset: () => set({ ...initial, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, reducedMotion: get().reducedMotion }),
 }));

@@ -55,7 +55,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - Phase 8 verified in headless Chrome: flask and vscode render with the new look (screenshots read); windows and doors appear when zoomed in (873 windows and 75 doors for 75 houses); draw calls on `low` are 61 for flask and 164 for the 5,000-building vscode town (budget 300), 414k triangles for vscode; the governor, with no tier chosen, fell from high to medium to low under software rendering and then held 17 fps; a manual choice stays locked; no console errors. The Phase 1 to 7 tests pass unchanged.
 
 ## In progress
-**Visual overhaul (D-027), seven steps from the owner, one commit each.** Done: 1 camera, 2 lot fill, 3 ground and water (screenshots in `docs/img/overhaul-*.png`). Stopped for the owner's review after step 3, as agreed. Next: 4 GLB models by archetype (instanced, with the grey-box renderer kept behind a quality flag), 5 materials and light (N8AO), 6 landmarks and decor, 7 UI fixes (History, Share link, Save PNG buttons; search placeholder).
+**Visual overhaul (D-027), seven steps from the owner, one commit each.** Done: 1 camera, 2 lot fill, 3 ground and water, 4 building models (screenshots in `docs/img/overhaul-*.png`). Next: 5 materials and light (N8AO), 6 landmarks and decor, 7 UI fixes (History, Share link, Save PNG buttons; search placeholder).
 
 ## Blockers and open questions
 - Audience: explorers/sharers (A) or onboarding developers (B)? Decide before Phase 8.
@@ -107,6 +107,7 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-21 | overhaul 4 | Kit extended (dormer, porch), chunky gable-first roofs, seeded roof, wall and size variety, cross-gables, dormers and porches, `?models=box` grey-box fallback. 350 tests (D-027). |
 | 2026-12-21 | overhaul 1-3 | Camera (FOV 25, locked 50 degree tilt, frames the main district), lot fill (70% of tile, min footprint, snapshots regenerated), grass ground with sand paths only, rounded island, water, fog to sky horizon. 350 tests (D-027). |
 | 2026-12-21 | 8 | Decided audience A (D-013). Installed Blender, scripted an 11-piece GLB kit with baked AO, rebuilt buildings as instanced kit pieces with palette colors, near-detail windows and doors, sky, lights, SSAO and bloom, quality tiers with a frame-rate governor. 300 tests; draw calls 61 (flask) and 164 (vscode) on low; FPS targets need real hardware (D-021). |
 | 2026-12-21 | 7 | Added interiors: dollhouse of floors (classes) and rooms (symbols) from real parse data, room focus level, room hover and click, camera framing, open room for files without symbols, pagination of big floors, dispose check over 100 cycles. 285 tests (D-020). |

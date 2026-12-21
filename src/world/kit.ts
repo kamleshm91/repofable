@@ -10,7 +10,7 @@ export type KitPiece = PieceName | DecorPiece | "animal" | "cloud" | "scaffold" 
 
 export type Kit = Record<KitPiece, BufferGeometry>;
 
-const NAMES: KitPiece[] = ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "castle_tower", "window", "door", "tree_round", "tree_pine", "bush", "fence", "lamp", "stall", "well", "fountain", "flowerbed", "animal", "cloud", "scaffold"];
+const NAMES: KitPiece[] = ["body", "roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome", "chimney", "awning", "castle_tower", "dormer", "porch", "window", "door", "tree_round", "tree_pine", "bush", "fence", "lamp", "stall", "well", "fountain", "flowerbed", "animal", "cloud", "scaffold"];
 
 /** Geometry of every kit piece from the GLB built by tools/blender/build_kit.py. Suspends while loading. */
 export function useKit(): Kit {

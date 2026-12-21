@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { layoutRepo } from "@/lib/layout";
-import { appearanceOf, roofColorFor, wallColorFor } from "@/world/appearance";
+import { appearanceOf, drawnRoof, roofColorFor, wallColorFor } from "@/world/appearance";
 import { MAX_WINDOWS_PER_LOT, facadeFor } from "@/world/facade";
 import { LANGUAGE_ROOF, PALETTE } from "@/world/palette";
 import { ROOF_PIECE, groupByPiece, piecesForLot, rotateOffset, type PieceName } from "@/world/pieces";
@@ -35,7 +35,8 @@ describe("appearance", () => {
     const { layout, entries } = town(largeRepo);
     for (const lot of layout.lots) {
       const a = appearanceOf(entries.get(lot.fileId)!, lot);
-      expect(a.roofShape).toBe(lot.style.roofStyle);
+      expect(a.roofShape).toBe(drawnRoof(lot.style.roofStyle, lot.style.archetype));
+      expect(a.roofShape).not.toBe("flat"); // a flat roof renders as an open box, so the town never draws one
       expect(a.awning).toBe(lot.style.archetype === "shop");
       expect(a.castle).toBe(lot.style.archetype === "hall");
       expect(a.roofHeight).toBeGreaterThan(0);
@@ -44,18 +45,25 @@ describe("appearance", () => {
     }
   });
 
-  it("colors roofs by language so a district's mix is readable from above", () => {
+  it("colors just over half the roofs by language, the rest cheerful red, blue, orange or yellow", () => {
     const base = { kind: "file" as const };
+    const cheerful = new Set<string>([0, 1, 2, 6].map((i) => PALETTE.roofTones[i]));
     for (const [language, index] of Object.entries(LANGUAGE_ROOF)) {
-      const colors = new Set(Array.from({ length: 60 }, (_, i) => roofColorFor({ ...base, language: language as never }, `f${i}`)));
-      expect(colors.has(PALETTE.roofTones[index])).toBe(true);
-      expect(colors.size).toBeLessThanOrEqual(2);
+      const colors = Array.from({ length: 400 }, (_, i) => roofColorFor({ ...base, language: language as never }, `f${i}`));
+      const own = colors.filter((c) => c === PALETTE.roofTones[index]).length / colors.length;
+      expect(own).toBeGreaterThan(0.5); // the language tone stays the biggest group
+      for (const c of colors) expect(c === PALETTE.roofTones[index] || cheerful.has(c)).toBe(true);
+      expect(new Set(colors).size).toBeGreaterThanOrEqual(3);
     }
   });
 
-  it("keeps walls cream plaster, with docs blue-white and collections rose", () => {
+  it("keeps walls mostly cream plaster with some warm pastels, docs blue-white and collections rose", () => {
     const plaster = new Set<string>(PALETTE.plaster);
-    for (let i = 0; i < 40; i++) expect(plaster.has(wallColorFor({ kind: "file", language: "python", ext: "py" }, `f${i}`))).toBe(true);
+    const walls = Array.from({ length: 400 }, (_, i) => wallColorFor({ kind: "file", language: "python", ext: "py" }, `f${i}`));
+    const share = walls.filter((c) => plaster.has(c)).length / walls.length;
+    expect(share).toBeGreaterThan(0.6);
+    expect(share).toBeLessThan(0.9);
+    for (const c of walls) expect(plaster.has(c) || (PALETTE.wallPastels as readonly string[]).includes(c)).toBe(true);
     expect(wallColorFor({ kind: "file", language: "typescript", ext: "md" }, "x")).toBe(PALETTE.wallPastels[2]);
     expect(wallColorFor({ kind: "collection", language: null, ext: "" }, "x")).toBe(PALETTE.wallPastels[1]);
   });
@@ -78,8 +86,16 @@ describe("pieces", () => {
     const all = layout.lots.flatMap((lot, i) => piecesForLot(lot, i, appearanceOf(entries.get(lot.fileId)!, lot)));
     const groups = groupByPiece(all);
     expect(groups.get("body")).toHaveLength(layout.lots.length);
+    // Every lot has one main roof; cross-gables, dormers and porches add more roof_gable pieces.
+    const extras = layout.lots.reduce((n, lot) => {
+      const a = appearanceOf(entries.get(lot.fileId)!, lot);
+      return n + (a.crossGable ? 1 : 0) + (a.dormer ? 1 : 0) + (a.porch ? 1 : 0);
+    }, 0);
     const roofs = (["roof_gable", "roof_hip", "roof_cone", "roof_flat", "roof_dome"] as PieceName[]).reduce((n, k) => n + (groups.get(k)?.length ?? 0), 0);
-    expect(roofs).toBe(layout.lots.length);
+    expect(roofs).toBe(layout.lots.length + extras);
+    expect(groups.get("dormer")?.length ?? 0).toBe(layout.lots.filter((lot) => appearanceOf(entries.get(lot.fileId)!, lot).dormer).length);
+    expect(extras).toBeGreaterThan(0); // the seeded variation does show up in a big town
+    expect(groups.get("roof_flat")).toBeUndefined();
     for (const inst of all) {
       expect(inst.scale.every((s) => s > 0 && Number.isFinite(s))).toBe(true);
       expect(inst.color).toMatch(/^#[0-9a-f]{6}$/i);

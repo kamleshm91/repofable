@@ -201,6 +201,25 @@ def make_roof_dome(rings=3, sides=8):
     return p, ["walls"]
 
 
+def make_dormer():
+    """A small window box (walls only; the town adds a roof_gable over it so it takes the roof color). Front face at z=0, running back to z=-1 into the roof slope it sits on."""
+    p = Piece("dormer")
+    box(p, -0.5, 0.5, 0, 0.55, -1, 0, WHITE, bottom=False)
+    box(p, -0.3, 0.3, 0.1, 0.46, 0, 0.03, GLASS, bottom=False)  # window
+    box(p, -0.03, 0.03, 0.1, 0.46, 0.03, 0.05, WHITE, bottom=False)  # mullion
+    return p, []
+
+
+def make_porch():
+    """A front porch without its roof: stone step, two timber posts and a beam. Runs from the wall (z=0) out to z=1; the town adds a roof_gable on the beam at y=0.72."""
+    p = Piece("porch")
+    box(p, -0.5, 0.5, 0, 0.05, 0, 1, STONE)
+    for sx in (-1, 1):
+        box(p, sx * 0.44 - 0.04, sx * 0.44 + 0.04, 0.05, 0.7, 0.88, 0.96, TIMBER)
+    box(p, -0.5, 0.5, 0.66, 0.72, 0, 1.0, TIMBER, bottom=True)  # beam under the canopy
+    return p, []
+
+
 def make_chimney():
     p = Piece("chimney")
     box(p, -0.35, 0.35, 0, 0.85, -0.35, 0.35, "#9c8f84")
@@ -529,7 +548,7 @@ def ao_for(bm, occluder_names, strength=AO_STRENGTH):
 def main():
     out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "kit.glb"
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall, make_well, make_fountain, make_flowerbed, make_animal, make_cloud, make_scaffold]
+    builders = [make_body, make_roof_gable, make_roof_hip, make_roof_cone, make_roof_flat, make_roof_dome, make_chimney, make_window, make_door, make_dormer, make_porch, make_awning, make_castle_tower, make_tree_round, make_tree_pine, make_bush, make_fence, make_lamp, make_stall, make_well, make_fountain, make_flowerbed, make_animal, make_cloud, make_scaffold]
     for build in builders:
         piece, occluders = build()
         finish(piece, occluders)

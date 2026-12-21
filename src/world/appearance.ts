@@ -22,23 +22,36 @@ export interface Appearance {
   chimney: boolean;
   awning: boolean;
   castle: boolean;
+  /** A small gabled window on the front slope of a gable roof. */
+  dormer: boolean;
+  /** A second gable crossing the main one, the classic cottage silhouette. */
+  crossGable: boolean;
+  /** A gabled porch over the front door. */
+  porch: boolean;
 }
 
-/** Roof height as a share of the shorter footprint side, by archetype: barns are low and wide, cabins steep. */
+/** Roof the town draws for a layout roof style: "flat" would be an open box seen from above, so it becomes a gable (a hip for libraries). */
+export function drawnRoof(style: RoofShape, archetype: Archetype): RoofShape {
+  if (style !== "flat") return style;
+  return archetype === "library" ? "hip" : "gable";
+}
+
+/** Roof height as a share of the shorter footprint side, by archetype: chunky gables, barns lowest and cabins steepest. */
 const PITCH: Record<Archetype, number> = {
-  cottage: 0.55,
-  townhouse: 0.45,
+  cottage: 0.7,
+  townhouse: 0.6,
   tower: 1.1,
-  barn: 0.35,
-  hall: 0.4,
-  workshop: 0.3,
-  library: 0.35,
-  shop: 0.3,
-  cabin: 0.6,
+  barn: 0.5,
+  hall: 0.5,
+  workshop: 0.55,
+  library: 0.5,
+  shop: 0.55,
+  cabin: 0.8,
 };
 
+const HOUSES: ReadonlySet<Archetype> = new Set(["cottage", "townhouse", "workshop", "shop", "cabin", "barn"]);
+
 const CHIMNEY_ALWAYS: ReadonlySet<Archetype> = new Set(["cottage", "cabin", "workshop"]);
-const FLAT_PARAPET = 0.6;
 
 const unit = (seed: string) => (hash32(seed) % 10_000) / 10_000;
 
@@ -47,15 +60,20 @@ export function wallColorFor(entry: Pick<TownEntry, "kind" | "language" | "ext">
   if (entry.kind === "collection") return wallPastels[1]; // collections are rose, apart from every language
   // Docs lean toward cool blue-white, as art-direction says, whatever their language field is.
   if (["md", "mdx", "rst", "txt"].includes(entry.ext)) return wallPastels[2];
+  // A quarter of the houses take a warm pastel, so streets are not all one cream.
+  if (unit(`${id}#wallpick`) < 0.25) return [wallPastels[0], wallPastels[1], wallPastels[3], wallPastels[4]][hash32(`${id}#pastel`) % 4];
   return plaster[hash32(`${id}#wall`) % plaster.length];
 }
 
-/** Roof color: the language's tone, with a fifth of the files taking the next tone for variety that still reads as one group. */
+/** The cheerful roof colors of the reference: red, blue, orange, yellow. */
+const CHEERFUL = [0, 1, 2, 6] as const;
+
+/** Roof color: the language's tone for just over half the files, so a district's mix still reads; the rest take a cheerful red, blue, orange or yellow. */
 export function roofColorFor(entry: Pick<TownEntry, "kind" | "language">, id: string): string {
   const tones = PALETTE.roofTones;
   if (entry.kind === "collection") return tones[2];
   const base = LANGUAGE_ROOF[entry.language ?? "other"] ?? 0;
-  return unit(`${id}#roof`) < 0.2 ? tones[(base + 1) % tones.length] : tones[base];
+  return unit(`${id}#roof`) < 0.55 ? tones[base] : tones[CHEERFUL[hash32(`${id}#tone`) % CHEERFUL.length]];
 }
 
 export function appearanceOf(entry: Pick<TownEntry, "kind" | "language" | "ext">, lot: LotLayout): Appearance {
@@ -65,19 +83,26 @@ export function appearanceOf(entry: Pick<TownEntry, "kind" | "language" | "ext">
   const accentIndex = Math.floor(unit(`${id}#accent`) * PALETTE.roofTones.length);
   const side = Math.min(lot.width, lot.length);
 
-  let roofHeight = Math.max(1.8, side * PITCH[archetype] * 1.35);
-  if (roofStyle === "flat") roofHeight = FLAT_PARAPET;
-  if (roofStyle === "dome") roofHeight = Math.max(1.5, side * 0.45);
-  if (roofStyle === "cone") roofHeight = Math.max(roofHeight, side * 0.9);
+  const roofShape = drawnRoof(roofStyle, archetype);
+  // Each house's roof is a little taller or squatter than its neighbours' (seeded by the file id).
+  const jitter = 0.85 + unit(`${id}#pitch`) * 0.45;
+  let roofHeight = Math.max(2, side * PITCH[archetype] * 1.2 * jitter);
+  if (roofShape === "dome") roofHeight = Math.max(1.5, side * 0.45);
+  if (roofShape === "cone") roofHeight = Math.max(roofHeight, side * 0.9);
 
-  const sloped = roofStyle === "gable" || roofStyle === "hip";
+  const sloped = roofShape === "gable" || roofShape === "hip";
+  const house = HOUSES.has(archetype);
+  const gable = roofShape === "gable" && house;
   return {
     wall: wallColorFor(entry, id),
     roof,
     accent: PALETTE.roofTones[accentIndex],
-    roofShape: roofStyle,
+    roofShape,
     roofHeight,
-    chimney: roofStyle !== "dome" && roofStyle !== "cone" && (CHIMNEY_ALWAYS.has(archetype) || (sloped && unit(`${id}#chimney`) < 0.3)),
+    dormer: gable && side >= 7 && unit(`${id}#dormer`) < 0.4,
+    crossGable: gable && side >= 8 && unit(`${id}#cross`) < 0.3,
+    porch: house && archetype !== "barn" && side >= 6 && unit(`${id}#porch`) < 0.45,
+    chimney: roofShape !== "dome" && roofShape !== "cone" && (CHIMNEY_ALWAYS.has(archetype) || (sloped && unit(`${id}#chimney`) < 0.3)),
     awning: archetype === "shop",
     castle: archetype === "hall",
   };

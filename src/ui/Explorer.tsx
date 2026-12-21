@@ -55,7 +55,7 @@ const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
 
 function readParams() {
   const p = new URLSearchParams(window.location.search);
-  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", quality: p.get("quality") };
+  return { repo: p.get("repo"), ref: p.get("ref"), stats: p.get("stats") === "1", debug: p.get("debug") === "1", quality: p.get("quality"), models: p.get("models") };
 }
 
 export function Explorer() {
@@ -161,7 +161,8 @@ export function Explorer() {
     };
     useWorldStore.getState().setReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     // The tier is chosen once per visit: from ?quality=, else from the device. The frame-rate governor may lower it later.
-    const { quality } = readParams();
+    const { quality, models } = readParams();
+    useWorldStore.getState().setBuildingModels(models === "box" ? "box" : "kit");
     if (isQuality(quality)) useWorldStore.getState().setQuality(quality, true);
     else useWorldStore.getState().setQuality(pickInitialQuality({ width: window.innerWidth, touch: navigator.maxTouchPoints > 0, cores: navigator.hardwareConcurrency || 4 }), false);
     sync();
