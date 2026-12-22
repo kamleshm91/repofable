@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { layoutRepo } from "@/lib/layout";
-import { LOT_FILL, MIN_FOOTPRINT_SIDE } from "@/lib/layout/layoutRepo";
+import { LOT_FILL, MARKET_MARGIN, marketRadiusFor, MIN_FOOTPRINT_SIDE } from "@/lib/layout/layoutRepo";
 import { footprintSide } from "@/lib/layout/style";
 import { buildRepoModel } from "@/lib/model/buildRepoModel";
 import type { RepoModel } from "@/types";
@@ -117,13 +117,30 @@ describe("lot fill", () => {
 });
 
 describe("landmarks", () => {
-  it("places the town square on clear ground near the center", () => {
-    for (const make of [tinyRepo, mediumRepo, largeRepo]) {
+  // D-098: the market square has a field of its own, near the middle of the town; streets run round it, never through it.
+  it("gives the town square its own field near the centre, clear of every street and house", () => {
+    for (const make of [smallRepo, tinyRepo, mediumRepo, largeRepo]) {
       const layout = layoutRepo(make());
       const sq = layout.landmarks.find((l) => l.kind === "square");
-      expect(sq).toBeDefined();
-      const limit = 0.2 * Math.min(layout.bounds.width, layout.bounds.depth);
-      expect(Math.hypot(sq?.x ?? 1e9, sq?.z ?? 1e9)).toBeLessThanOrEqual(limit);
+      expect(sq?.radius).toBeDefined();
+      const { x, z, radius = 0 } = sq ?? { x: 0, z: 0 };
+      expect(radius).toBeGreaterThanOrEqual(10);
+      expect(radius).toBeLessThanOrEqual(marketRadiusFor(layout.lots.length));
+      if (make !== smallRepo) expect(Math.hypot(x, z)).toBeLessThanOrEqual(0.3 * Math.min(layout.bounds.width, layout.bounds.depth));
+      for (const r of layout.roads)
+        for (let i = 1; i < r.points.length; i++) {
+          const a = r.points[i - 1];
+          const b = r.points[i];
+          const ex = b.x - a.x;
+          const ez = b.z - a.z;
+          const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+          expect(Math.hypot(a.x + ex * t - x, a.z + ez * t - z) - r.width / 2).toBeGreaterThanOrEqual(radius + MARKET_MARGIN - 1e-6);
+        }
+      for (const l of layout.lots) {
+        const dx = Math.max(Math.abs(x - l.x) - l.width / 2, 0);
+        const dz = Math.max(Math.abs(z - l.z) - l.length / 2, 0);
+        expect(Math.hypot(dx, dz)).toBeGreaterThan(radius + MARKET_MARGIN);
+      }
     }
   });
 

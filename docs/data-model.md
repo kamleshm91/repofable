@@ -173,7 +173,8 @@ export interface RoadSegment {
 export interface Landmark {
   id: string;
   kind: 'square' | 'town_hall' | 'well' | 'fountain';
-  x: number; z: number;                        // square: nearest free ground to the center, at least 3 units clear
+  x: number; z: number;                        // square: centre of the market's own field (D-098)
+  radius?: number;                             // square only: radius of its paved circle, clear of every street and house
   refId?: string;                              // e.g. entry point file id
 }
 

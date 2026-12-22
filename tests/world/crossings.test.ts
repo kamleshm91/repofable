@@ -8,7 +8,8 @@ import { largeRepo, mediumRepo } from "../fixtures/repos";
 describe("townspeople wait for the lights", () => {
   for (const [name, make] of [["medium", mediumRepo], ["large", largeRepo]] as const) {
     const layout = layoutRepo(make());
-    const folk = planVillagers(layout, 70);
+    // Enough walkers that a few dozen cross on zebras whatever the town (it has only so many signalled junctions).
+    const folk = planVillagers(layout, 200);
     const crossing = folk.filter((v) => v.crossings?.length);
 
     it(`${name}: routes through signalled junctions cross on the zebras`, () => {
@@ -50,7 +51,7 @@ describe("townspeople wait for the lights", () => {
     });
 
     it(`${name}: a walker's position depends on the time alone`, () => {
-      const again = planVillagers(layout, 70).filter((v) => v.crossings?.length);
+      const again = planVillagers(layout, 200).filter((v) => v.crossings?.length);
       const v = crossing[0];
       const w = again[0];
       // Asked in a different order (forward, then back in time), the answer is the same.

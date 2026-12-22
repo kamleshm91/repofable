@@ -1,5 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
-import { roadProfile } from "@/lib/vehicles/profile";
+import { footpathOffset, roadProfile } from "@/lib/vehicles/profile";
 import { signalLight, type Light } from "@/lib/vehicles/signals";
 import type { LayoutModel, RoadSegment } from "@/types";
 import { plazaRadius } from "./decor";
@@ -283,7 +283,15 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
       const along = (r: RoadSegment) => r.id === a.roadId || raw.some((b) => b.roadId === r.id && b.ux * a.ux + b.uz * a.uz > 0.94);
       return onOwn && others.every((r) => along(r) || r.points.every((p, i) => i === 0 || segDistance(zx, zz, r.points[i - 1], p) > roadProfile(r.width).carriage / 2 + 0.3));
     });
-    const signal = clean && (mains >= 2 || (arms.length >= 4 && mains >= 1)) && arms.every((a) => a.room > a.stop + 1.5);
+    // Walkers along every crossing street's footpath must meet the stripes: where a much narrower street crosses the same arm as a wide
+    // one, its footpath ends short of the stripes (placed for the wide one), so the corner gives way instead.
+    const reach = arms.every((a) =>
+      arms.every((b) => {
+        const sin = Math.abs(a.ux * b.uz - a.uz * b.ux);
+        return b === a || b.roadId === a.roadId || sin < 0.7 || footpathOffset(b.width) / sin > a.zebra - ZEBRA_DEPTH / 2 - ZEBRA_REACH;
+      }),
+    );
+    const signal = clean && reach && (mains >= 2 || (arms.length >= 4 && mains >= 1)) && arms.every((a) => a.room > a.stop + 1.5);
     out.push({ id, x: h.x, z: h.z, arms, kind: arms.length >= 4 ? "cross" : "tee", signal, offset: hash32(id) % 26 });
   }
   // A hamlet gives way at every corner; a town signals only as many junctions as its size warrants, the busiest first (most and widest

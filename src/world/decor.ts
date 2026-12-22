@@ -60,6 +60,8 @@ export const PLAZA_MAX_RADIUS = 22;
 export function plazaRadius(layout: Pick<LayoutModel, "lots" | "landmarks">): number {
   const square = layout.landmarks.find((l) => l.kind === "square");
   if (!square) return PLAZA_MIN_RADIUS;
+  // A town laid out with a market field (D-098) says how big its square is.
+  if (square.radius !== undefined) return square.radius;
   let nearest = Infinity;
   for (const lot of layout.lots) {
     const dx = Math.max(Math.abs(square.x - lot.x) - lot.width / 2, 0);

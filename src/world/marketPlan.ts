@@ -61,6 +61,10 @@ export interface MarketPlan {
 /** Stall size, world units: counter width, depth front to back, and the awning height. */
 export const STALL = { w: 5.2, d: 3.4, h: 4.9 } as const;
 const BACK_GAP = 0.7;
+/** A street this far beyond the square's rim (its field's lawn and a little more) gets a way into the square facing it. */
+const APPROACH = 10;
+/** Half the width of such a way in. */
+const GATE_HALF = 2.6;
 const STALL_GAP = 1.6;
 const AWNINGS = ["#E0402C", "#2F78E0", "#1FB5A8", "#9A4FBF", "#FF9A1F", "#3FAE4A", "#E85A9B"] as const;
 const SHIRTS = ["#E0602C", "#3A7BD5", "#2BAE8E", "#9A4FBF", "#E8B53A", "#D9466E", "#5C8A3A"] as const;
@@ -117,6 +121,27 @@ function findEntrances(layout: Pick<LayoutModel, "roads" | "bounds">, cx: number
         else out.push({ angle, half });
       }
     }
+  }
+  // A square in its own field (D-098) has streets running past, not into it: a way in faces each of them, from its pavement across the
+  // field's lawn margin, as wide as a footpath and a half.
+  for (const road of townStreets(layout)) {
+    if (road.kind === "bridge") continue;
+    let best = { d: Infinity, x: 0, z: 0 };
+    for (let i = 1; i < road.points.length; i++) {
+      const a = road.points[i - 1];
+      const b = road.points[i];
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((cx - a.x) * ex + (cz - a.z) * ez) / (ex * ex + ez * ez || 1)));
+      const x = a.x + ex * t;
+      const z = a.z + ez * t;
+      const d = Math.hypot(x - cx, z - cz);
+      if (d < best.d) best = { d, x, z };
+    }
+    if (best.d - road.width / 2 > r + APPROACH) continue;
+    const angle = Math.atan2(best.z - cz, best.x - cx);
+    const half = Math.asin(Math.min(1, GATE_HALF / Math.max(1, r - STALL.d / 2)));
+    if (!out.some((e) => gap(e.angle, angle) < e.half + half)) out.push({ angle, half });
   }
   // Merge entrances that overlap into one wider opening (as angular intervals).
   const iv = out.map((e) => ({ lo: wrap(e.angle) - e.half, hi: wrap(e.angle) + e.half })).sort((p, q) => p.lo - q.lo);

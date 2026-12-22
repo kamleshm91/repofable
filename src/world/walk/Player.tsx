@@ -48,6 +48,11 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   const free = useRef({ active: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 50 });
   /** A Space press is remembered until the next frame, so a quick tap on a slow frame is not lost. */
   const jumpQueued = useRef(false);
+  // Shot scripts (?debug=1) set the camera's pitch and zoom here, within the same limits as the mouse and wheel.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("debug")) return;
+    (window as unknown as { __walkCam: unknown }).__walkCam = { set: (p: number, z: number) => ((pitch.current = clampPitch(p)), (zoom.current = clampZoom(z))) };
+  }, []);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {

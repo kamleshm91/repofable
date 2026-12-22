@@ -71,6 +71,8 @@ export interface Landmark {
   kind: "square" | "town_hall" | "well" | "fountain";
   x: number;
   z: number;
+  /** The square only: radius of its paved circle, inside the market's own field (D-098). */
+  radius?: number;
   refId?: string;
 }
 

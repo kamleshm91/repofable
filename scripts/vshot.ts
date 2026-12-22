@@ -26,6 +26,12 @@ void (async () => {
     }, process.env.CRUISER);
     await page.waitForTimeout(1500);
   }
+  if (process.env.CAM) {
+    // CAM=pitch,zoom: a raised view (pitch up to 1.25, zoom up to 1.9).
+    const [p, z] = process.env.CAM.split(",").map(Number);
+    await page.evaluate(([pp, zz]) => (window as unknown as { __walkCam: { set: (p: number, z: number) => void } }).__walkCam.set(pp, zz), [p, z]);
+    await page.waitForTimeout(2500);
+  }
   if (process.env.BOARD) {
     // Stand by the nearest street name board (or, with BOARD=plaque, the nearest house number), looking at it.
     await page.evaluate((what) => {
