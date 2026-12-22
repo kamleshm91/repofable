@@ -224,6 +224,8 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
             if (!free(item.x, item.z, radius, d.level)) return false;
             const r = reach(item);
             for (const o of placedScenery.at(item.x, item.z)) if (o.grove !== id && Math.hypot(item.x - o.x, item.z - o.z) < o.r + r + 0.4) return false;
+            // The strip beside a street holds lamps, benches and flower beds (about 4.1 units off the kerb line): canopies and hedges stay off it.
+            for (const rd of roadDiscs.at(item.x, item.z)) if (Math.hypot(item.x - rd.x, item.z - rd.z) < rd.r + 3.2 + r * 0.6) return false;
             return true;
           };
           const add = (item: DecorItem, radius: number): boolean => {

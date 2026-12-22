@@ -44,6 +44,9 @@ interface View {
   parked: ParkedSpec | null;
   dust: number;
   phase: number;
+  /** Last heading and the eased front-wheel angle (ambient vehicles only). */
+  prevHeading: number;
+  steer: number;
 }
 
 const rigKey = (kind: string, cw: number, parked: boolean) => `${kind}:${cw}:${parked ? 1 : 0}`;
@@ -109,7 +112,11 @@ export class Fleet {
       step(l, step_dt, { world, others: live, walkers: this.walkers });
       v.rig.root.position.set(l.x, 0, l.z);
       v.rig.root.rotation.y = l.heading;
-      poseRig(v.rig, l.odo, l.v, t, 0, v.phase);
+      // The front wheel follows the turn: steer is the heading's rate of change, eased, and capped so a bend never twists the fork round.
+      const turnRate = Math.atan2(Math.sin(l.heading - v.prevHeading), Math.cos(l.heading - v.prevHeading)) / Math.max(step_dt, 1e-3);
+      v.prevHeading = l.heading;
+      v.steer += (Math.max(-0.5, Math.min(0.5, turnRate * 0.18)) - v.steer) * Math.min(1, 8 * step_dt);
+      poseRig(v.rig, l.odo, l.v, t, v.steer, v.phase);
       // Dust puffs from the rear on cobble and dirt, in proportion to speed.
       v.dust += l.v * step_dt;
       if (v.dust > 5 && l.v > 1.5) {
@@ -143,7 +150,7 @@ export class Fleet {
     for (const c of cands.slice(0, this.cfg.maxActive)) {
       if (this.views.has(c.spec.id)) continue;
       const rig = this.acquire(c.spec.kind, c.spec.colorway % 6, false);
-      this.views.set(c.spec.id, { rig, live: c.l, parked: null, dust: 0, phase: c.spec.seed % 100 });
+      this.views.set(c.spec.id, { rig, live: c.l, parked: null, dust: 0, phase: c.spec.seed % 100, prevHeading: c.l.heading, steer: 0 });
     }
 
     // Parked set dressing: the nearest ones, drawn static.
@@ -161,7 +168,7 @@ export class Fleet {
       rig.root.position.set(p.x, 0, p.z);
       rig.root.rotation.y = p.rotationY;
       poseRig(rig, 0, 0, 0, 0, 0);
-      this.views.set(p.id, { rig, live: null, parked: p, dust: 0, phase: 0 });
+      this.views.set(p.id, { rig, live: null, parked: p, dust: 0, phase: 0, prevHeading: 0, steer: 0 });
     }
 
     // Debug numbers.

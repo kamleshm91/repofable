@@ -250,13 +250,14 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
     case "bicycle":
     case "scooter": {
       const bike = kind === "bicycle";
-      const r = bike ? 0.34 : 0.22;
-      const wb = bike ? 0.78 : 0.7;
+      // Bike wheels are sized so a 1.3-tall rider on the saddle reaches the pedals (hip 0.44 above the rider group, feet at its base).
+      const r = bike ? 0.4 : 0.22;
+      const wb = bike ? 0.92 : 0.7;
       b.add(mesh(geo(`${kind}:frame:${cw}`, (m) => {
         if (bike) {
           m.cyl(0.03, 0.03, 0.95, body, [0, r + 0.22, 0], [Math.PI / 2 + 0.25, 0, 0], 6);
           m.cyl(0.03, 0.03, 0.6, body, [0, r + 0.3, -0.2], [0.2, 0, 0], 6);
-          m.box(0.12, 0.05, 0.26, V.darkWood, [0, r + 0.6, -0.3], [0, 0, 0], 0.02);
+          m.box(0.12, 0.05, 0.26, V.darkWood, [0, r + 0.44, -0.3], [0, 0, 0], 0.02);
           m.cyl(0.07, 0.07, 0.04, V.metal, [0, r + 0.02, -0.04], [0, 0, Math.PI / 2], 8);
           // basket on the back rack
           m.box(0.34, 0.2, 0.28, V.wood, [0, r + 0.32, -wb * 0.7], [0, 0, 0], 0.05);
@@ -283,7 +284,8 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       addAxle(wheelPair("axle0", `${kind}:b`, r, 0.0, 0, r, -wb / 2, 0.06), r);
       if (!parked) {
         const p = person("rider", cw, bike ? "ride" : "stand");
-        p.g.position.set(0, r + (bike ? 0.28 : 0.2), bike ? -0.28 : -0.34);
+        // Bike: hips on the saddle (0.44 up the rider = saddle height) and feet at pedal height. Scooter: standing on the deck.
+        p.g.position.set(0, bike ? r + 0.02 : r + 0.2, bike ? -0.3 : -0.34);
         b.add(p.g);
         rig.sockets.seat = p.g;
         rig.pedals.push(...p.legs);

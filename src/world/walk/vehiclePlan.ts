@@ -14,7 +14,7 @@ export interface VehiclePlan {
 }
 
 /** Everything deterministic about the traffic of one town: routes on clear stretches of street, the ambient fleet and the parked set dressing. */
-export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld): VehiclePlan {
+export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, keepOut: (x: number, z: number, r: number) => boolean = () => false): VehiclePlan {
   const blocked = (x: number, z: number, r: number) => collision.near(x, z, r).some((f) => pushOut(f, x, z, r) !== null);
   const streets = layout.roads.filter((r) => r.kind === "street").map((r) => ({ id: r.id, points: r.points, width: r.width }));
   const routes = planRoutes(streets, blocked);
@@ -23,7 +23,7 @@ export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld):
   const specs = planVehicles(routes, seed);
   const square = layout.landmarks.find((l) => l.kind === "square");
   const plaza = square ? { x: square.x, z: square.z, r: plazaRadius({ lots: layout.lots, landmarks: layout.landmarks }) } : null;
-  const parked = planParked(routes, layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })), plaza, blocked, seed);
+  const parked = planParked(routes, layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })), plaza, (x, z, r) => blocked(x, z, r) || keepOut(x, z, r), seed);
   const parkedFootprints: Footprint[] = parked.map((p) => ({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth * 0.8, hd: KINDS[p.kind].length / 2 * 0.8, rotationY: p.rotationY, kind: "fence" }));
   return { routes, world, specs, parked, parkedFootprints };
 }

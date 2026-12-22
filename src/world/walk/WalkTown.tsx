@@ -46,8 +46,8 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
-import { decorFootprints } from "./footprints";
+import { allProps, propKeepOut, DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
+import { buildingFootprints, decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
@@ -113,8 +113,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     }
     if (glb && decor > 0) extra.push(...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(decor)).footprints);
     // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself.
-    const vplan = planVehiclePlan(layout, buildCollision(layout, extra));
-    return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints]), vplan };
+    const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
+    const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []));
+    return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints], houses), vplan };
   }, [layout, quality, glb, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);

@@ -23,7 +23,7 @@ export function StringLights({ layout }: { layout: LayoutModel }) {
   const radius = useMemo(() => plazaRadius(layout) * 0.97, [layout]);
   const bulbs = useRef<InstancedMesh>(null);
   const poles = useRef<InstancedMesh>(null);
-  const bulbGeo = useMemo(() => new SphereGeometry(0.2, 8, 6), []);
+  const bulbGeo = useMemo(() => new SphereGeometry(0.13, 8, 6), []);
   const poleGeo = useMemo(() => new CylinderGeometry(0.1, 0.14, POLE_H, 6), []);
   const bulbMat = useMemo(() => new MeshBasicMaterial({ toneMapped: false }), []);
   const poleMat = useMemo(() => new MeshToonMaterial({ gradientMap: toonGradient(), color: "#6B3F22" }), []);

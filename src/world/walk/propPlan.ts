@@ -7,6 +7,7 @@ import { PADDOCK, paddockToWorld, planMeadows, type Meadow } from "../life";
 import { isOnIsland, type IslandPlan } from "../island";
 import type { Footprint } from "../stream/collision";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
+import { PLAYER_SCALE } from "./state";
 
 /** One placed GLB prop: asset name, pose, uniform scale and the three tints (wall slot, roof slot, accent slot). */
 export interface PropItem {
@@ -175,7 +176,7 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
         const kinds: Array<[string, number, number]> = [["lamp", 1, side]];
         const beat = n % 6;
         if (beat === 1) kinds.push(["bench", 0.95, -side]);
-        else if (beat === 3 || beat === 5) kinds.push(["flowers-a", 1.4, -side]);
+        else if (beat === 3) kinds.push(["flowers-a", 1.0, -side]);
         else if (beat === 0 && h % 3 === 0) kinds.push(["crates", 1, -side]);
         for (const [asset, k, sd] of kinds) {
           const x = cx + -dz * sd * verge;
@@ -183,7 +184,7 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
           if (layout.lots.some((l) => insideLot(l, x, z, 0.4 * scale)) || onOtherRoad(x, z, road.id) || tooClose(x, z, (asset === "lamp" ? 0.8 * spacing : 1.4 * scale))) continue;
           // Faces the street: the model's front is +Z.
           const rotationY = Math.atan2(cx - x, cz - z);
-          out.push({ asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[h % ACCENTS.length] : WHITE });
+          out.push({ asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[hash32(road.id) % ACCENTS.length] : WHITE });
         }
         n++;
         if (out.length >= max) return out.slice(0, max);
@@ -395,4 +396,42 @@ export function meadowsFor(layout: LayoutModel, budget: number): Meadow[] {
   const out = planMeadows(layout, Math.round(budget / 120), extra);
   per.set(budget, out);
   return out;
+}
+
+const allPropsCache = new WeakMap<object, Map<number, PropItem[]>>();
+
+/** Every scenery prop the PropLayer draws (without the windmill), cached so the layer, the traffic plan and the tests all see one list. */
+export function allProps(layout: LayoutModel, budget: number): PropItem[] {
+  const per = allPropsCache.get(layout) ?? allPropsCache.set(layout, new Map()).get(layout)!;
+  const hit = per.get(budget);
+  if (hit) return hit;
+  const items = [
+    ...decorToProps(planDecor(layout, budget)),
+    ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE)] : []),
+  ];
+  per.set(budget, items);
+  return items;
+}
+
+/**
+ * A keep-out test over the DRAWN size of props (half the larger side of the model's box), so things that are placed later, like parked
+ * vehicles, never land under a canopy, on a flower bed or against a bench. `r` is the radius of what wants to stand there.
+ */
+export function propKeepOut(items: readonly PropItem[], extra: ReadonlyArray<{ x: number; z: number; r: number }> = []): (x: number, z: number, r: number) => boolean {
+  const CELL_SIZE = 16;
+  const grid = new Map<string, Array<{ x: number; z: number; r: number }>>();
+  const put = (d: { x: number; z: number; r: number }) => {
+    for (let i = Math.floor((d.x - d.r) / CELL_SIZE); i <= Math.floor((d.x + d.r) / CELL_SIZE); i++)
+      for (let j = Math.floor((d.z - d.r) / CELL_SIZE); j <= Math.floor((d.z + d.r) / CELL_SIZE); j++) {
+        const k = `${i},${j}`;
+        (grid.get(k) ?? grid.set(k, []).get(k)!).push(d);
+      }
+  };
+  for (const it of items) {
+    const a = size(it.asset);
+    // A fence is a thin line: only its half length counts, not a disc round it.
+    put({ x: it.x, z: it.z, r: 0.5 * it.scale * (it.asset === "fence" ? a.width : Math.max(a.width, a.depth)) });
+  }
+  for (const e of extra) put(e);
+  return (x, z, r) => (grid.get(`${Math.floor(x / CELL_SIZE)},${Math.floor(z / CELL_SIZE)}`) ?? []).some((d) => (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + r) ** 2);
 }

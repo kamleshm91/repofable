@@ -25,9 +25,11 @@ const DECOR_BOX: Partial<Record<string, { hw: number; hd: number; kind: Footprin
   fence: { hw: 1.0, hd: 0.15, kind: "fence" },
 };
 
-export function buildFootprints(layout: LayoutModel): Footprint[] {
+export function buildFootprints(layout: LayoutModel, buildings?: readonly Footprint[]): Footprint[] {
   const out: Footprint[] = [];
-  for (const l of layout.lots) out.push({ x: l.x, z: l.z, hw: l.width / 2, hd: l.length / 2, rotationY: l.rotationY, kind: "building" });
+  // The walk scene passes the drawn houses' own footprints; the default is the whole lot.
+  if (buildings) out.push(...buildings);
+  else for (const l of layout.lots) out.push({ x: l.x, z: l.z, hw: l.width / 2, hd: l.length / 2, rotationY: l.rotationY, kind: "building" });
   for (const d of layout.decor) {
     const box = DECOR_BOX[d.kind];
     if (box) out.push({ x: d.x, z: d.z, hw: box.hw * d.scale, hd: box.hd * Math.max(1, d.scale * 0.5), rotationY: d.rotationY, kind: box.kind });
@@ -37,8 +39,8 @@ export function buildFootprints(layout: LayoutModel): Footprint[] {
 }
 
 /** Spatial hash over chunks, so a move only tests footprints in the cells it touches. */
-export function buildCollision(layout: LayoutModel, extra: readonly Footprint[] = []): CollisionWorld {
-  return indexFootprints([...buildFootprints(layout), ...extra]);
+export function buildCollision(layout: LayoutModel, extra: readonly Footprint[] = [], buildings?: readonly Footprint[]): CollisionWorld {
+  return indexFootprints([...buildFootprints(layout, buildings), ...extra]);
 }
 
 /** The same spatial hash for any footprint list (an interior's walls and furniture, say). */
