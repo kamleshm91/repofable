@@ -21,6 +21,17 @@ export const LOOKDEV = {
     sun: "#FFE6B3",
     windowGlow: "#FFF4DC",
   },
+  /**
+   * Buildings (style brief section 2, defect 2): saturated terracotta, teal, blue, mustard, plum and poppy roofs, pastel peach, butter,
+   * coral, mint, sky and lilac walls. No khaki, olive or black (npm run audit:palette). The language picks the roof family
+   * (readable from above), each top-level district has a signature accent, and neighbours never share a roof and wall.
+   */
+  buildings: {
+    roofs: ["#D2562F", "#1FA39A", "#2F6FD0", "#E3A21A", "#8A3F9E", "#E0402C"],
+    walls: ["#F8CBA8", "#FBE59A", "#F4A596", "#BDE8CC", "#B9DDF4", "#E0CFF2"],
+    /** Roof index for each language: javascript mustard, typescript blue, tsx plum, python teal, other terracotta. */
+    languageRoof: { javascript: 3, typescript: 2, tsx: 4, python: 1, other: 0 },
+  },
   /** Vehicles: saturated hand-painted bodies (one per colorway), trim and creature coats. All chosen to pass the palette scan. */
   vehicles: {
     bodies: ["#E0402C", "#2F78E0", "#FF9A1F", "#9A4FBF", "#1FB5A8", "#F2B632"],
@@ -41,7 +52,11 @@ export const LOOKDEV = {
   },
   /** Light rig: hemisphere sky/ground fill plus one directional key (day and night ends; the clock blends between them). */
   light: {
-    hemiIntensity: { day: 1.5, night: 1.35 },
+    hemiIntensity: { day: 1.55, night: 1.5 },
+    /** Warm ground bounce under the hemisphere (defect 3: shadows were as dark as 0.008 luma; ground bounce and sky fill lift them). */
+    bounceDay: "#C9DB72",
+    /** Cool rim light from behind, no shadows: separates roofs and the courier from the background. */
+    rim: { color: "#9CC4FF", day: 0.6, night: 0.45, height: 24, distance: 60 },
     sunIntensity: { day: 2.4, night: 1.0 },
     nightSky: "#7C8CD8",
     nightGround: "#3E5A7A",
@@ -58,13 +73,13 @@ export const LOOKDEV = {
   sky: { domeRadius: 1200 },
   /** Post chain (walk and orbit): ambient occlusion, god rays, bloom, tone mapping, split-tone grade, vignette. */
   post: {
-    ao: { radius: 5, distanceFalloff: 1.5, intensity: 2.6, color: "#2a3a1a" },
+    ao: { radius: 5, distanceFalloff: 1.5, intensity: 2.2, color: "#6B4A3A" },
     godRays: { samples: 36, density: 0.92, decay: 0.93, weight: 0.32, exposure: 0.45, clampMax: 0.9 },
-    bloom: { intensity: 0.25, luminanceThreshold: 0.92 },
-    vignette: { offset: 0.32, darkness: 0.5 },
+    bloom: { intensity: 0.45, luminanceThreshold: 0.86 },
+    vignette: { offset: 0.32, darkness: 0.32 },
     grade: {
-      shadowDay: "#6F8FE8",
-      shadowNight: "#3F58C0",
+      shadowDay: "#7A84E8",
+      shadowNight: "#4A62C8",
       shadowDusk: "#8A5CB8",
       highlightDay: "#FFD79A",
       highlightNight: "#9DB4FF",

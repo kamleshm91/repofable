@@ -1,10 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`snapshots > capped repo layout hash 1`] = `"49061e8d4e69fbbc5a1e10d76fc90c12c6190a7a"`;
+exports[`snapshots > capped repo layout hash 1`] = `"f1c46e432de0e8f2a48d61c4b67b6edc6fabb14b"`;
 
-exports[`snapshots > large repo layout hash 1`] = `"db3216d75146078b239513d5de3ce2f894ff60ee"`;
+exports[`snapshots > large repo layout hash 1`] = `"6377151f7f858a93fa83536cebbc46ad325df85e"`;
 
-exports[`snapshots > medium repo layout hash 1`] = `"f8b6acc0b7106866fdd67667438db088a41aebea"`;
+exports[`snapshots > medium repo layout hash 1`] = `"655d0a1ed79c29c899db42bfa9eb804dea16adf1"`;
 
 exports[`snapshots > small repo layout (full JSON) 1`] = `
 "{
@@ -62,9 +62,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "library",
         "roofStyle": "hip",
-        "wallColor": "#d5b197",
-        "roofColor": "#8e8036",
-        "accentColor": "#397fc6",
+        "wallColor": "#f8cba8",
+        "roofColor": "#d2562f",
+        "accentColor": "#e0402c",
         "floors": 1,
         "seed": 3745855046
       }
@@ -81,9 +81,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "cabin",
         "roofStyle": "hip",
-        "wallColor": "#cc92de",
-        "roofColor": "#813173",
-        "accentColor": "#74c639",
+        "wallColor": "#b9ddf4",
+        "roofColor": "#e0402c",
+        "accentColor": "#2f6fd0",
         "floors": 1,
         "seed": 3398978521
       }
@@ -100,9 +100,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "shop",
         "roofStyle": "gable",
-        "wallColor": "#98d3dd",
-        "roofColor": "#375f91",
-        "accentColor": "#c65139",
+        "wallColor": "#bde8cc",
+        "roofColor": "#1fa39a",
+        "accentColor": "#8a3f9e",
         "floors": 2,
         "seed": 887310692
       }
@@ -119,9 +119,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "townhouse",
         "roofStyle": "gable",
-        "wallColor": "#9bb6dc",
-        "roofColor": "#383894",
-        "accentColor": "#c68039",
+        "wallColor": "#e0cff2",
+        "roofColor": "#2f6fd0",
+        "accentColor": "#8a3f9e",
         "floors": 1,
         "seed": 3486655840
       }
@@ -138,9 +138,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "townhouse",
         "roofStyle": "gable",
-        "wallColor": "#87a1d0",
-        "roofColor": "#35307f",
-        "accentColor": "#c68039",
+        "wallColor": "#fbe59a",
+        "roofColor": "#1fa39a",
+        "accentColor": "#8a3f9e",
         "floors": 6,
         "seed": 741817842
       }
@@ -157,9 +157,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "hall",
         "roofStyle": "dome",
-        "wallColor": "#7c97d6",
-        "roofColor": "#3f358c",
-        "accentColor": "#c68039",
+        "wallColor": "#fbe59a",
+        "roofColor": "#2f6fd0",
+        "accentColor": "#8a3f9e",
         "floors": 2,
         "seed": 3496291609
       }
@@ -176,9 +176,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "cottage",
         "roofStyle": "gable",
-        "wallColor": "#dad79f",
-        "roofColor": "#729538",
-        "accentColor": "#3955c6",
+        "wallColor": "#e0cff2",
+        "roofColor": "#1fa39a",
+        "accentColor": "#8a3f9e",
         "floors": 1,
         "seed": 3255642453
       }
@@ -195,9 +195,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "cottage",
         "roofStyle": "gable",
-        "wallColor": "#d9d69d",
-        "roofColor": "#617e30",
-        "accentColor": "#3955c6",
+        "wallColor": "#f8cba8",
+        "roofColor": "#d2562f",
+        "accentColor": "#1fa39a",
         "floors": 1,
         "seed": 3133407831
       }
@@ -214,9 +214,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "style": {
         "archetype": "workshop",
         "roofStyle": "gable",
-        "wallColor": "#87d999",
-        "roofColor": "#399875",
-        "accentColor": "#c639ba",
+        "wallColor": "#bde8cc",
+        "roofColor": "#e0402c",
+        "accentColor": "#1fa39a",
         "floors": 1,
         "seed": 3571655359
       }
@@ -273,4 +273,4 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
 }"
 `;
 
-exports[`snapshots > tiny repo layout hash 1`] = `"590ced993992d1fb8a973dedd808145ad3f01118"`;
+exports[`snapshots > tiny repo layout hash 1`] = `"85799af93795c9ead6ee80b8892f9b448016d498"`;

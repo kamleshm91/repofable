@@ -61,7 +61,7 @@ export function lookAt(night: number): Look {
     skyHorizon: horizon,
     fog: horizon,
     hemiSky: mixHex(PALETTE.skyDay.top, L.nightSky, k),
-    hemiGround: mixHex(PALETTE.grass[0], L.nightGround, k),
+    hemiGround: mixHex(L.bounceDay, L.nightGround, k),
     hemiIntensity: lerp(L.hemiIntensity.day, L.hemiIntensity.night, k),
     grade: gradeAt(k, warm),
     cloud: mixHex(mixHex("#ffffff", L.nightCloud, k), L.duskCloud, warm * 0.7),
@@ -86,7 +86,7 @@ export function gradeAt(night: number, warm: number): Grade {
   const w = Math.min(1, Math.max(0, warm));
   return {
     shadow: mixHex(mixHex(G.shadowDay, G.shadowNight, k), G.shadowDusk, w * 0.8),
-    shadowAmount: lerp(0.14, 0.3, k) + w * 0.04,
+    shadowAmount: lerp(0.2, 0.28, k) + w * 0.04,
     highlight: mixHex(mixHex(G.highlightDay, G.highlightNight, k), G.highlightDusk, w * 0.85),
     highlightAmount: lerp(0.14, 0.1, k) + w * 0.12,
     saturation: lerp(1.05, 0.86, k) + w * 0.05,

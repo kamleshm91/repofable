@@ -28,9 +28,9 @@ describe("look-dev is the single source", () => {
   it("palette.ts re-exports it", () => {
     expect(PALETTE).toBe(LOOKDEV.palette);
   });
-  it("the day look is unchanged from style-lock-v1", () => {
+  it("the day look is the style-lock-v1 look plus the S1 shadow fill", () => {
     const d = lookAt(0);
-    expect(d.hemiIntensity).toBe(1.5);
+    expect(d.hemiIntensity).toBe(1.55); // lifted from 1.5 in S1 (shadow fill), see D-066
     expect(d.sunIntensity).toBe(2.4);
     expect(d.sun.toLowerCase()).toBe("#ffe6b3");
     expect(d.windowGlow).toBe(0);

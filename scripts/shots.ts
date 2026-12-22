@@ -45,7 +45,9 @@ async function main() {
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`${BASE}/?walk=1&debug=1&quality=${process.env.Q ?? "medium"}&repo=${REPO}&p=${s.p[0]},${s.p[1]}&r=${s.r}`);
     await page.waitForSelector('[data-hud="chip"]', { timeout: 240_000 });
-    await page.waitForTimeout(6000);
+    // Wait until the streamed town around the courier has finished loading, so shots do not depend on frame rate.
+    await page.waitForFunction(() => { const w = (window as unknown as { __walk?: { state: unknown } & { stats?: { pending: number; kitLots: number } } }).__walk as unknown as { stats: { pending: number; kitLots: number } } | undefined; return !!w && w.stats.pending === 0 && w.stats.kitLots > 0; }, undefined, { timeout: 120_000 });
+    await page.waitForTimeout(2500);
     // Pin the clock: the cycle keeps running, so set it right before the shot.
     await page.evaluate((h) => {
       const w = (window as unknown as { __walk: { hour: { tod: number } } }).__walk;

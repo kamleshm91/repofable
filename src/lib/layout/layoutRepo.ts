@@ -13,6 +13,7 @@ import { pickEntryPoint } from "./entry";
 import { findPlazaCenter } from "./landmarks";
 import { hash32, round3 } from "./random";
 import { compareStrings } from "./sort";
+import { rollColors } from "./colorRoll";
 import { FLOOR_HEIGHT, planBuilding, type BuildingPlan } from "./style";
 
 export interface LayoutOptions {
@@ -336,6 +337,7 @@ export function layoutRepo(repo: RepoModel, options: LayoutOptions = {}): Layout
   const landmarks: Landmark[] = [{ id: `${repo.id}:square`, kind: "square", ...findPlazaCenter(lots, width, depth) }];
   const hall = entry && lots.find((l) => l.fileId === entry.id);
   if (entry && hall) landmarks.push({ id: `${repo.id}:town_hall`, kind: "town_hall", x: hall.x, z: hall.z, refId: entry.id });
+  rollColors(lots, districts);
   landmarks[0].x = round3(landmarks[0].x);
   landmarks[0].z = round3(landmarks[0].z);
 

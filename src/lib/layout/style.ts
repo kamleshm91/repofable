@@ -1,5 +1,5 @@
 import type { Archetype, BuildingStyle, FileNode, FolderNode, Language, RoofStyle } from "@/types";
-import { hslToHex } from "./color";
+import { pickColors } from "./colorRoll";
 import { clamp, hash32, mulberry32, pick } from "./random";
 
 export const FLOOR_HEIGHT = 3;
@@ -22,14 +22,6 @@ export function floorsFromSymbols(symbolCount: number): number {
 
 const DOC_EXTENSIONS = new Set(["md", "mdx", "txt", "rst"]);
 const CONFIG_EXTENSIONS = new Set(["json", "yml", "yaml", "toml", "ini", "cfg"]);
-
-const BASE_HUE: Record<Language, number> = {
-  javascript: 48,
-  typescript: 210,
-  tsx: 190,
-  python: 125,
-  other: 20,
-};
 
 const ROOFS: Record<Archetype, readonly RoofStyle[]> = {
   cottage: ["gable", "hip"],
@@ -91,12 +83,11 @@ export function planBuilding(node: FileNode | FolderNode, isEntry: boolean): Bui
   const archetype = archetypeFor(language, ext, floors, isEntry, isCollection);
   const roofStyle = pick(rng, ROOFS[archetype]);
 
-  // Placeholder palette until Phase 8: hue from language, small seeded variation.
-  const hue = isCollection ? 340 : BASE_HUE[language] + (DOC_EXTENSIONS.has(ext) ? 10 : CONFIG_EXTENSIONS.has(ext) ? 255 : 0);
-  const jitter = (rng() - 0.5) * 24;
-  const wallColor = hslToHex(hue + jitter, 0.42 + rng() * 0.12, 0.64 + rng() * 0.1);
-  const roofColor = hslToHex(hue + 25 + jitter, 0.45, 0.34 + rng() * 0.08);
-  const accentColor = hslToHex(hue + 180, 0.55, 0.5);
+  // Colors come from the look-dev palette (src/world/lookdev.ts): language picks the roof family, the rest is seeded.
+  const colors = pickColors(language, rng);
+  const wallColor = colors.wall;
+  const roofColor = colors.roof;
+  const accentColor = colors.accent;
 
   const side = footprintSide(bytes) * (isEntry ? 1.2 : 1);
   return { side, aspect, style: { archetype, roofStyle, wallColor, roofColor, accentColor, floors, seed } };

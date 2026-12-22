@@ -119,6 +119,7 @@ export const SHADOW_MAX_EXTENT = 220;
 export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
   const light = useRef<DirectionalLight>(null);
   const hemi = useRef<HemisphereLight>(null);
+  const rim = useRef<DirectionalLight>(null);
   const seen = useRef(-1);
   const controls = useThree((s) => s.controls) as { target: { x: number; z: number } } | null;
   const camera = useThree((s) => s.camera);
@@ -146,6 +147,15 @@ export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
     l.position.set(tx + hour.sun[0] * extent * 1.1, hour.sun[1] * extent * 1.1, tz + hour.sun[2] * extent * 1.1);
     l.target.position.set(tx, 0, tz);
     l.target.updateMatrixWorld();
+    const r = rim.current;
+    if (r) {
+      // Cool rim from the side opposite the key, low, so edges facing away from the sun still read.
+      const R = LOOKDEV.light.rim;
+      r.position.set(tx - hour.sun[0] * R.distance, R.height, tz - hour.sun[2] * R.distance);
+      r.target.position.set(tx, 0, tz);
+      r.target.updateMatrixWorld();
+      r.intensity = R.day + (R.night - R.day) * hour.night;
+    }
     const cam = l.shadow.camera;
     if (cam.right !== extent) {
       cam.left = -extent;
@@ -160,7 +170,8 @@ export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
 
   return (
     <>
-      <hemisphereLight ref={hemi} args={[PALETTE.skyDay.top, PALETTE.grass[0], LOOKDEV.light.hemiIntensity.day]} />
+      <hemisphereLight ref={hemi} args={[PALETTE.skyDay.top, LOOKDEV.light.bounceDay, LOOKDEV.light.hemiIntensity.day]} />
+      <directionalLight ref={rim} color={LOOKDEV.light.rim.color} intensity={LOOKDEV.light.rim.day} />
       {/* Keyed by tier: a different shadow-map size needs a fresh light. */}
       <directionalLight
         key={`${quality}`}
