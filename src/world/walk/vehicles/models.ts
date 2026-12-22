@@ -321,7 +321,8 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       rig.steer = steer;
       if (!parked) {
         const p = person("rider", cw, "ride");
-        p.g.position.set(0, 0.72, 0.18);
+        // Hips (0.44 up the rider) on the saddle top at 0.74, so the legs hang to the pedal level instead of the seller standing on the saddle.
+        p.g.position.set(0, 0.3, 0.18);
         b.add(p.g);
         rig.sockets.seat = p.g;
         rig.pedals.push(...p.legs);
