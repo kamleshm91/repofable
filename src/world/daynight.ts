@@ -1,5 +1,9 @@
 import { mixHex } from "./districtColors";
+import { LOOKDEV } from "./lookdev";
 import { PALETTE } from "./palette";
+
+const L = LOOKDEV.light;
+const G = LOOKDEV.post.grade;
 
 /** 0 = full day, 1 = full night. Written once a frame by the DayNight component; everything that changes with the hour reads it. */
 export const hour = {
@@ -51,19 +55,19 @@ export function lookAt(night: number): Look {
   const k = Math.min(1, Math.max(0, night));
   // Twilight: strongest half way between day and night, zero at both ends, so the existing day and night looks are unchanged.
   const warm = 4 * k * (1 - k);
-  const horizon = mixHex(mixHex(PALETTE.skyDay.horizon, PALETTE.skyNight.horizon, k), "#FF9A62", warm * 0.65);
+  const horizon = mixHex(mixHex(PALETTE.skyDay.horizon, PALETTE.skyNight.horizon, k), L.duskHorizon, warm * 0.65);
   return {
-    skyTop: mixHex(mixHex(PALETTE.skyDay.top, PALETTE.skyNight.top, k), "#7A5FB0", warm * 0.35),
+    skyTop: mixHex(mixHex(PALETTE.skyDay.top, PALETTE.skyNight.top, k), L.duskSkyTop, warm * 0.35),
     skyHorizon: horizon,
     fog: horizon,
-    hemiSky: mixHex(PALETTE.skyDay.top, "#7C8CD8", k),
-    hemiGround: mixHex(PALETTE.grass[0], "#3E5A7A", k),
-    hemiIntensity: lerp(1.5, 1.35, k),
+    hemiSky: mixHex(PALETTE.skyDay.top, L.nightSky, k),
+    hemiGround: mixHex(PALETTE.grass[0], L.nightGround, k),
+    hemiIntensity: lerp(L.hemiIntensity.day, L.hemiIntensity.night, k),
     grade: gradeAt(k, warm),
-    cloud: mixHex(mixHex("#ffffff", "#5C6C9A", k), "#FFC29A", warm * 0.7),
-    sun: mixHex(mixHex(PALETTE.sun, "#9DB4FF", k), "#FF9A4A", warm * 0.75),
-    sunIntensity: lerp(2.4, 1.0, k),
-    windowGlow: lerp(0, 1.6, k),
+    cloud: mixHex(mixHex("#ffffff", L.nightCloud, k), L.duskCloud, warm * 0.7),
+    sun: mixHex(mixHex(PALETTE.sun, L.nightSun, k), L.duskSun, warm * 0.75),
+    sunIntensity: lerp(L.sunIntensity.day, L.sunIntensity.night, k),
+    windowGlow: lerp(0, L.windowGlowNight, k),
   };
 }
 
@@ -81,9 +85,9 @@ export function gradeAt(night: number, warm: number): Grade {
   const k = Math.min(1, Math.max(0, night));
   const w = Math.min(1, Math.max(0, warm));
   return {
-    shadow: mixHex(mixHex("#6F8FE8", "#3F58C0", k), "#8A5CB8", w * 0.8),
+    shadow: mixHex(mixHex(G.shadowDay, G.shadowNight, k), G.shadowDusk, w * 0.8),
     shadowAmount: lerp(0.14, 0.3, k) + w * 0.04,
-    highlight: mixHex(mixHex("#FFD79A", "#9DB4FF", k), "#FF9650", w * 0.85),
+    highlight: mixHex(mixHex(G.highlightDay, G.highlightNight, k), G.highlightDusk, w * 0.85),
     highlightAmount: lerp(0.14, 0.1, k) + w * 0.12,
     saturation: lerp(1.05, 0.86, k) + w * 0.05,
     contrast: lerp(1.06, 1.03, k),

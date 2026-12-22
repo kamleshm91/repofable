@@ -1,0 +1,63 @@
+/**
+ * Look-dev: the single source of truth for the walk world's look (style lock v1, tag `style-lock-v1`).
+ * Palette, light rig, fog, sky, post settings and material presets live here; other modules import from this file.
+ * The values below are today's look, frozen: change them only to fix a defect from the style brief, and say so in docs/decisions.md.
+ */
+
+export const LOOKDEV = {
+  palette: {
+    grass: ["#7FD639", "#62C437", "#9CE85A"],
+    stone: ["#E9D5A5", "#DCC48C"],
+    water: ["#6EC6E8", "#4FA8D1"],
+    skyDay: { top: "#3C9BF0", horizon: "#CFEBFF" },
+    skyNight: { top: "#1B2145", horizon: "#3B2F63" },
+    wood: ["#B9835A", "#8F5E3C"],
+    wallPastels: ["#F6E3C4", "#F2C9C0", "#CFE3F2", "#D8EBC9", "#F5DFA6", "#E4D3F0"],
+    /** Cream plaster walls; the roof carries the color (and the language), as in the reference town. */
+    plaster: ["#FBF0D9", "#F6E4C2", "#FFF7E6"],
+    roofTones: ["#E0402C", "#2F78E0", "#FF9A1F", "#9A4FBF", "#1FB5A8", "#A8582E", "#FFCC1F"],
+    foliage: ["#52C534", "#3FB52E", "#6FD83F", "#2FA83F"],
+    signal: { construction: "#F29E38", warning: "#E5484D", new: "#6AD07A" },
+    sun: "#FFE6B3",
+    windowGlow: "#FFF4DC",
+  },
+  /** Light rig: hemisphere sky/ground fill plus one directional key (day and night ends; the clock blends between them). */
+  light: {
+    hemiIntensity: { day: 1.5, night: 1.35 },
+    sunIntensity: { day: 2.4, night: 1.0 },
+    nightSky: "#7C8CD8",
+    nightGround: "#3E5A7A",
+    nightSun: "#9DB4FF",
+    duskSun: "#FF9A4A",
+    duskHorizon: "#FF9A62",
+    duskSkyTop: "#7A5FB0",
+    nightCloud: "#5C6C9A",
+    duskCloud: "#FFC29A",
+    windowGlowNight: 1.6,
+    shadow: { radius: 4, biasWalk: -0.0008, normalBiasWalk: 0.3, biasOrbit: -0.0004, normalBiasOrbit: 0.05, walkExtent: 45 },
+  },
+  fog: { near: 170, far: 640 },
+  sky: { domeRadius: 1200 },
+  /** Post chain (walk and orbit): ambient occlusion, god rays, bloom, tone mapping, split-tone grade, vignette. */
+  post: {
+    ao: { radius: 5, distanceFalloff: 1.5, intensity: 2.6, color: "#2a3a1a" },
+    godRays: { samples: 36, density: 0.92, decay: 0.93, weight: 0.32, exposure: 0.45, clampMax: 0.9 },
+    bloom: { intensity: 0.25, luminanceThreshold: 0.92 },
+    vignette: { offset: 0.32, darkness: 0.5 },
+    grade: {
+      shadowDay: "#6F8FE8",
+      shadowNight: "#3F58C0",
+      shadowDusk: "#8A5CB8",
+      highlightDay: "#FFD79A",
+      highlightNight: "#9DB4FF",
+      highlightDusk: "#FF9650",
+    },
+  },
+  /** Material presets shared by the kit and props. */
+  materials: {
+    toonRamp: "smooth",
+    cutaway: "#ffffff",
+  },
+} as const;
+
+export type Lookdev = typeof LOOKDEV;

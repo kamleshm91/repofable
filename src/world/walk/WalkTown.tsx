@@ -19,6 +19,7 @@ import { DayNight, Lighting, QualityGovernor, RenderStats, SkyDome } from "../Ri
 import { hash32 } from "@/lib/layout/random";
 import type { TownEntry } from "../townIndex";
 import { Effects } from "../Town";
+import { LOOKDEV } from "../lookdev";
 import { buildCollision } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
@@ -55,7 +56,7 @@ interface Props {
   debug: boolean;
 }
 
-const FOG: [number, number] = [170, 640];
+const FOG: [number, number] = [LOOKDEV.fog.near, LOOKDEV.fog.far];
 
 /** Where the player starts: the square, or the origin. A shared link (?p=x,z&r=yaw) overrides it. */
 function startPose(layout: LayoutModel) {
@@ -153,7 +154,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         scene.fog = new Fog(SKY_COLOR, FOG[0], FOG[1]);
       }}
     >
-      <SkyDome radius={1200} />
+      <SkyDome radius={LOOKDEV.sky.domeRadius} />
       <DayNight />
       <Lighting follow={walkState} />
       <GroundPlane bounds={layout.bounds} maxDistance={plan.maxDistance} />

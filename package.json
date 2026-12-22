@@ -12,7 +12,8 @@
     "audit:world": "tsx --tsconfig tsconfig.json scripts/audit-world.ts",
     "audit:real": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --real",
     "audit:legacy": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --legacy",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "audit:palette": "tsx --tsconfig tsconfig.json scripts/palette-scan.ts"
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",

@@ -11,6 +11,7 @@ import { TWEEN_SECONDS, constrain, frameBuilding, frameDistrict, frameInterior, 
 import { fileOf, type FocusTarget } from "./navigation";
 import { lifeStats } from "./LifeLayer";
 import { PALETTE } from "./palette";
+import { LOOKDEV } from "./lookdev";
 import { DAY_SECONDS, START_HOUR, hour, lightDirAt, lookAt, nightAt, stepNight } from "./daynight";
 import { QUALITY_SETTINGS, judgeWindow, type GovernorState } from "./quality";
 
@@ -140,7 +141,7 @@ export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
     const tz = follow?.z ?? controls?.target.z ?? 0;
     const distance = Math.hypot(camera.position.x - tx, camera.position.y, camera.position.z - tz);
     // Shadows cover only the focused area (about what fits on screen), so they stay crisp and soft instead of one blurry town-wide map.
-    const extent = follow ? 45 : Math.min(SHADOW_MAX_EXTENT, Math.max(40, distance * 0.45));
+    const extent = follow ? LOOKDEV.light.shadow.walkExtent : Math.min(SHADOW_MAX_EXTENT, Math.max(40, distance * 0.45));
     // The default direction (0.5, 0.9, 0.35) is what the light always used; the cycle swings it with the clock.
     l.position.set(tx + hour.sun[0] * extent * 1.1, hour.sun[1] * extent * 1.1, tz + hour.sun[2] * extent * 1.1);
     l.target.position.set(tx, 0, tz);
@@ -159,18 +160,18 @@ export function Lighting({ follow }: { follow?: { x: number; z: number } }) {
 
   return (
     <>
-      <hemisphereLight ref={hemi} args={[PALETTE.skyDay.top, PALETTE.grass[0], 1.5]} />
+      <hemisphereLight ref={hemi} args={[PALETTE.skyDay.top, PALETTE.grass[0], LOOKDEV.light.hemiIntensity.day]} />
       {/* Keyed by tier: a different shadow-map size needs a fresh light. */}
       <directionalLight
         key={`${quality}`}
         ref={light}
         color={PALETTE.sun}
-        intensity={2.4}
+        intensity={LOOKDEV.light.sunIntensity.day}
         castShadow={settings.shadows}
         shadow-mapSize={[settings.shadowMapSize, settings.shadowMapSize]}
-        shadow-radius={4}
-        shadow-bias={follow ? -0.0008 : -0.0004}
-        shadow-normalBias={follow ? 0.3 : 0.05}
+        shadow-radius={LOOKDEV.light.shadow.radius}
+        shadow-bias={follow ? LOOKDEV.light.shadow.biasWalk : LOOKDEV.light.shadow.biasOrbit}
+        shadow-normalBias={follow ? LOOKDEV.light.shadow.normalBiasWalk : LOOKDEV.light.shadow.normalBiasOrbit}
       />
     </>
   );
