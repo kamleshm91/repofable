@@ -3,13 +3,14 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useWorldStore } from "@/store/world";
-import { BufferGeometry, CanvasTexture, Color, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Object3D, SRGBColorSpace, Shape, ShapeGeometry } from "three";
+import { BufferGeometry, CanvasTexture, Color, ExtrudeGeometry, MeshToonMaterial, Float32BufferAttribute, InstancedMesh, Object3D, SRGBColorSpace, Shape, ShapeGeometry } from "three";
 import type { LayoutModel } from "@/types";
 import { BEACH_COLOR, GROUND_COLOR, PLAZA_COLOR, districtColor, mixHex } from "./districtColors";
 import { plazaRadius } from "./decor";
 import { planIsland, type IslandPlan } from "./island";
 import { PALETTE } from "./palette";
 import { toonGradient } from "./materials";
+import { paintGround } from "./groundPaint";
 import { planLabels } from "./labels";
 import { deepestDistrictAt, isDistrictInFocus, nextDistrictToward } from "./navigation";
 
@@ -135,6 +136,8 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
 /** All district tiles in one InstancedMesh. Parents are drawn before children so nesting reads correctly. */
 export function Districts({ districts, interactive = true }: { districts: LayoutModel["districts"]; interactive?: boolean }) {
   const ref = useRef<InstancedMesh>(null);
+  const groundMaterial = useMemo(() => paintGround(new MeshToonMaterial({ gradientMap: toonGradient(), vertexColors: true, depthWrite: false })), []);
+  useLayoutEffect(() => () => groundMaterial.dispose(), [groundMaterial]);
   const nav = useWorldStore((s) => s.nav);
   const focus = useWorldStore((s) => s.focus);
   const sorted = useMemo(
@@ -187,7 +190,7 @@ export function Districts({ districts, interactive = true }: { districts: Layout
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, sorted.length]} receiveShadow renderOrder={DISTRICT_ORDER} frustumCulled={false} {...(interactive ? { onClick, onDoubleClick } : { raycast: () => null })}>
       <primitive object={slabGeometry()} attach="geometry" />
-      <meshToonMaterial gradientMap={toonGradient()} vertexColors depthWrite={false} />
+      <primitive object={groundMaterial} attach="material" />
     </instancedMesh>
   );
 }

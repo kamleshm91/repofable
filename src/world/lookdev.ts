@@ -16,7 +16,8 @@ export const LOOKDEV = {
     /** Cream plaster walls; the roof carries the color (and the language), as in the reference town. */
     plaster: ["#FBF0D9", "#F6E4C2", "#FFF7E6"],
     roofTones: ["#E0402C", "#2F78E0", "#FF9A1F", "#9A4FBF", "#1FB5A8", "#A8582E", "#FFCC1F"],
-    foliage: ["#52C534", "#3FB52E", "#6FD83F", "#2FA83F"],
+    /** Softer, varied greens: yellow-green, leaf, sea-green and olive-free blue-green (defect 4: neon blobs). */
+    foliage: ["#6DBB45", "#4FA95A", "#8CC84B", "#3E9B6B", "#A3C94F", "#5BB24A"],
     signal: { construction: "#F29E38", warning: "#E5484D", new: "#6AD07A" },
     sun: "#FFE6B3",
     windowGlow: "#FFF4DC",
@@ -68,6 +69,16 @@ export const LOOKDEV = {
     duskCloud: "#FFC29A",
     windowGlowNight: 1.6,
     shadow: { radius: 4, biasWalk: -0.0008, normalBiasWalk: 0.3, biasOrbit: -0.0004, normalBiasOrbit: 0.05, walkExtent: 45 },
+  },
+  /** Ground paint (defect 1): large painterly patches, clover and flowers, soil verge along paths. */
+  ground: {
+    warm: [1.1, 1.05, 0.82],
+    cool: [0.8, 1.0, 1.12],
+    patchScale: 0.022,
+    mottleScale: 0.11,
+    clover: [0.86, 1.02, 0.84],
+    flowers: ["#FFFFFF", "#FFD84A", "#FF8FB5", "#B79BFF"],
+    soil: "#A98458",
   },
   fog: { near: 170, far: 640 },
   sky: { domeRadius: 1200 },

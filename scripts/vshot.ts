@@ -9,7 +9,7 @@ void (async () => {
   const b = await chromium.launch({ executablePath: existsSync(shell) ? shell : undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const page = await b.newPage({ viewport: { width: 1470, height: 800 } });
   page.on("pageerror", (e) => console.log("PAGEERROR", String(e)));
-  page.on("console", (m) => m.type() === "error" && console.log("CONSOLE", m.text().slice(0, 200)));
+  page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && console.log("CONSOLE", m.text().slice(0, 200)));
   await page.goto(`http://localhost:3000/?walk=1&debug=1&quality=${process.env.Q ?? "medium"}&repo=https://github.com/pallets/flask&p=${x},${z}&r=${r}${process.env.EXTRA ?? ""}`);
   await page.waitForSelector('[data-hud="chip"]', { timeout: 240_000 });
   await page.waitForTimeout(7000);
@@ -36,5 +36,6 @@ void (async () => {
   console.log(JSON.stringify(await page.evaluate(() => { const v = (window as unknown as { __vehicles?: { debug: unknown } }).__vehicles; return v ? { ...(v.debug as object), list: (v.debug as { list: unknown[] }).list.slice(0, 6) } : null; })));
   console.log(JSON.stringify(await page.evaluate(() => (window as unknown as { __renderStats?: unknown }).__renderStats)));
   await page.screenshot({ path: out });
+  if (process.env.ISSUE) { await page.getByText(/Issue/).first().click().catch(() => undefined); await page.waitForTimeout(800); console.log("ISSUE", (await page.evaluate(() => document.querySelector("nextjs-portal")?.shadowRoot?.textContent ?? "")).slice(0, 900)); }
   await b.close();
 })();

@@ -3,6 +3,8 @@ import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { plazaRadius, type DecorItem } from "../decor";
 import { isOnIsland, type IslandPlan } from "../island";
+import type { Footprint } from "../stream/collision";
+import { doorWorld, fitScale, pickAsset } from "./buildingKit";
 
 /** One placed GLB prop: asset name, pose, uniform scale and the three tints (wall slot, roof slot, accent slot). */
 export interface PropItem {
@@ -104,8 +106,12 @@ export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scal
     const fx = Math.sin(lot.rotationY);
     const fz = Math.cos(lot.rotationY);
     const side = h % 2 === 0 ? 1 : -1;
-    const x = lot.x + fx * (lot.length / 2 + 1.6 * scale) + fz * side * lot.width * 0.32;
-    const z = lot.z + fz * (lot.length / 2 + 1.6 * scale) - fx * side * lot.width * 0.32;
+    // Against the house's own front wall (not the lot edge, which can be metres away across a lawn): style brief defect 5, props only in context.
+    const model = pickAsset(lot);
+    const k = fitScale(model, lot);
+    const front = Math.max(model.depth * k * 0.5, model.doorZ * k) + 0.55 * scale;
+    const x = lot.x + fx * front + fz * side * model.width * k * 0.3;
+    const z = lot.z + fz * front - fx * side * model.width * k * 0.3;
     const asset = arche === "barn" ? (h % 2 === 0 ? "haystack" : "cart") : "crates";
     out.push({ asset, x, z, rotationY: lot.rotationY + ((h % 7) - 3) * 0.1, scale, wall: WHITE, roof: WHITE, accent: HAY });
   }
@@ -267,3 +273,64 @@ export function planWindmill(layout: Pick<LayoutModel, "lots" | "repoId">, islan
   }
   return null;
 }
+
+
+/** Plot fences: how far inside the lot edge the fence stands, and how wide the gate is (half width, world units). */
+const PLOT_INSET = 0.3;
+const GATE_HALF = 2.7;
+const PLOT_ARCHETYPES = new Set(["cottage", "townhouse", "cabin", "shop", "workshop"]);
+
+/**
+ * Closed plot boundaries with a gate (style brief defect 5): a fence all round the lot, in contiguous segments, with a gap in front of the door.
+ * `every` thins it for weaker tiers (1 = every lot, 2 = every second). Returns the drawn items and the footprints the courier bumps into.
+ */
+export function planPlotFences(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number, every: number): { items: PropItem[]; footprints: Footprint[] } {
+  const items: PropItem[] = [];
+  const footprints: Footprint[] = [];
+  if (every <= 0) return { items, footprints };
+  const hallId = layout.landmarks.find((l) => l.kind === "town_hall")?.refId;
+  const base = size("fence").width;
+  for (const lot of layout.lots) {
+    if (!PLOT_ARCHETYPES.has(lot.style.archetype) || lot.fileId === hallId) continue;
+    if (hash32(`${lot.fileId}#plot`) % every !== 0) continue;
+    const hx = lot.width / 2 - PLOT_INSET;
+    const hz = lot.length / 2 - PLOT_INSET;
+    if (hx < 2 || hz < 2) continue;
+    const c = Math.cos(lot.rotationY);
+    const sn = Math.sin(lot.rotationY);
+    const door = doorWorld(lot);
+    // Door position in the lot's own frame, to centre the gate on it.
+    const ddx = door ? door.x - lot.x : 0;
+    const ddz = door ? door.z - lot.z : 0;
+    const doorLx = door ? ddx * c - ddz * sn : 0;
+    const sides: Array<{ along: "x" | "z"; fixed: number; half: number; gate: boolean }> = [
+      { along: "x", fixed: hz, half: hx, gate: true },
+      { along: "x", fixed: -hz, half: hx, gate: false },
+      { along: "z", fixed: hx, half: hz, gate: false },
+      { along: "z", fixed: -hx, half: hz, gate: false },
+    ];
+    for (const sd of sides) {
+      const len = sd.half * 2;
+      const n = Math.max(1, Math.round(len / 4));
+      const seg = len / n;
+      // The segment nearest the door is always dropped, so a short front side still gets a visible gate.
+      const gateIdx = sd.gate ? Math.min(n - 1, Math.max(0, Math.floor((doorLx + sd.half) / seg))) : -1;
+      for (let i = 0; i < n; i++) {
+        const t = -sd.half + seg * (i + 0.5);
+        if (sd.gate && (i === gateIdx || Math.abs(t - doorLx) < GATE_HALF + seg * 0.5 - 0.4)) continue;
+        const lx = sd.along === "x" ? t : sd.fixed;
+        const lz = sd.along === "x" ? sd.fixed : t;
+        const x = lot.x + lx * c + lz * sn;
+        const z = lot.z - lx * sn + lz * c;
+        const rot = lot.rotationY + (sd.along === "x" ? 0 : Math.PI / 2);
+        items.push({ asset: "fence", x, z, rotationY: rot, scale: (seg * 1.02) / base, wall: WHITE, roof: WHITE, accent: WHITE });
+        footprints.push({ x, z, hw: seg / 2, hd: 0.25, rotationY: rot, kind: "fence" });
+      }
+    }
+  }
+  void scale;
+  return { items, footprints };
+}
+
+/** Plot fences by decor budget: none on the low tier, every second lot on medium, every lot on high. */
+export const plotFenceEvery = (decorBudget: number): number => (decorBudget >= 6000 ? 1 : decorBudget >= 3000 ? 2 : 0);

@@ -12,7 +12,7 @@ import type { IslandPlan } from "../island";
 import { QUALITY_SETTINGS } from "../quality";
 import { PLAYER_SCALE } from "./state";
 import { commit, createBatch, createTintMaterial, loadGeometry, resolvedGeo, swayTime, writeInstance } from "./glbKit";
-import { decorToProps, planDistrictSigns, planExtras, planStreetside, planWindmill, type DistrictSign, type PropItem } from "./propPlan";
+import { decorToProps, plotFenceEvery, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, type DistrictSign, type PropItem } from "./propPlan";
 
 const SWAYING = new Set(["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b"]);
 const UP = new Vector3(0, 1, 0);
@@ -39,7 +39,7 @@ function useGeometries(names: readonly string[]): boolean {
  */
 export function PropLayer({ layout, island }: { layout: LayoutModel; island: IslandPlan | null }) {
   const budget = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
-  const items = useMemo(() => [...decorToProps(planDecor(layout, budget)), ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8))] : [])], [layout, budget]);
+  const items = useMemo(() => [...decorToProps(planDecor(layout, budget)), ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items] : [])], [layout, budget]);
   const windmill = useMemo(() => (budget > 0 && island ? planWindmill(layout, island) : null), [layout, island, budget]);
   const names = useMemo(() => [...new Set([...items.map((i) => i.asset), ...(windmill ? ["windmill", "windmill-blades"] : [])])].sort(), [items, windmill]);
   const ready = useGeometries(names);

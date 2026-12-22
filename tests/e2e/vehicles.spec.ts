@@ -12,6 +12,9 @@ interface Dbg {
 
 test("ambient vehicles appear near the spawn within 20 seconds", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 800 });
+  // A shader that fails to compile draws nothing and only logs: fail on any WebGL program error.
+  const shaderErrors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && /Shader Error|WebGLProgram/.test(m.text()) && shaderErrors.push(m.text().slice(0, 400)));
   await page.goto("/?walk=1&debug=1&quality=medium&repo=https://github.com/pallets/flask");
   await page.waitForSelector('[data-hud="chip"]', { timeout: 180_000 });
   const t0 = Date.now();
@@ -42,5 +45,6 @@ test("ambient vehicles appear near the spawn within 20 seconds", async ({ page }
     seen = (await page.evaluate(() => (window as unknown as Dbg).__vehicles!.debug.inView)) >= 1;
   }
   expect(seen, "a moving vehicle is inside the camera view").toBe(true);
+  expect(shaderErrors, "no shader compile errors").toEqual([]);
   await page.screenshot({ path: "docs/review/vehicles-spawn.png" });
 });

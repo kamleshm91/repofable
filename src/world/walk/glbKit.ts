@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshToonMaterial, Vector3 } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { toonGradient } from "../materials";
 
 /** Camera and courier positions for the cutaway, written each frame by the player. */
@@ -107,7 +108,12 @@ export function loadGeometry(url: string): Promise<BufferGeometry> {
           if (!geo && o instanceof Mesh) geo = o.geometry as BufferGeometry;
         });
         if (!geo) throw new Error(`no mesh in ${url}`);
-        const g = geo as BufferGeometry;
+        let g = geo as BufferGeometry;
+        // Foliage was exported flat-shaded (faceted neon blobs): weld identical vertices and average the normals for soft, round canopies.
+        if (/\/(tree|bush)-/.test(url)) {
+          g = mergeVertices(g, 1e-3);
+          g.computeVertexNormals();
+        }
         // three lowercases custom glTF attributes; the shader reads it as aSlot.
         const slot = g.getAttribute("_slot") ?? g.getAttribute("_SLOT");
         g.setAttribute("aSlot", slot ? (slot as BufferAttribute) : new BufferAttribute(new Float32Array(g.getAttribute("position").count), 1));

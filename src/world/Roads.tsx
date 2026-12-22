@@ -5,6 +5,7 @@ import { Color, InstancedMesh, MeshToonMaterial, Object3D, Vector3 } from "three
 import type { LayoutModel } from "@/types";
 import { PATH_COLOR, PATH_EDGE_COLOR } from "./districtColors";
 import { toonGradient } from "./materials";
+import { LOOKDEV } from "./lookdev";
 
 /** Drawn after the district tiles, so a street shows on top of the sandy yard of the folder that holds it. */
 const Y_AXIS = new Vector3(0, 1, 0);
@@ -45,13 +46,33 @@ function createCobbleMaterial(): MeshToonMaterial {
   return m;
 }
 
+/** A soft verge of bare soil beside the kerb: opaque at the road, fading out into the grass across the strip's width (defect 1: soil near paths). */
+function createSoilMaterial(): MeshToonMaterial {
+  const m = new MeshToonMaterial({ gradientMap: toonGradient(), color: LOOKDEV.ground.soil, transparent: true, depthWrite: false });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vSoilUv;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSoilUv = uv;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vSoilUv;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= 0.75 * smoothstep(0.0, 0.28, min(vSoilUv.x, 1.0 - vSoilUv.x));");
+  };
+  return m;
+}
+
 /** Cobbled streets along the layout's road segments: a darker kerb stripe under a paved strip. */
 export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
   const ref = useRef<InstancedMesh>(null);
   const material = useMemo(() => createCobbleMaterial(), []);
-  useEffect(() => () => material.dispose(), [material]);
+  const soilMaterial = useMemo(() => createSoilMaterial(), []);
+  const soilRef = useRef<InstancedMesh>(null);
+  useEffect(
+    () => () => {
+      material.dispose();
+      soilMaterial.dispose();
+    },
+    [material, soilMaterial],
+  );
   const strips = useMemo(() => {
-    const out: Array<{ x: number; z: number; length: number; width: number; angle: number; color: string; y: number }> = [];
+    const out: Array<{ x: number; z: number; length: number; width: number; angle: number; color: string; y: number; soil?: boolean }> = [];
     for (const road of roads) {
       for (let i = 1; i < road.points.length; i++) {
         const a = road.points[i - 1];
@@ -61,6 +82,7 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
         const x = (a.x + b.x) / 2;
         const z = (a.z + b.z) / 2;
         const angle = Math.atan2(b.x - a.x, b.z - a.z);
+        out.push({ x, z, length, width: road.width * 1.05, angle, color: "#ffffff", y: 0.026, soil: true });
         out.push({ x, z, length, width: road.width * 0.74, angle, color: KERB, y: 0.03 });
         out.push({ x, z, length, width: road.width * 0.6, angle, color: COBBLE, y: 0.035 });
       }
@@ -73,25 +95,40 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
     if (!mesh) return;
     const dummy = new Object3D();
     const color = new Color();
-    strips.forEach((s, i) => {
+    const soilMesh = soilRef.current;
+    let si = 0;
+    let ri = 0;
+    strips.forEach((s) => {
+      const target = s.soil ? soilMesh : mesh;
+      const i = s.soil ? si++ : ri++;
+      if (!target) return;
       dummy.position.set(s.x, s.y, s.z);
       // Plane lies in xy; rotate it flat, then spin about the vertical axis.
       dummy.rotation.set(-Math.PI / 2, 0, 0);
       dummy.rotateOnWorldAxis(Y_AXIS, s.angle);
       dummy.scale.set(s.width, s.length, 1);
       dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, color.set(s.color));
+      target.setMatrixAt(i, dummy.matrix);
+      target.setColorAt(i, color.set(s.color));
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const t of [mesh, soilMesh]) {
+      if (!t) continue;
+      t.instanceMatrix.needsUpdate = true;
+      if (t.instanceColor) t.instanceColor.needsUpdate = true;
+    }
   }, [strips]);
 
   if (strips.length === 0) return null;
+  const soilCount = strips.filter((s) => s.soil).length;
   return (
-    <instancedMesh key={strips.length} ref={ref} args={[undefined, material, strips.length]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER} raycast={() => null}>
-      <planeGeometry args={[1, 1]} />
-    </instancedMesh>
+    <>
+      <instancedMesh key={`soil${soilCount}`} ref={soilRef} args={[undefined, soilMaterial, soilCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER - 1} raycast={() => null}>
+        <planeGeometry args={[1, 1]} />
+      </instancedMesh>
+      <instancedMesh key={strips.length - soilCount} ref={ref} args={[undefined, material, strips.length - soilCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER} raycast={() => null}>
+        <planeGeometry args={[1, 1]} />
+      </instancedMesh>
+    </>
   );
 }
 
