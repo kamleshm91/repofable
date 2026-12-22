@@ -29,6 +29,8 @@ import { InteriorStage } from "./InteriorStage";
 import { world as scene } from "./interactions";
 import { useFocusTeleport } from "./teleport";
 import { Fireflies } from "./Fireflies";
+import { AirLife } from "./AirLife";
+import { StringLights } from "./StringLights";
 import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
@@ -204,6 +206,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <SkyClouds />
       <SunSky onSun={setSun} />
       <Fireflies />
+      <AirLife />
+      <StringLights layout={layout} />
       <Dust />
       <MarkerBeacon />
       <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />

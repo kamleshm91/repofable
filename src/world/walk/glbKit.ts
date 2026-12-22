@@ -98,6 +98,12 @@ export function createTintMaterial(sway = false, cut = false, walker = false, fa
         float sn = sin(ang);
         transformed.y = hip + dy * cs - position.z * sn;
         transformed.z = position.z * cs + dy * sn;
+        // Chibi proportions (S4): the courier has a big head, so townspeople's heads grow about the neck (y 1.06) to match. Heads do not swing, so this is exact.
+        float headM = step(1.06, position.y);
+        float headK = mix(1.0, 1.3, headM);
+        transformed.x *= headK;
+        transformed.z *= headK;
+        transformed.y = 1.06 + (transformed.y - 1.06) * headK * headM + transformed.y * (1.0 - headM);
       #endif`
             : sway
             ? `#include <begin_vertex>

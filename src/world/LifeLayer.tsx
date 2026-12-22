@@ -65,7 +65,8 @@ export function LifeLayer({
     () => ({
       animal: new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),
       cloud: new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.35 }),
-      smoke: new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), color: "#e8e6e2" }),
+      // Self-lit white: shaded smoke read as brown specks against the sky (style brief defect 8).
+      smoke: new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), color: "#ffffff", emissive: "#fff4ea", emissiveIntensity: 0.75 }),
     }),
     [],
   );
@@ -117,7 +118,7 @@ export function LifeLayer({
           const p = puff(source, k, t);
           dummy.position.set(p.x, p.y, p.z);
           dummy.rotation.set(0, 0, 0);
-          dummy.scale.setScalar(Math.max(0.0001, p.scale));
+          dummy.scale.setScalar(Math.max(0.0001, p.scale * 1.5));
           dummy.updateMatrix();
           sm.setMatrixAt(n++, dummy.matrix);
         }

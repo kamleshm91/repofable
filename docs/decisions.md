@@ -286,3 +286,6 @@ Not done in S1: curtains, thicker window frames and window reflection (needs a B
 
 ## D-067 — S2: painterly ground, soil verges, smooth foliage, plot fences (2026-12-22)
 Ground gets a world-space shader (warm/cool patches, mottle, clover, flower dots) injected into the toon material; roads get a soft soil verge strip; tree/bush GLBs are welded and re-normaled for round canopies; crates/hay/carts sit at their own house's front wall; each cottage-class lot gets a closed fence with a door-centred gate (always at least one segment dropped), thinned by decor budget, with collision footprints. `audit:legacy` already failed at HEAD before S2 (not a regression; prop-on-road 19→18).
+
+## D-069 — S4: chibi townspeople, air life, string lights, white smoke (2026-12-22)
+Townspeople heads grow 1.3x about the neck in the walker vertex shader (courier proportions, no new assets). Brown sky specks were chimney smoke shaded dark: smoke is now self-lit white and 1.5x larger (defect 8). `AirLife` adds daytime butterflies, high circling birds and drifting petals (pure functions of index and time, 3 draw calls, hidden at night/reduced motion). `StringLights` hangs coloured festoon bulbs on 7 posts round the market square, pastel by day and bright at night (defect 9 for the square; lamp poles unchanged). Not done: new animal species, lit lamp glass on every pole.
