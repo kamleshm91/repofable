@@ -114,7 +114,7 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
       island.dispose();
       shore.dispose();
     },
-    [island, shore],
+    [island, shore, islandTop],
   );
   return (
     <group>
