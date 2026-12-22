@@ -29,7 +29,8 @@ export interface IslandPlan {
  */
 export function planIsland(bounds: { width: number; depth: number }, maxDistance: number): IslandPlan {
   const radius = clamp(Math.min(bounds.width, bounds.depth) * 0.2, 10, 160);
-  const margin = radius * 0.3 + 8;
+  // Room for the ring road (D-084) and a beach beyond it, also at the rounded corners.
+  const margin = Math.max(radius * 0.3 + 17, 26);
   return {
     width: bounds.width + 2 * margin,
     depth: bounds.depth + 2 * margin,

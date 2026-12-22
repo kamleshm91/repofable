@@ -1,5 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
-import { joinedStreets } from "@/lib/vehicles/join";
+import { RING_WIDTH, ringRoad, townStreets } from "../streetNetwork";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { PALETTE } from "../palette";
@@ -143,7 +143,7 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
   const out: PropItem[] = [];
   if (max <= 0) return out;
   const spacing = 9 * scale;
-  const roads = joinedStreets(layout.roads).filter((r) => r.kind !== "bridge");
+  const roads = townStreets(layout).filter((r) => r.kind !== "bridge");
   const segs = roads.flatMap((r) => r.points.slice(1).map((p, i) => ({ id: r.id, a: r.points[i], b: p, half: r.width * 0.5 })));
   /** Is (x, z) on the carriageway of some street other than `id` (a crossing street)? */
   const onOtherRoad = (x: number, z: number, id: string) =>
@@ -262,6 +262,19 @@ export interface WindmillPlan {
 export function planWindmill(layout: Pick<LayoutModel, "lots" | "repoId">, island: IslandPlan, scale = 5.5): WindmillPlan | null {
   const clear = scale * 1.4 + 6;
   const start = (hash32(layout.repoId + "#windmill") % 360) * (Math.PI / 180);
+  // It stands between the ring road and the shore, never on the road.
+  const ring = ringRoad({ width: island.width - 2 * island.margin, depth: island.depth - 2 * island.margin }).points;
+  const offRing = (x: number, z: number) => {
+    for (let i = 1; i < ring.length; i++) {
+      const p = ring[i - 1];
+      const q = ring[i];
+      const ex = q.x - p.x;
+      const ez = q.z - p.z;
+      const t = Math.min(1, Math.max(0, ((x - p.x) * ex + (z - p.z) * ez) / (ex * ex + ez * ez || 1)));
+      if (Math.hypot(x - (p.x + ex * t), z - (p.z + ez * t)) < RING_WIDTH / 2 + scale * 1.4 + 2) return false;
+    }
+    return true;
+  };
   for (let k = 0; k < 72; k++) {
     const a = start + (k / 72) * Math.PI * 2;
     const dx = Math.cos(a);
@@ -273,6 +286,7 @@ export function planWindmill(layout: Pick<LayoutModel, "lots" | "repoId">, islan
     const x = dx * edge;
     const z = dz * edge;
     if (layout.lots.some((l) => Math.hypot(l.x - x, l.z - z) < clear + Math.hypot(l.width, l.length) / 2)) continue;
+    if (!offRing(x, z)) continue;
     // The door faces the town centre.
     return { x, z, rotationY: Math.atan2(-x, -z), scale };
   }

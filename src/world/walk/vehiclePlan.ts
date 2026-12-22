@@ -1,5 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
-import { joinedStreets } from "@/lib/vehicles/join";
+import { townStreets } from "../streetNetwork";
 import { buildWorld, KINDS, planParked, planRoutes, planVehicles, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "../decor";
@@ -17,7 +17,7 @@ export interface VehiclePlan {
 /** Everything deterministic about the traffic of one town: routes on clear stretches of street, the ambient fleet and the parked set dressing. */
 export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, keepOut: (x: number, z: number, r: number) => boolean = () => false): VehiclePlan {
   const blocked = (x: number, z: number, r: number) => collision.near(x, z, r).some((f) => pushOut(f, x, z, r) !== null);
-  const streets = joinedStreets(layout.roads).filter((r) => r.kind === "street").map((r) => ({ id: r.id, points: r.points, width: r.width }));
+  const streets = townStreets(layout).filter((r) => r.kind === "street").map((r) => ({ id: r.id, points: r.points, width: r.width }));
   const routes = planRoutes(streets, blocked);
   const seed = hash32(layout.repoId);
   const world = buildWorld(routes);

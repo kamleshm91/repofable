@@ -20,6 +20,10 @@ export function joinStreets<T extends StreetLike>(roads: readonly T[]): T[] {
   const streets = roads.filter((r) => r.kind !== "path" && r.kind !== "bridge" && r.points.length >= 2);
   return roads.map((road) => {
     if (road.kind === "path" || road.kind === "bridge" || road.points.length < 2) return road;
+    // A loop (the ring road) has no ends to carry on.
+    const f = road.points[0];
+    const g = road.points[road.points.length - 1];
+    if (road.points.length > 3 && Math.hypot(f.x - g.x, f.z - g.z) < 1) return road;
     let pts = road.points;
     const n = pts.length;
     for (const atStart of [true, false]) {

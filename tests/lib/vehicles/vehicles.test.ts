@@ -46,7 +46,8 @@ describe("vehicle plan", () => {
     expect(checkVehicleRoutes(through, [{ x: l.x, z: l.z, w: l.width, l: l.length, rotationY: l.rotationY }]).length).toBeGreaterThan(0);
   });
   it("never drives on footpaths or bridges", () => {
-    const streetIds = new Set(layout.roads.filter((r) => r.kind === "street").map((r) => r.id));
+    // The layout's streets plus the ring road round the town.
+    const streetIds = new Set([...layout.roads.filter((r) => r.kind === "street").map((r) => r.id), "ring-road"]);
     for (const r of plan.routes) expect(streetIds.has(r.roadId)).toBe(true);
   });
   it("scales: a large town has more routes and vehicles", () => {

@@ -104,4 +104,6 @@ export interface Live {
   /** Leftover sideways jump from the last turn, eased away so a turn is a curve and not a teleport. */
   slipX: number;
   slipZ: number;
+  /** Progress (0 to 1) of a U-turn at the end of a route, or -1 when not turning round. */
+  uturn: number;
 }

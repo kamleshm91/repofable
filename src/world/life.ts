@@ -1,5 +1,5 @@
 import { hash32, mulberry32 } from "@/lib/layout";
-import { joinedStreets } from "@/lib/vehicles/join";
+import { townStreets } from "./streetNetwork";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
 import { buildRoadGraph, walkGraph } from "./roadGraph";
@@ -80,7 +80,7 @@ export function obstacleIndex(layout: Walkable, margin = ROAM_MARGIN, withRoads 
   for (const m of layout.landmarks) if (m.kind !== "square") put({ x: m.x, z: m.z, r: 5 }, 5);
   if (withRoads) {
     // Roads become a string of discs, one every 3 units, so a point near any street counts as blocked.
-    for (const r of joinedStreets(layout.roads))
+    for (const r of townStreets(layout))
       for (let i = 1; i < r.points.length; i++) {
         const a = r.points[i - 1];
         const b = r.points[i];
@@ -197,7 +197,7 @@ export function populationFor(lots: number, cap: number): number {
  */
 export function planVillagers(layout: Walkable, count: number): Animal[] {
   if (count <= 0) return [];
-  const graph = buildRoadGraph(layout.roads);
+  const graph = buildRoadGraph(townStreets(layout));
   const ring = plazaRing(layout);
   if (graph.edges.length === 0 && ring.length === 0) return [];
   const out: Animal[] = [];

@@ -119,8 +119,9 @@ export function planStrips(roads: LayoutModel["roads"]): Strip[] {
   };
   for (const road of roads) {
     const prof = roadProfile(road.width);
-    if (road.kind !== "path" && road.points.length >= 2) {
-      const n = road.points.length;
+    const n = road.points.length;
+    const loop = n > 3 && Math.hypot(road.points[0].x - road.points[n - 1].x, road.points[0].z - road.points[n - 1].z) < 1;
+    if (road.kind !== "path" && n >= 2 && !loop) {
       for (const [end, prev] of [[road.points[0], road.points[1]], [road.points[n - 1], road.points[n - 2]]] as const) {
         const j = joinAt(road, end, prev);
         if (!j || j.len < 0.1) continue;
@@ -139,7 +140,9 @@ export function planStrips(roads: LayoutModel["roads"]): Strip[] {
       const x = (a.x + b.x) / 2;
       const z = (a.z + b.z) / 2;
       const angle = Math.atan2(b.x - a.x, b.z - a.z);
-      const base = { x, z, length, angle };
+      // Where a curved street (the ring road's corners) bends, the pieces overlap a little so no wedge of grass shows at the outer edge.
+      const bend = (i > 1 || loop) && (i < n - 1 || loop) ? road.width * 0.14 : i > 1 || i < n - 1 ? road.width * 0.07 : 0;
+      const base = { x, z, length: length + bend, angle };
       out.push({ ...base, width: road.width * 1.05, color: "#ffffff", y: 0.026, layer: "soil" });
       if (road.kind === "path") {
         // A footpath between districts: a single light strip with a dark edge.

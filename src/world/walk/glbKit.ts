@@ -23,8 +23,15 @@ export const swayTime = { value: 0 };
 /** Phase of the townspeople's stride in radians, written each frame by the herd. */
 export const gaitPhase = { value: 0 };
 
-export function createTintMaterial(sway = false, cut = false, walker = false, facade: "near" | "far" | null = null, cutRadius = cutaway.radius): MeshToonMaterial {
+/**
+ * `walker`: true swings a townsperson's legs and arms; "quad" swings an animal's legs (the low fixed-colour parts) in a trot.
+ * Each variant sets its own program cache key: every variant shares this one onBeforeCompile, and three.js keys compiled programs by its
+ * source text, so without the key the first variant compiled was reused for all of them (townspeople then glided with stiff legs).
+ */
+export function createTintMaterial(sway = false, cut = false, walker: boolean | "quad" = false, facade: "near" | "far" | null = null, cutRadius = cutaway.radius): MeshToonMaterial {
   const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+  const programKey = `tint:${sway ? 1 : 0}:${cut ? 1 : 0}:${walker === "quad" ? "q" : walker ? 1 : 0}:${facade ?? "-"}`;
+  m.customProgramCacheKey = () => programKey;
   m.onBeforeCompile = (shader) => {
     if (sway) shader.uniforms.uTime = swayTime;
     if (walker) shader.uniforms.uGait = gaitPhase;
@@ -85,13 +92,27 @@ export function createTintMaterial(sway = false, cut = false, walker = false, fa
         )
         .replace(
           "#include <begin_vertex>",
-          walker
+          walker === "quad"
+            ? `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        // Animal legs are the fixed-colour parts below y 0.2 (hooves, paws, chicken legs): they swing from the hip in a trot,
+        // diagonal pairs together, so a sheep or dog walks instead of sliding along.
+        float gq = uGait * 1.25 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
+        float legQ = step(aSlot, 0.5) * step(position.y, 0.2);
+        float sq = (position.x < 0.0 ? -1.0 : 1.0) * (position.z < -0.02 ? -1.0 : 1.0);
+        float aq = legQ * sin(gq) * 0.5 * sq;
+        float dq = 0.2 - position.y;
+        transformed.z = position.z + dq * sin(aq);
+        transformed.y = 0.2 - dq * cos(aq);
+      #endif`
+            : walker
             ? `#include <begin_vertex>
       #ifdef USE_INSTANCING
         // Townsperson (about 1.3 tall): legs swing from the hip at y 0.55, arms from the shoulder at y 0.98, in opposite time.
         float gp = uGait + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
         float ax = abs(position.x);
-        float legM = step(position.y, 0.56) * step(0.02, ax) * step(ax, 0.13);
+        // Trousers and shoes only (not the bottom of the shirt, which reaches below the hip): the whole leg turns as one piece.
+        float legM = step(position.y, 0.56) * step(0.001, ax) * step(ax, 0.16) * step(0.5, abs(aSlot - 1.0));
         float armM = step(0.6, position.y) * step(position.y, 1.02) * step(0.15, ax) * step(ax, 0.36);
         float sg = position.x < 0.0 ? -1.0 : 1.0;
         float ang = legM * sin(gp) * 0.55 * sg - armM * sin(gp) * 0.45 * sg;
@@ -106,7 +127,7 @@ export function createTintMaterial(sway = false, cut = false, walker = false, fa
         float headK = mix(1.0, 1.3, headM);
         transformed.x *= headK;
         transformed.z *= headK;
-        transformed.y = 1.06 + (transformed.y - 1.06) * headK * headM + transformed.y * (1.0 - headM);
+        transformed.y = mix(transformed.y, 1.06 + (transformed.y - 1.06) * headK, headM);
       #endif`
             : sway
             ? `#include <begin_vertex>

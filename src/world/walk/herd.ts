@@ -26,8 +26,8 @@ export class Herd {
 
   build(parent: Group, animals: readonly Animal[]) {
     this.dispose();
-    this.material = createTintMaterial(false);
-    // Townspeople get a leg and arm swing in the vertex shader; the animals keep the waddle.
+    this.material = createTintMaterial(false, false, "quad");
+    // Townspeople get a leg and arm swing in the vertex shader, animals a trot.
     this.walkerMaterial = createTintMaterial(false, false, true);
     for (const sp of SPECIES) {
       const list = animals.filter((a) => a.species === sp);
@@ -51,13 +51,13 @@ export class Herd {
       list.forEach((a, i) => {
         const pose = animalPose(a, t);
         const step = t * a.speed * (a.outfit ? 4 : 5) + i;
-        // A waddle (roll) and a hop, both in time with the steps.
+        // A slight sway and a small bob in time with the steps (the legs do the walking, in the shader), not a hop.
         this.q.setFromAxisAngle(UP, pose.heading);
         const person = a.outfit !== undefined;
         // People sway and bob a little; animals waddle and hop more.
-        this.qz.setFromAxisAngle(FRONT, Math.sin(step) * (person ? 0.05 : 0.08));
+        this.qz.setFromAxisAngle(FRONT, Math.sin(step) * (person ? 0.04 : 0.05));
         this.q.multiply(this.qz);
-        this.p.set(pose.x, Math.abs(Math.sin(step)) * (person ? 0.07 : 0.12) * size, pose.z);
+        this.p.set(pose.x, Math.abs(Math.sin(step)) * (person ? 0.02 : 0.025) * size, pose.z);
         this.m.compose(this.p, this.q, this.s.setScalar(size * (0.9 + (a.scale - 1.1) * 0.15)));
         mesh.setMatrixAt(i, this.m);
       });

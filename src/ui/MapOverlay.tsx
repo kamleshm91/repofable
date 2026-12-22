@@ -1,5 +1,6 @@
 "use client";
 
+import { townStreets } from "@/world/streetNetwork";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
@@ -80,7 +81,7 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
       }
       ctx.strokeStyle = "#d9c7a0";
       ctx.lineCap = "round";
-      for (const r of layout.roads) {
+      for (const r of townStreets(layout)) {
         if (r.kind === "bridge") continue;
         ctx.lineWidth = Math.max(1.5, r.width * scale.k);
         ctx.beginPath();

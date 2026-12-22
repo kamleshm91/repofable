@@ -40,8 +40,21 @@ export function planRoutes(roads: readonly RoadIn[], blocked: Blocker): Route[] 
   const out: Route[] = [];
   for (const road of roads) {
     if (road.points.length < 2) continue;
-    const { pts, cum } = densify(road.points, SAMPLE_STEP);
-    const clear = pts.map((p) => !blocked(p.x, p.z, ROUTE_HALF_WIDTH));
+    let { pts, cum } = densify(road.points, SAMPLE_STEP);
+    let clear = pts.map((p) => !blocked(p.x, p.z, ROUTE_HALF_WIDTH));
+    const f = pts[0];
+    const g = pts[pts.length - 1];
+    const loop = road.points.length > 3 && Math.hypot(f.x - g.x, f.z - g.z) < 1;
+    const cut = clear.indexOf(false);
+    if (loop && cut > 0) {
+      // A loop that is blocked somewhere: start it at the blockage, so the clear stretch across the seam stays one route.
+      const ring = pts.slice(0, -1);
+      const ok = clear.slice(0, -1);
+      pts = [...ring.slice(cut), ...ring.slice(0, cut + 1)];
+      clear = [...ok.slice(cut), ...ok.slice(0, cut + 1)];
+      cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+    }
     let start = -1;
     let k = 0;
     const flush = (end: number) => {

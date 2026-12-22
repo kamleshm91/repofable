@@ -62,14 +62,42 @@ export function activate(spec: VehicleSpec, world: VehicleWorld, t: number, save
   const routeIdx = saved?.route ?? spec.route;
   const route = world.routes[routeIdx];
   const base = saved ? { s: saved.s, dir: saved.dir, t: saved.tSaved } : { s: spec.s0, dir: spec.dir, t: 0 };
-  const f = pingPong(base.s, base.dir, spec.speed * 0.85 * Math.max(0, t - base.t), route.length);
+  const dist = spec.speed * 0.85 * Math.max(0, t - base.t);
+  const f = isLoop(route) ? { s: (((base.s + base.dir * dist) % route.length) + route.length) % route.length, dir: base.dir } : pingPong(base.s, base.dir, dist, route.length);
   const p = pointAt(route, f.s);
   const heading = Math.atan2(p.tx * f.dir, p.tz * f.dir);
-  const off = laneOffsetFor(spec.kind, route.width);
-  const lane = f.dir > 0 ? off : -off;
-  const live: Live = { spec, s: f.s, dir: f.dir, v: spec.speed, x: 0, z: 0, heading, state: "drive", lane, waited: 0, odo: saved?.odo ?? 0, tSaved: t, route: routeIdx, lastJ: -1, turns: saved?.turns ?? 0, slipX: 0, slipZ: 0 };
+  // `lane` is measured to the right of the direction of travel, so keeping right is a positive offset whichever way it drives.
+  const lane = laneOffsetFor(spec.kind, route.width);
+  const live: Live = { spec, s: f.s, dir: f.dir, v: spec.speed, x: 0, z: 0, heading, state: "drive", lane, waited: 0, odo: saved?.odo ?? 0, tSaved: t, route: routeIdx, lastJ: -1, turns: saved?.turns ?? 0, slipX: 0, slipZ: 0, uturn: -1 };
   place(live, route);
   return live;
+}
+
+/** A route that closes on itself (the ring road): driven round and round instead of end to end and back. */
+export function isLoop(route: Route): boolean {
+  const a = route.points[0];
+  const b = route.points[route.points.length - 1];
+  return route.length > 60 && Math.hypot(a.x - b.x, a.z - b.z) < 1;
+}
+
+/**
+ * Where a vehicle is during a U-turn at the end of its route: a half circle to the left, from its lane on one side of the street to its
+ * lane on the other, swinging out a little past the end, with the heading turning with it. `l.dir` has already been flipped.
+ */
+function uturnPose(l: Live, route: Route): void {
+  const p = pointAt(route, l.s);
+  const off = laneOffsetFor(l.spec.kind, route.width);
+  // The old direction of travel and its right-hand side.
+  const tx = -p.tx * l.dir;
+  const tz = -p.tz * l.dir;
+  const rx = -tz;
+  const rz = tx;
+  const r = Math.max(0.8, (l.lane + off) / 2);
+  const mid = (l.lane - off) / 2;
+  const a = Math.PI * l.uturn;
+  l.x = p.x + rx * (mid + r * Math.cos(a)) + tx * r * Math.sin(a) + l.slipX;
+  l.z = p.z + rz * (mid + r * Math.cos(a)) + tz * r * Math.sin(a) + l.slipZ;
+  l.heading = Math.atan2(tx, tz) + a;
 }
 
 function place(l: Live, route: Route): void {
@@ -131,8 +159,7 @@ function takeJunction(l: Live, s0: number, ctx: StepContext): boolean {
     l.dir = dir;
     l.slipX = 0;
     l.slipZ = 0;
-    const off = laneOffsetFor(l.spec.kind, target.width);
-    l.lane = dir > 0 ? off : -off;
+    l.lane = laneOffsetFor(l.spec.kind, target.width);
     place(l, target);
     // Carry the jump over as a slip that fades, so the vehicle swings round the corner instead of snapping to the new lane.
     l.slipX = ox - l.x;
@@ -158,6 +185,32 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   const { world } = ctx;
   const route = world.routes[l.route];
   const kind = KINDS[l.spec.kind];
+  if (l.uturn >= 0) {
+    // Turning round: an unhurried half circle, then on its way again in the lane on the other side.
+    const off = laneOffsetFor(l.spec.kind, route.width);
+    const r = Math.max(0.8, (l.lane + off) / 2);
+    l.v = Math.max(1.2, l.spec.speed * 0.45);
+    l.odo += l.v * dt;
+    l.uturn = Math.min(1, l.uturn + (dt * l.v) / (Math.PI * r));
+    const fade = Math.exp(-dt * 3.5);
+    l.slipX *= fade;
+    l.slipZ *= fade;
+    uturnPose(l, route);
+    l.state = "turn";
+    if (l.uturn >= 1) {
+      l.uturn = -1;
+      // Carry what is left of the swing into the lane as a fading slip, so leaving the turn is smooth.
+      const ox = l.x;
+      const oz = l.z;
+      l.lane = off;
+      place(l, route);
+      l.slipX += ox - l.x;
+      l.slipZ += oz - l.z;
+      l.x = ox;
+      l.z = oz;
+    }
+    return;
+  }
   let target = l.spec.speed;
   let state = "drive" as VehicleState;
 
@@ -224,17 +277,21 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   const s0 = l.s;
   l.s += l.dir * l.v * dt;
   l.odo += l.v * dt;
-  l.s = Math.min(route.length, Math.max(0, l.s));
+  if (isLoop(route)) l.s = ((l.s % route.length) + route.length) % route.length;
+  else l.s = Math.min(route.length, Math.max(0, l.s));
   if (l.lastJ >= 0) {
     const J = world.junctions[l.lastJ];
     if (Math.hypot(l.x - J.x, l.z - J.z) > 9) l.lastJ = -1;
   }
   const turned = takeJunction(l, s0, ctx);
-  if (!turned && (l.s >= route.length || l.s <= 0)) {
-    // End of the clear stretch: turn round.
+  if (!turned && !isLoop(route) && (l.s >= route.length || l.s <= 0)) {
+    // End of the clear stretch with no street to turn into: a U-turn, onto the other side of the street.
     l.s = Math.min(route.length, Math.max(0, l.s));
     l.dir = (l.dir * -1) as 1 | -1;
-    l.v *= 0.4;
+    l.uturn = 0;
+    uturnPose(l, route);
+    l.state = "turn";
+    return;
   }
   // After a turn the vehicle is on another route: lane, position and heading all follow that one.
   const cur = world.routes[l.route];
@@ -242,7 +299,7 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   const fade = Math.exp(-dt * 3.5);
   l.slipX *= fade;
   l.slipZ *= fade;
-  const laneTarget = l.dir > 0 ? off : -off;
+  const laneTarget = off;
   l.lane += (laneTarget - l.lane) * Math.min(1, LANE_EASE * dt);
   if (Math.abs(l.lane - laneTarget) > 0.15 && state === "drive") l.state = "turn";
   place(l, cur);

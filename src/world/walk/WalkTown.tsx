@@ -1,5 +1,6 @@
 "use client";
 
+import { townStreets } from "../streetNetwork";
 import { meadowsFor } from "./propPlan";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -155,7 +156,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: layout.roads, harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout, harbor]);
 
@@ -183,7 +184,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       {/* Walk mode: ground clicks must not change the focus, which would teleport the courier to that folder. */}
       <Districts districts={layout.districts} interactive={false} />
       <Plaza layout={layout} />
-      <Roads roads={layout.roads} />
+      <Roads roads={townStreets(layout)} />
       <Skyline layout={layout} />
       <HallClock layout={layout} />
       <mesh
