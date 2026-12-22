@@ -4,6 +4,9 @@ import { planMarket } from "./marketPlan";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
 import { buildRoadGraph, walkGraph } from "./roadGraph";
+import { planJunctions, ZEBRA_DEPTH, ZEBRA_REACH } from "./junctionPlan";
+import { roadProfile } from "@/lib/vehicles/profile";
+import { SIGNAL_AMBER, SIGNAL_CYCLE, SIGNAL_GREEN } from "@/lib/vehicles/signals";
 
 /*
  * The town's small motions. Everything is a pure function of (plan, time), so animals, smoke and clouds
@@ -32,12 +35,19 @@ export interface Animal {
   species: "sheep" | "cow" | "dog" | "cat" | "chicken" | "villager-a" | "villager-b" | "villager-c" | "villager-d";
   /** Shirt, hat and trousers tints for townspeople (animals use `color` for everything). */
   outfit?: [string, string, string];
+  /**
+   * Zebra crossings of signalled junctions on a townsperson's route (D-092): the stretch of path [s0, s1] on the stripes, and the light
+   * of the street it crosses. They wait at the kerb until that street's traffic has red, with time enough to get across.
+   */
+  crossings?: Array<{ s0: number; s1: number; group: 0 | 1; offset: number }>;
 }
 
 export interface AnimalPose {
   x: number;
   z: number;
   heading: number;
+  /** False while a townsperson stands waiting at a crossing (no steps). */
+  moving?: boolean;
 }
 
 const COATS = [
@@ -209,6 +219,13 @@ export function populationFor(lots: number, cap: number): number {
  */
 export function planVillagers(layout: Walkable, count: number): Animal[] {
   if (count <= 0) return [];
+  // The zebras of the signalled junctions, which townspeople cross on when the lights let them (D-092).
+  const zebras =
+    layout.bounds && layout.lots
+      ? planJunctions({ roads: layout.roads, bounds: layout.bounds, lots: layout.lots, landmarks: layout.landmarks })
+          .filter((j) => j.signal)
+          .flatMap((j) => j.arms.map((arm) => ({ x: j.x + arm.ux * arm.zebra, z: j.z + arm.uz * arm.zebra, ux: arm.ux, uz: arm.uz, half: ZEBRA_DEPTH / 2 + ZEBRA_REACH, across: roadProfile(arm.width).carriage / 2, group: arm.group, offset: j.offset })))
+      : [];
   const graph = buildRoadGraph(townStreets(layout));
   const ring = plazaRing(layout);
   if (graph.edges.length === 0 && ring.length === 0) return [];
@@ -236,7 +253,7 @@ export function planVillagers(layout: Walkable, count: number): Animal[] {
     const jitter = (rng() - 0.5) * 0.5;
     const walk = walkGraph(graph, ei, rng() < 0.5 ? e.a : e.b, 220 + rng() * 260, rng);
     const { cumulative, length } = measure(walk.points);
-    out.push({
+    const v: Animal = {
       id,
       path: walk.points,
       cumulative,
@@ -246,17 +263,18 @@ export function planVillagers(layout: Walkable, count: number): Animal[] {
       lane: 0,
       lanes: walk.lanes.map((x) => x * side + jitter),
       ...look,
-    });
+    };
+    if (zebras.length) {
+      const crossings = findCrossings(v, zebras);
+      if (crossings?.length) v.crossings = crossings;
+    }
+    out.push(v);
   }
   return out;
 }
 
-/** Walks the path back and forth: position is a triangle wave of time, and the heading flips at each end. */
-export function animalPose(a: Animal, time: number): AnimalPose {
-  const span = a.length * 2;
-  const travelled = (((a.offset + time * a.speed) % span) + span) % span;
-  const forward = travelled <= a.length;
-  const s = forward ? travelled : span - travelled;
+/** Position and walking direction at arc length s of a path, with its sideways lane. */
+function pathAt(a: Animal, s: number): { x: number; z: number; dx: number; dz: number } {
   let i = 1;
   while (i < a.cumulative.length - 1 && a.cumulative[i] < s) i++;
   const p0 = a.path[i - 1];
@@ -265,13 +283,141 @@ export function animalPose(a: Animal, time: number): AnimalPose {
   const t = Math.min(1, Math.max(0, (s - a.cumulative[i - 1]) / segLen));
   const dx = (p1.x - p0.x) / segLen;
   const dz = (p1.z - p0.z) / segLen;
-  const dir = forward ? 1 : -1;
   const lane = a.lanes ? a.lanes[i - 1] + (a.lanes[i] - a.lanes[i - 1]) * t : a.lane;
-  return {
-    x: p0.x + (p1.x - p0.x) * t - dz * lane,
-    z: p0.z + (p1.z - p0.z) * t + dx * lane,
-    heading: Math.atan2(dx * dir, dz * dir),
-  };
+  return { x: p0.x + (p1.x - p0.x) * t - dz * lane, z: p0.z + (p1.z - p0.z) * t + dx * lane, dx, dz };
+}
+
+function poseAtDistance(a: Animal, travelledTotal: number, moving: boolean): AnimalPose {
+  const span = a.length * 2;
+  const travelled = ((travelledTotal % span) + span) % span;
+  const forward = travelled <= a.length;
+  const s = forward ? travelled : span - travelled;
+  const p = pathAt(a, s);
+  const dir = forward ? 1 : -1;
+  return { x: p.x, z: p.z, heading: Math.atan2(p.dx * dir, p.dz * dir), moving };
+}
+
+/**
+ * Walks the path back and forth: position is a triangle wave of time, and the heading flips at each end. A townsperson with crossings
+ * on the route also waits at each zebra for the lights, so their position is the walk advanced from the start of time, event by event;
+ * a cursor per walker keeps that cheap frame to frame (still a function of time alone: asking for an earlier time starts again from 0).
+ */
+export function animalPose(a: Animal, time: number): AnimalPose {
+  if (!a.crossings || a.crossings.length === 0) return poseAtDistance(a, a.offset + time * a.speed, true);
+  const c = walkCursor(a, time);
+  return poseAtDistance(a, c.d, !c.pend);
+}
+
+/** How far along its path a walker is at a time (the arc length s), and whether it is walking: for tests and debugging. */
+export function walkerProgress(a: Animal, time: number): { s: number; moving: boolean } {
+  const span = a.length * 2;
+  const d = a.crossings?.length ? walkCursor(a, time) : { d: a.offset + time * a.speed, pend: false };
+  const u = ((d.d % span) + span) % span;
+  return { s: u <= a.length ? u : span - u, moving: !d.pend };
+}
+
+/** Pedestrians may start across while the crossed street's traffic has red and at least this much red is left for them. */
+function walkStart(group: 0 | 1, offset: number, t: number, needs: number): number {
+  const half = SIGNAL_CYCLE / 2;
+  const redFrom = SIGNAL_GREEN + SIGNAL_AMBER;
+  const p = (((t + offset - group * half) % SIGNAL_CYCLE) + SIGNAL_CYCLE) % SIGNAL_CYCLE;
+  const need = Math.min(needs, SIGNAL_CYCLE - redFrom - 1);
+  if (p >= redFrom && SIGNAL_CYCLE - p >= need) return t;
+  return t + (p < redFrom ? redFrom - p : SIGNAL_CYCLE - p + redFrom);
+}
+
+interface Cursor {
+  t: number;
+  d: number;
+  /** Standing at the kerb of crossing `at`, not yet started across. */
+  pend: boolean;
+  at: number;
+}
+const cursors = new WeakMap<Animal, Cursor>();
+const events = new WeakMap<Animal, Array<{ u: number; k: number }>>();
+
+function walkCursor(a: Animal, time: number): Cursor {
+  const span = a.length * 2;
+  let ev = events.get(a);
+  if (!ev) {
+    // In the back-and-forth walk's own distance u (0 to 2 x length): going out, a crossing starts at s0; coming back, at s1.
+    ev = a.crossings!.flatMap((c, k) => [{ u: c.s0, k }, { u: span - c.s1, k }]).sort((p, q) => p.u - q.u);
+    events.set(a, ev);
+  }
+  let c = cursors.get(a);
+  if (!c || time < c.t) {
+    c = { t: 0, d: a.offset, pend: false, at: -1 };
+    cursors.set(a, c);
+  }
+  for (let guard = 0; guard < 10_000; guard++) {
+    if (c.pend) {
+      const cr = a.crossings![c.at];
+      const go = walkStart(cr.group, cr.offset, c.t, (cr.s1 - cr.s0) / a.speed + 1);
+      if (go > time) {
+        c.t = time;
+        return c;
+      }
+      c.t = go;
+      c.pend = false;
+      c.d += 1e-6;
+    }
+    // The next crossing ahead.
+    const lap = Math.floor(c.d / span);
+    const r = c.d - lap * span;
+    const next = ev.find((e) => e.u > r);
+    const e = next ?? ev[0];
+    const de = (next ? lap : lap + 1) * span + e.u;
+    const reach = c.t + (de - c.d) / a.speed;
+    if (reach > time) {
+      c.d += (time - c.t) * a.speed;
+      c.t = time;
+      return c;
+    }
+    c.d = de;
+    c.t = reach;
+    c.pend = true;
+    c.at = e.k;
+  }
+  return c;
+}
+
+/** Where a townsperson's route crosses a signalled junction's zebra: the stretch of path on the stripes, and the light it waits for. */
+export function findCrossings(a: Animal, zebras: ReadonlyArray<{ x: number; z: number; ux: number; uz: number; half: number; across: number; group: 0 | 1; offset: number }>): Animal["crossings"] {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const p of a.path) {
+    x0 = Math.min(x0, p.x);
+    x1 = Math.max(x1, p.x);
+    z0 = Math.min(z0, p.z);
+    z1 = Math.max(z1, p.z);
+  }
+  const near = zebras.filter((zb) => zb.x > x0 - 12 && zb.x < x1 + 12 && zb.z > z0 - 12 && zb.z < z1 + 12);
+  const out: NonNullable<Animal["crossings"]> = [];
+  const STEP = 0.4;
+  for (const zb of near) {
+    let run: { s0: number; s1: number; a0: number; a1: number } | null = null;
+    const flush = () => {
+      // Only a walk across the carriageway counts (not along the kerb of it).
+      if (run && Math.sign(run.a0) !== Math.sign(run.a1) && Math.abs(run.a1 - run.a0) > zb.across) out.push({ s0: Math.max(0, run.s0 - 0.3), s1: Math.min(a.length, run.s1 + 0.3), group: zb.group, offset: zb.offset });
+      run = null;
+    };
+    for (let s = 0; s <= a.length; s += STEP) {
+      const p = pathAt(a, s);
+      const dx = p.x - zb.x;
+      const dz = p.z - zb.z;
+      const along = dx * zb.ux + dz * zb.uz;
+      const across = dx * zb.uz - dz * zb.ux;
+      if (Math.abs(along) < zb.half && Math.abs(across) < zb.across + 0.6) {
+        if (!run) run = { s0: s, s1: s, a0: across, a1: across };
+        run.s1 = s;
+        run.a1 = across;
+      } else flush();
+    }
+    flush();
+  }
+  return out.sort((p, q) => p.s0 - q.s0);
 }
 
 export interface Cloud {

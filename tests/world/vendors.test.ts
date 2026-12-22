@@ -31,7 +31,8 @@ describe("street vendors", () => {
       expect(planVendors(layoutRepo(make()), 3000)).toEqual(everyone);
       expect(new Set(vendors.map((v) => v.folderId)).size).toBeGreaterThan(Math.min(3, vendors.length - 1));
       expect(new Set(vendors.map((v) => v.kind)).size).toBeGreaterThan(1);
-    });
+      // Plans the 3000-file town again from scratch: slow when the whole suite runs in parallel.
+    }, 20_000);
 
     it(`${name}: each stands beside its own folder's street, facing it, off every street and footpath`, () => {
       for (const v of vendors) {
@@ -111,5 +112,5 @@ describe("street vendors", () => {
       // Capped towns may leave the smallest colonies out; an uncapped one serves most of them.
       if (vendors.length < vendorCap(3000, layout.lots.length)) expect(served.size / withFiles.length).toBeGreaterThan(0.6);
     }
-  });
+  }, 20_000);
 });

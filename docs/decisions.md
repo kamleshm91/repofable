@@ -409,3 +409,13 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
 - **Result:**
   - flask high: 438 → 257 people (57 walking); medium: 341 → 190.
   - The 3000-file fixture on high: 769 → 399.
+
+## D-092 — Townspeople cross on the zebras when the lights let them (2026-12-22)
+- **Zebras at the mouth:** each zebra now starts 0.3 past the crossing street's carriageway (it used to start past its footpath), so it spans the line of that street's footpaths. A walker along them steps straight onto the stripes, as at a real junction. Stop lines and poles move in with it.
+- **Crossings on routes:** `findCrossings` samples each townsperson's route every 0.4 and records the stretches that go across a signalled zebra (from one kerb to the other, within `ZEBRA_REACH` 0.6 of the stripes) with the light of the street crossed.
+- **Waiting for the lights:**
+  - A walker starts across only while that street's traffic has red, with time enough left to get across.
+  - Otherwise they stand at the kerb: no steps (a per-instance `aStill` in the walking shader) and no bob.
+- **Still a function of time:** position is the walk advanced event by event from time 0, cached per walker in a cursor, so it is cheap frame to frame. Asking for an earlier time starts again; the vehicle layer and the herd get the same answer.
+- **Vehicles:** they already stop for anyone in front of them, which now includes people on the zebra.
+- **Tests:** two of the 3000-file vendor tests get a 20 s timeout. They take about 1.5 s alone but more than 5 s when the whole suite runs in parallel.

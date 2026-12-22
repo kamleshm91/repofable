@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
-import { roadProfile } from "@/lib/vehicles/profile";
+import { footpathOffset, roadProfile } from "@/lib/vehicles/profile";
 import { activate, attachSignals, buildWorld, step } from "@/lib/vehicles/sim";
 import type { Live } from "@/lib/vehicles/types";
 import { densify } from "@/lib/vehicles/routes";
 import { signalLight, SIGNAL_CYCLE, SIGNAL_GREEN } from "@/lib/vehicles/signals";
 import type { Route, VehicleSpec } from "@/lib/vehicles/types";
-import { junctionMarks, planJunctions, polePosition, signalPoles } from "@/world/junctionPlan";
+import { junctionMarks, planJunctions, polePosition, signalPoles, ZEBRA_DEPTH, ZEBRA_REACH } from "@/world/junctionPlan";
 import { MONUMENT_R, monumentCap, planMonuments } from "@/world/monumentPlan";
 import { townStreets } from "@/world/streetNetwork";
 import { largeRepo, mediumRepo } from "../fixtures/repos";
@@ -69,10 +69,15 @@ describe("junctions, lights and zebra crossings", () => {
         const zx = j.x + a.ux * a.zebra;
         const zz = j.z + a.uz * a.zebra;
         expect(toStreet(r.points, zx, zz)).toBeLessThan(0.6);
-        // Beyond the crossing street's footpath, so walkers step straight from footpath to zebra.
+        // At the mouth: off the crossing street's carriageway, and spanning the line of its footpaths, so walkers along them cross on it.
         for (const b of j.arms) {
           if (b === a || b.roadId === a.roadId || Math.abs(a.ux * b.uz - a.uz * b.ux) < 0.7) continue;
-          expect(toStreet(byId.get(b.roadId)!.points, zx, zz)).toBeGreaterThan(b.width / 2);
+          const sin = Math.abs(a.ux * b.uz - a.uz * b.ux);
+          expect(toStreet(byId.get(b.roadId)!.points, zx, zz)).toBeGreaterThan(roadProfile(b.width).carriage / 2);
+          const line = footpathOffset(b.width) / sin;
+          // (A street narrower than the arm's widest crossing street meets it a little short of the stripes: within the walkers' reach of it.)
+          expect(line).toBeGreaterThan(a.zebra - ZEBRA_DEPTH / 2 - ZEBRA_REACH);
+          expect(line).toBeLessThan(a.zebra + ZEBRA_DEPTH / 2);
         }
       }
     });

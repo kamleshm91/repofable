@@ -83,7 +83,7 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
           "#include <clipping_planes_fragment>\n{ vec3 ab = uPlayer - uCam; float t = dot(vCutPos - uCam, ab) / dot(ab, ab); if (t > -0.2 && t < 0.97 && length(vCutPos - (uCam + ab * t)) < uCutR) discard; }",
         );
     }
-    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") +
+    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") + (walker === true ? "attribute float aStill;\n" : "") +
       shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying float vGlow;\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
         .replace(
@@ -115,7 +115,8 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
         float legM = step(position.y, 0.56) * step(0.001, ax) * step(ax, 0.16) * step(0.5, abs(aSlot - 1.0));
         float armM = step(0.6, position.y) * step(position.y, 1.02) * step(0.15, ax) * step(ax, 0.36);
         float sg = position.x < 0.0 ? -1.0 : 1.0;
-        float ang = legM * sin(gp) * 0.55 * sg - armM * sin(gp) * 0.45 * sg;
+        // aStill (per instance, 0 when the mesh has none) is 1 for someone standing still, waiting at a crossing: no steps.
+        float ang = (legM * sin(gp) * 0.55 * sg - armM * sin(gp) * 0.45 * sg) * (1.0 - aStill);
         float hip = legM > 0.5 ? 0.55 : 0.98;
         float dy = position.y - hip;
         float cs = cos(ang);

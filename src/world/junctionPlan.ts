@@ -42,9 +42,11 @@ export interface TownJunction {
   offset: number;
 }
 
-/** Depth of a zebra crossing along its arm, and the clearance between it and the crossing street's footpath. */
+/** Depth of a zebra crossing along its arm, and the clearance between it and the crossing street's carriageway. */
 export const ZEBRA_DEPTH = 3.2;
-const ZEBRA_GAP = 0.6;
+/** How far beyond the stripes a townsperson still counts as crossing on the zebra (and waits for the lights). */
+export const ZEBRA_REACH = 0.6;
+const ZEBRA_GAP = 0.3;
 const STOP_GAP = 0.9;
 const MERGE = 6;
 const ARM_MIN = 7;
@@ -197,14 +199,15 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
     const widest = arms0.reduce((p, q) => (q.width > p.width ? q : p));
     const arms: Arm[] = arms0.map((a) => {
       const group: 0 | 1 = Math.abs(a.ux * widest.ux + a.uz * widest.uz) >= Math.SQRT1_2 ? 0 : 1;
-      // Clear of the crossing street: its full width, footpaths included, measured along this arm.
+      // At the mouth (D-092): the zebra starts just past the crossing street's carriageway, so it spans the line of that street's
+      // footpaths and townspeople walking along them step straight onto it.
       let clear = 0;
       for (const b of arms0) {
         if (b === a) continue;
         const sin = Math.abs(a.ux * b.uz - a.uz * b.ux);
-        if (sin > 0.35) clear = Math.max(clear, b.width / 2 / sin);
+        if (sin > 0.35) clear = Math.max(clear, (roadProfile(b.width).carriage / 2 + ZEBRA_GAP) / sin);
       }
-      const zebra = clear + ZEBRA_GAP + ZEBRA_DEPTH / 2;
+      const zebra = clear + ZEBRA_DEPTH / 2;
       return { roadId: a.roadId, ux: a.ux, uz: a.uz, width: a.width, group, zebra, stop: zebra + ZEBRA_DEPTH / 2 + STOP_GAP, room: a.room, pole: 1 as const };
     });
     // A pole needs clear verge: off every street (footpaths included) and out of every house; else the other kerb, else none.
@@ -231,7 +234,7 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
       const onOwn = [a.zebra, a.stop].every((d) => own.points.some((p, i) => i > 0 && segDistance(h.x + a.ux * d, h.z + a.uz * d, own.points[i - 1], p) < 0.4));
       // A street that carries straight on from this arm (two streets meeting end to end) shares its carriageway, and does not count.
       const along = (r: RoadSegment) => r.id === a.roadId || raw.some((b) => b.roadId === r.id && b.ux * a.ux + b.uz * a.uz > 0.94);
-      return onOwn && others.every((r) => along(r) || r.points.every((p, i) => i === 0 || segDistance(zx, zz, r.points[i - 1], p) > r.width / 2 + 0.3));
+      return onOwn && others.every((r) => along(r) || r.points.every((p, i) => i === 0 || segDistance(zx, zz, r.points[i - 1], p) > roadProfile(r.width).carriage / 2 + 0.3));
     });
     const signal = clean && (mains >= 2 || (arms.length >= 4 && mains >= 1)) && arms.every((a) => a.room > a.stop + 1.5);
     out.push({ id, x: h.x, z: h.z, arms, kind: arms.length >= 4 ? "cross" : "tee", signal, offset: hash32(id) % 26 });

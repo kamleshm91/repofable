@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
+import { Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
 import { propPath } from "../assets";
 import { animalPose, type Animal } from "../life";
 import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
@@ -34,6 +34,8 @@ export class Herd {
       const geo = resolvedGeo.get(propPath(MODEL[sp] ?? sp));
       if (!geo || list.length === 0) continue;
       const mesh = createBatch(geo, sp.startsWith("villager") ? this.walkerMaterial : this.material, list.length);
+      // Townspeople: who is standing still this frame (waiting at a crossing), read by the walking shader.
+      if (sp.startsWith("villager")) mesh.geometry.setAttribute("aStill", new InstancedBufferAttribute(new Float32Array(list.length), 1));
       mesh.castShadow = true;
       mesh.raycast = () => null;
       // Species coats are the instance's wall tint; everything else on the model is fixed color.
@@ -48,9 +50,15 @@ export class Herd {
     gaitPhase.value = t * 6;
     for (const [sp, { mesh, list }] of this.groups) {
       const size = SIZE[sp] * PLAYER_SCALE;
+      const still = mesh.geometry.getAttribute("aStill") as InstancedBufferAttribute | undefined;
       list.forEach((a, i) => {
         const pose = animalPose(a, t);
-        const step = t * a.speed * (a.outfit ? 4 : 5) + i;
+        const moving = pose.moving !== false;
+        if (still && still.getX(i) !== (moving ? 0 : 1)) {
+          still.setX(i, moving ? 0 : 1);
+          still.needsUpdate = true;
+        }
+        const step = moving ? t * a.speed * (a.outfit ? 4 : 5) + i : i;
         // A slight sway and a small bob in time with the steps (the legs do the walking, in the shader), not a hop.
         this.q.setFromAxisAngle(UP, pose.heading);
         const person = a.outfit !== undefined;
