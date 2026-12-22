@@ -197,12 +197,15 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 | 4 | Turning circles at dead ends (D-095) | done |
 | - | Cross-repo pass: residents per house, lights and ring stalls by town size, even furniture, monuments spread, big-town speed (D-096) | done |
 | 5 | Street names, name boards, house numbers (D-097) | done |
-| 6 | Lay-bys and a car park | next |
-| 7 | Coach line on the ring road | todo |
+| - | Market square in a field of its own near the centre, streets round it (D-098) | done |
+| 6 | Lay-bys and car parks (D-099) | done |
+| 7 | Coach line on the ring road | next |
 | 8 | Daily rhythm | todo |
 | 9 | Street character by data | todo |
 | 10 | Moving sellers and audiences | todo |
 | 11 | Smoother junctions | todo |
 
 - 2026-12-23: D-096 and D-097 committed. 655 tests, lint, typecheck, `audit:world` and e2e (6/6) pass. Two heavy fixture tests (huge layout, large light poles) got an explicit 20 s timeout: about 2 s alone, but they passed 5 s when the suite ran with other load on the machine.
+- 2026-12-23 (later): D-098 and D-099 committed. 672 tests, lint, typecheck, `audit:world` and e2e (6/6) pass. Layout snapshots changed (the market field).
+- Shots: `CAM=pitch,zoom` (a raised view, e.g. `CAM=1.25,1.9`) and `PAD=carpark` or `PAD=layby` with `scripts/vshot.ts`.
 - Shots: `BOARD=1` or `BOARD=plaque` with `scripts/vshot.ts` stands by the nearest name board or house number. fps: needs manual check.
