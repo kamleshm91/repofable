@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  devIndicators: false, // hides the round dev badge so screenshots are clean (Next 16 option)
   cacheComponents: true,
   partialPrefetching: true,
   async headers() {

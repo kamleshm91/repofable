@@ -25,6 +25,8 @@ const CHECKS: CheckId[] = [
   "lamp-gap",
   "model-scale",
   "district-buffer",
+  "road-graph",
+  "door-apron",
 ];
 /** The root district (the plaza ring) has no neighbour buffer to audit. */
 export const ROOT_DISTRICT = "(root)";
@@ -242,6 +244,57 @@ export function runAudit(world: AuditWorld): AuditReport {
       if (o.id <= b.id || o.district === b.district || o.district === ROOT_DISTRICT) continue;
       if (obbOverlap(b, o, PLOT.bufferMin)) add({ check: "district-buffer", a: b.id, b: o.id, x: b.x, z: b.z, detail: `${b.district} and ${o.district} are closer than ${PLOT.bufferMin} m` });
     }
+  }
+
+  // ---- 10. the street graph is connected and has no dead ends
+  if (world.graph) {
+    const deg = new Map<string, number>();
+    const uf = new Map<string, string>();
+    const root = (a: string): string => (uf.get(a) === a ? a : (uf.set(a, root(uf.get(a) as string)), uf.get(a) as string));
+    for (const n of world.graph.nodes) {
+      deg.set(n.id, 0);
+      uf.set(n.id, n.id);
+    }
+    for (const e of world.graph.edges) {
+      deg.set(e.a, (deg.get(e.a) ?? 0) + 1);
+      deg.set(e.b, (deg.get(e.b) ?? 0) + 1);
+      uf.set(root(e.a), root(e.b));
+    }
+    const at = new Map(world.graph.nodes.map((n) => [n.id, n]));
+    for (const [id, d] of deg) if (d < 2) add({ check: "road-graph", a: id, x: at.get(id)?.x ?? 0, z: at.get(id)?.z ?? 0, detail: `dead end (degree ${d})` });
+    const first = world.graph.nodes[0];
+    if (first) {
+      const r0 = root(first.id);
+      for (const n of world.graph.nodes) if (root(n.id) !== r0) add({ check: "road-graph", a: n.id, x: n.x, z: n.z, detail: "not connected to the rest of the street graph" });
+    }
+  }
+
+  // ---- 11. door aprons stay clear
+  if (world.aprons) {
+    const doorPaths = world.roads.filter((r) => r.kind === "path");
+    for (const ap of world.aprons) {
+      const r = obbRadius(ap);
+      for (const b of bHash.query(ap.x - r, ap.z - r, ap.x + r, ap.z + r)) {
+        if (b.id !== ap.buildingId && obbOverlap(ap, b)) add({ check: "door-apron", a: ap.buildingId, b: b.id, x: ap.x, z: ap.z, detail: "another building stands in the door apron" });
+      }
+      for (const p of world.props) if (pointObbDistance(ap, p) < p.r) add({ check: "door-apron", a: ap.buildingId, b: p.id, x: p.x, z: p.z, detail: `${p.kind} in the door apron` });
+      world.lamps.forEach((l, i) => {
+        if (pointObbDistance(ap, l) < 0.15) add({ check: "door-apron", a: ap.buildingId, b: `lamp#${i}`, x: l.x, z: l.z, detail: "lamp in the door apron" });
+      });
+      for (const s of sHash.query(ap.x - r, ap.z - r, ap.x + r, ap.z + r)) {
+        if (s.road.kind !== "path" && segmentObbDistance(s.a, s.b, ap) < s.road.width / 2) add({ check: "door-apron", a: ap.buildingId, b: s.road.id, x: ap.x, z: ap.z, detail: `the ${s.road.kind} runs through the apron` });
+      }
+      void doorPaths;
+    }
+  }
+
+  // ---- 5b. the sea (anything south of the waterline)
+  if (world.coast) {
+    const { shoreZ, margin } = world.coast;
+    const wet = (x: number, z: number, r = 0) => z + r > shoreZ(x) - margin;
+    for (const b of world.buildings) if (wet(b.x, b.z, obbRadius(b))) add({ check: "in-water", a: b.id, x: b.x, z: b.z, detail: "building in the sea" });
+    for (const p of world.props) if (wet(p.x, p.z, p.r)) add({ check: "in-water", a: p.id, x: p.x, z: p.z, detail: `${p.kind} in the sea` });
+    for (const road of world.roads) for (const p of road.points) if (wet(p.x, p.z)) add({ check: "in-water", a: road.id, x: p.x, z: p.z, detail: `${road.kind} runs into the sea` });
   }
 
   const counts = Object.fromEntries(CHECKS.map((c) => [c, 0])) as Record<CheckId, number>;
