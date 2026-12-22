@@ -5,14 +5,15 @@ import { allProps, meadowsFor, propKeepOut } from "./propPlan";
 
 /**
  * Street vendors in every neighbourhood (D-087), so trade is not only in the market: a kiosk selling what its folder makes, an ice-cream
- * cart, a flower barrow. Each belongs to a folder: it stands on that folder's own street, on the verge just beyond the footpath on the
- * folder's side, faces the street, and carries the folder's name on its sign.
+ * cart, a flower barrow. Each belongs to a folder: it stands on that folder's own street (or, for a small folder without one, a street
+ * along its edge), on the verge just beyond the footpath on the folder's side, faces the street, and carries the folder's name (D-088).
  *
- *   2+ files     a kiosk of the folder's trade (see `tradeFor`), or a treat cart if its files are all in subfolders
- *   12+ files    and an ice-cream cart or a flower barrow (seeded)
- *   top level with 40+ files: the other treat cart too
+ *   every folder with files     one: a kiosk of its trade (see `tradeFor`), or a treat cart if its files are all in subfolders
+ *   per 6 files of its own      one more (up to 6), in turn ice-cream cart / flower barrow / kiosk
+ *   big top-level folder        a treat cart on its street as well
  *
- * Spots keep clear of houses, junctions, the market, paddocks, every scenery prop and each other. Capped by the quality tier.
+ * The town's total grows with the repo's file count (`vendorCap`). Spots keep clear of houses, junctions, the market, paddocks, every
+ * scenery prop and each other (`VENDOR_GAP`).
  */
 
 export type VendorKind = "kiosk" | "icecream" | "flowercart";
@@ -45,8 +46,18 @@ const SHIRTS = ["#E0602C", "#3A7BD5", "#2BAE8E", "#9A4FBF", "#E8B53A", "#D9466E"
 const HATS = ["#F2E6C9", "#2F4A7A", "#B8402C", "#3B2A20", "#FFD36B", "#1FB5A8", "#FFFFFF"] as const;
 const HAIR = ["#4B3524", "#2A1D14", "#8A5A2B", "#C98A3A", "#1E1E1E"] as const;
 
-/** Vendors per tier's decor budget. */
-export const vendorCap = (budget: number): number => (budget <= 0 ? 0 : budget >= 6000 ? 48 : budget >= 3000 ? 30 : 10);
+/**
+ * How many vendors a town gets: grows with the repo (a share of its file count), within a floor and a ceiling per quality tier,
+ * so a small repo still has a lively street and a huge one stays affordable (all vendors are one draw call).
+ */
+export function vendorCap(budget: number, files: number): number {
+  if (budget <= 0) return 0;
+  const [share, floor, ceil] = budget >= 6000 ? [0.45, 24, 260] : budget >= 3000 ? [0.3, 16, 180] : [0.1, 6, 40];
+  return Math.round(Math.min(ceil, Math.max(floor, files * share)));
+}
+
+/** Minimum distance between two vendors. */
+export const VENDOR_GAP = 11;
 
 function insideLot(l: LayoutModel["lots"][number], x: number, z: number, pad: number): boolean {
   const dx = x - l.x;
@@ -75,7 +86,7 @@ export function planVendors(layout: LayoutModel, budget: number): Vendor[] {
 }
 
 function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
-  const cap = vendorCap(budget);
+  const cap = vendorCap(budget, layout.lots.length);
   if (cap === 0) return [];
   const props = propKeepOut(allProps(layout, budget));
   const market = planMarket(layout);
@@ -91,17 +102,24 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
     const own = layout.lots.filter((l) => l.fileId.startsWith(d.folderId) && !l.fileId.slice(d.folderId.length).includes("/")).length;
     const total = layout.lots.filter((l) => l.fileId.startsWith(d.folderId)).length;
     const trade = tradeFor(d.path);
+    if (total === 0) continue;
     const kinds: VendorKind[] = [];
     const treat: VendorKind = trade === "flowers" || hash32(`${d.folderId}#treat`) % 2 === 0 ? "icecream" : "flowercart";
-    if (total >= 2) kinds.push(own >= 2 ? (trade === "flowers" ? "flowercart" : "kiosk") : treat);
-    if (total >= 12) kinds.push(kinds[0] === treat ? "kiosk" : treat);
-    if (d.level === 1 && total >= 40) kinds.push(treat === "icecream" ? "flowercart" : "icecream");
-    if (kinds.length) wishes.push({ d, kinds, own: total });
+    const other: VendorKind = treat === "icecream" ? "flowercart" : "icecream";
+    const primary: VendorKind = own >= 1 ? (trade === "flowers" ? "flowercart" : "kiosk") : treat;
+    // Every colony has one; then one more for every 6 files of its own (up to 6), plus a treat cart on a big top-level street.
+    const n = Math.min(6, 1 + Math.floor(own / 6) + (d.level === 1 && total >= 30 ? 1 : 0));
+    const cycle: VendorKind[] = [primary, primary === treat ? "kiosk" : treat, "kiosk", other, "kiosk", treat];
+    for (let k = 0; k < n; k++) kinds.push(cycle[k]);
+    wishes.push({ d, kinds, own: total });
   }
   wishes.sort((p, q) => q.own - p.own || (p.d.path < q.d.path ? -1 : 1));
 
-  // Big folders' second and third vendors come before small folders' first, so a tight cap still has treat carts as well as kiosks.
-  const queue = wishes.flatMap(({ d, kinds }, rank) => kinds.map((kind, round) => ({ d, kind, round, p: rank + round * 5 })));
+  // Every colony gets its first vendor before any gets a second, except that the top-level folders' extras (their treat carts) interleave
+  // with the first round, so a capped town still has carts as well as kiosks. The other extras follow, interleaved the same way.
+  const queue = wishes.flatMap(({ d, kinds }, rank) =>
+    kinds.map((kind, round) => ({ d, kind, round, p: round === 0 || d.level === 1 ? rank + round * 5 : wishes.length + rank + round * 5 })),
+  );
   queue.sort((x, y) => x.p - y.p || x.round - y.round);
   for (const { d, kind, round } of queue) {
     if (out.length >= cap) break;
@@ -122,13 +140,39 @@ function place(
   meadows: ReturnType<typeof meadowsFor>,
   taken: readonly Vendor[],
 ): Vendor | null {
-  const own = streets.filter((r) => r.id.startsWith(d.folderId + "#street-"));
+  // Its own streets first; a small folder without one uses the streets along its edge.
+  const mine = streets.filter((r) => r.id.startsWith(d.folderId + "#street-"));
+  const hw = d.width / 2;
+  const hl = d.length / 2;
+  const edge = streets.filter((r) => {
+    if (mine.includes(r)) return false;
+    const a = r.points[0];
+    const b = r.points[r.points.length - 1];
+    // Closest approach of the street to the folder's rectangle.
+    for (let k = 0; k <= 20; k++) {
+      const x = a.x + ((b.x - a.x) * k) / 20;
+      const z = a.z + ((b.z - a.z) * k) / 20;
+      if (Math.max(Math.abs(x - d.x) - hw, 0) ** 2 + Math.max(Math.abs(z - d.z) - hl, 0) ** 2 < (r.width / 2 + 2) ** 2) return true;
+    }
+    return false;
+  });
+  const own = [...mine, ...edge];
+  // Every spot is within a street's width of the folder's rectangle, so only nearby lots and streets can block it.
+  const near = (x: number, z: number, pad: number) => Math.abs(x - d.x) < hw + pad && Math.abs(z - d.z) < hl + pad;
+  const lots = layout.lots.filter((l) => near(l.x, l.z, 40));
+  const others = streets.filter((r) => r.points.some((p, i) => {
+    if (i === 0) return false;
+    const q = r.points[i - 1];
+    return Math.min(p.x, q.x) < d.x + hw + 30 && Math.max(p.x, q.x) > d.x - hw - 30 && Math.min(p.z, q.z) < d.z + hl + 30 && Math.max(p.z, q.z) > d.z - hl - 30;
+  }));
+  const inside = (x: number, z: number) => Math.abs(x - d.x) < hw + 1 && Math.abs(z - d.z) < hl + 1;
   const size = VENDOR_SIZE[kind];
   const reach = Math.hypot(size.w, size.d) / 2;
   const h = hash32(`${d.folderId}#vendor${round}`);
   // Try the folder's streets in a seeded order, at a few points along each, keeping well clear of the ends (junction mouths).
   const order = own.map((r, i) => ({ r, k: hash32(`${r.id}:${round}`) + i })).sort((p, q) => p.k - q.k).map((o) => o.r);
-  const ts = round === 0 ? [0.5, 0.35, 0.65, 0.22, 0.78, 0.42, 0.58] : [0.3, 0.7, 0.45, 0.55, 0.15, 0.85, 0.62, 0.38];
+  // Points along the street, every twelfth of its length, in a seeded order (so a colony's vendors spread out along it).
+  const ts = Array.from({ length: 11 }, (_, k) => (k + 1) / 12).sort((p, q) => hash32(`${d.folderId}:${round}:${p}`) - hash32(`${d.folderId}:${round}:${q}`));
   for (const road of order) {
     const a = road.points[0];
     const b = road.points[road.points.length - 1];
@@ -148,13 +192,14 @@ function place(
       const cz = a.z + uz * along;
       const x = cx + nx * side * verge;
       const z = cz + nz * side * verge;
-      if (layout.lots.some((l) => insideLot(l, x, z, reach * 0.6 + 0.6))) continue;
-      if (props(x, z, reach + 1)) continue;
+      if (!mine.includes(road) && !inside(x, z)) continue;
+      if (taken.some((v) => Math.hypot(v.x - x, v.z - z) < VENDOR_GAP)) continue;
       if (market && Math.hypot(x - market.x, z - market.z) < market.radius + reach + 3) continue;
       if (meadows.some((m) => Math.hypot(x - m.x, z - m.z) < 16)) continue;
-      if (taken.some((v) => Math.hypot(v.x - x, v.z - z) < 16)) continue;
+      if (lots.some((l) => insideLot(l, x, z, reach * 0.6 + 0.6))) continue;
+      if (props(x, z, reach + 1)) continue;
       // Off every other street's carriageway and footpath.
-      if (streets.some((r) => r !== road && r.points.some((p, i) => i > 0 && segDist(x, z, r.points[i - 1], p) < r.width / 2 + reach + 0.5))) continue;
+      if (others.some((r) => r !== road && r.points.some((p, i) => i > 0 && segDist(x, z, r.points[i - 1], p) < r.width / 2 + reach + 0.5))) continue;
       const rotationY = Math.atan2(cx - x, cz - z);
       const look = (k: number) => ({ shirt: SHIRTS[(h >>> k) % SHIRTS.length], hat: HATS[(h >>> (k + 3)) % HATS.length], hair: HAIR[(h >>> (k + 6)) % HAIR.length] });
       return {

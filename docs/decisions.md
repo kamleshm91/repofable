@@ -343,3 +343,17 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
 - Caps: 48 / 30 / 10 by tier.
 - Drawn by `VendorLayer`: stands, sellers and shoppers in one geometry, and all name boards in one atlas (`signAtlas`, now shared with the market).
 - Stands and shoppers are solid, and parked vehicles keep clear of them.
+
+## D-088 — Vendor numbers scale with the repo, and every colony gets one (2026-12-22)
+- **Why:** with fixed caps of 48 / 30 / 10 and a 2-file minimum, flask had 36 vendors and many colonies had none.
+- **Rule:** every folder with files wishes for one vendor, plus one more for every 6 files of its own (up to 6), plus a treat cart for a big top-level folder.
+- **Order:** every colony's first vendor is placed before any colony's second. Top-level folders' extras interleave with that first round, so a capped town still has carts.
+- **Where:** a folder without its own street uses a street along its edge, with the spot inside its rectangle.
+- **Spacing:** 11 sample points along each street; vendors keep at least 11 apart (`VENDOR_GAP`).
+- **Cap:** `vendorCap(budget, files)` is 45% / 30% / 10% of the file count by tier, between 24–260, 16–180 and 6–40.
+- **Cost:** a `Mesher({ lite: true })` mode gives one rounding step, sharp thin parts and coarser balls. Vendors went from about 23k to about 6k vertices each, so 260 stands with shoppers come to about 0.5M triangles in one draw call. fps needs a manual check.
+- **Result:**
+  - flask: 68 vendors in 45 of 50 colonies (was 36).
+  - Medium fixture: 99 in 41 of 46.
+  - Large fixture: 180 in 153 of 197 (medium quality) and 260 in 179 of 197 (high quality).
+- **Planning time:** placement looks only at lots and streets near each colony, about 170 ms on the 3000-file fixture.

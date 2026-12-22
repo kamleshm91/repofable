@@ -9,6 +9,8 @@ export class Mesher {
   private parts: BufferGeometry[] = [];
   private m = new Matrix4();
   private q = new Quaternion();
+  /** `lite` trades smoothness for vertices (one rounding step, coarser balls), for models repeated hundreds of times in a town. */
+  constructor(private readonly opts: { lite?: boolean } = {}) {}
 
   private push(geometry: BufferGeometry, color: string, pos: V3, rot: V3, scale: V3) {
     // Primitives differ in whether they are indexed; merging needs them alike.
@@ -32,18 +34,20 @@ export class Mesher {
 
   /** Chunky rounded box, centred at pos. */
   box(w: number, h: number, d: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], r = Math.min(w, h, d) * 0.22) {
-    return this.push(new RoundedBoxGeometry(w, h, d, 2, r), color, pos, rot, [1, 1, 1]);
+    // Rounding a thin part (a post, a limb) shows only up close; lite models give them sharp edges.
+    if (this.opts.lite && Math.min(w, h, d) < 0.3) return this.block(w, h, d, color, pos, rot);
+    return this.push(new RoundedBoxGeometry(w, h, d, this.opts.lite ? 1 : 2, r), color, pos, rot, [1, 1, 1]);
   }
   /** Cylinder along y by default. */
   cyl(rTop: number, rBottom: number, h: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], seg = 10) {
     return this.push(new CylinderGeometry(rTop, rBottom, h, seg, 1), color, pos, rot, [1, 1, 1]);
   }
   ball(r: number, color: string, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) {
-    return this.push(new SphereGeometry(r, 14, 10), color, pos, [0, 0, 0], scale);
+    return this.push(this.opts.lite ? new SphereGeometry(r, 9, 6) : new SphereGeometry(r, 14, 10), color, pos, [0, 0, 0], scale);
   }
   /** A low-poly ball for small goods (fruit, flowers, bottle stoppers): a fraction of `ball`'s vertices. */
   bead(r: number, color: string, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) {
-    return this.push(new SphereGeometry(r, 7, 5), color, pos, [0, 0, 0], scale);
+    return this.push(this.opts.lite ? new SphereGeometry(r, 5, 4) : new SphereGeometry(r, 7, 5), color, pos, [0, 0, 0], scale);
   }
   /** A plain box with sharp edges, for small or thin parts where rounding would not show. */
   block(w: number, h: number, d: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {

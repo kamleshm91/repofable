@@ -229,7 +229,7 @@ export const VENDOR_SIGN: Record<"kiosk" | "icecream" | "flowercart", { w: numbe
 
 /** A street vendor's stand with its seller, in its local frame (front +z faces the street). */
 export function vendorGeometry(v: { kind: "kiosk" | "icecream" | "flowercart"; trade: Trade; color: string; seller: Look; folderId: string }): BufferGeometry {
-  const m = new Mesher();
+  const m = new Mesher({ lite: true });
   const seed = hash32(v.folderId + v.kind);
   if (v.kind === "kiosk") {
     const w = 3.4;
@@ -321,7 +321,7 @@ export function vendorGeometry(v: { kind: "kiosk" | "icecream" | "flowercart"; t
 
 /** A shopper on their own, facing +z (the layer turns them to face the stand). */
 export function shopperGeometry(look: Look): BufferGeometry {
-  const m = new Mesher();
+  const m = new Mesher({ lite: true });
   addPerson(m, 0, 0, 1, look, { lean: false });
   return m.build();
 }
