@@ -26,7 +26,12 @@ export const world = {
   seated: null as Seat | null,
   /** Names for prompts, filled by the scene (file id to base name). */
   names: new Map<string, string>(),
+  /** Street addresses for the door prompt (D-097): file id to "12 Mill Lane". */
+  addresses: new Map<string, string>(),
 };
+
+/** "Enter app.py · 12 Mill Lane": the file, then where it is. */
+export const doorLabel = (name: string, address?: string): string => (address ? `Enter ${name} · ${address}` : `Enter ${name}`);
 
 /** How close the courier must be to a door, book or exit to use it. */
 export const REACH = 3.6 * PLAYER_SCALE;
@@ -83,7 +88,7 @@ export function nearestTarget(): Target | null {
     const dist = Math.hypot(d.x - x, d.z - z);
     if (dist < bd) {
       bd = dist;
-      best = { kind: "door", fileId: d.fileId, label: `Enter ${world.names.get(d.fileId) ?? "building"}` };
+      best = { kind: "door", fileId: d.fileId, label: doorLabel(world.names.get(d.fileId) ?? "building", world.addresses.get(d.fileId)) };
     }
   }
   // Any vehicle in reach can be ridden: the courier's own, ones left standing earlier, and traffic or parked set dressing on the street.

@@ -36,6 +36,9 @@ import { StringLights } from "./StringLights";
 import { MarketLayer } from "./MarketLayer";
 import { VendorLayer } from "./VendorLayer";
 import { JunctionLayer } from "./JunctionLayer";
+import { AddressLayer } from "./AddressLayer";
+import { numberPlaque } from "./numberPlaque";
+import { planAddresses } from "../addresses";
 import { TurningCircleLayer } from "./TurningCircleLayer";
 import { planJunctions } from "../junctionPlan";
 import { planMonuments } from "../monumentPlan";
@@ -107,7 +110,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const quality = useWorldStore((s) => s.quality);
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
   const junctions = useMemo(() => planJunctions(layout), [layout]);
-  const { collision, vplan, vendors, monuments, circles } = useMemo(() => planWalkScene(layout, QUALITY_SETTINGS[quality].decor, glb, island), [layout, quality, glb, island]);
+  const { collision, vplan, vendors, monuments, circles, boards } = useMemo(() => planWalkScene(layout, QUALITY_SETTINGS[quality].decor, glb, island), [layout, quality, glb, island]);
   // A vehicle the courier hops off on a carriageway pulls over to the kerb, clear of houses and scenery.
   useEffect(() => {
     const streets = townStreets(layout);
@@ -116,6 +119,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       kerb.pullOver = null;
     };
   }, [layout, collision, island]);
+  const addresses = useMemo(() => planAddresses(layout), [layout]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
   useMemo(() => startPose(layout), [layout]);
@@ -135,7 +139,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   }, [layout]);
   useEffect(() => {
     for (const lot of layout.lots) scene.names.set(lot.fileId, entries.get(lot.fileId)?.name ?? lot.fileId);
-  }, [layout, entries]);
+    scene.addresses.clear();
+    for (const [id, a] of addresses) scene.addresses.set(id, `${a.number} ${a.street}`);
+  }, [layout, entries, addresses]);
   // Benches the courier can sit on: the same plan the PropLayer draws.
   useEffect(() => {
     const decor = QUALITY_SETTINGS[quality].decor;
@@ -153,9 +159,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
-  }, [debug, island, layout, harbor]);
+  }, [debug, island, layout, harbor, boards, addresses, hallId]);
 
   const settings = QUALITY_SETTINGS[quality];
   // ?vehicles=0 switches traffic off (A/B for draw-call and frame-time measurements).
@@ -185,6 +191,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Roads roads={townStreets(layout)} junctions={junctions} circles={circles} />
       <TurningCircleLayer circles={circles} />
       <JunctionLayer junctions={junctions} monuments={monuments} />
+      <AddressLayer boards={boards} addresses={addresses} lots={layout.lots} hallId={hallId} scale={PLAYER_SCALE} />
       <Skyline layout={layout} />
       <HallClock layout={layout} />
       <mesh

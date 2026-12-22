@@ -26,6 +26,30 @@ void (async () => {
     }, process.env.CRUISER);
     await page.waitForTimeout(1500);
   }
+  if (process.env.BOARD) {
+    // Stand by the nearest street name board (or, with BOARD=plaque, the nearest house number), looking at it.
+    await page.evaluate((what) => {
+      const w = window as unknown as { __walk: { boards: Array<{ x: number; z: number; plates: Array<{ rotationY: number }> }>; state: { x: number; z: number; yaw: number } } };
+      const st = w.__walk.state;
+      const b = [...w.__walk.boards].sort((p, q) => Math.hypot(p.x - st.x, p.z - st.z) - Math.hypot(q.x - st.x, q.z - st.z))[0];
+      if (what === "plaque") {
+        const ww = w as unknown as { __walk: { plaques: () => Array<{ fileId: string; at: { x: number; y: number; z: number; rotationY: number } | null }>; addresses: Map<string, { number: number; street: string }> } };
+        const p = ww.__walk.plaques().filter((q) => q.at && ww.__walk.addresses.has(q.fileId)).sort((a, c) => Math.hypot(a.at!.x - st.x, a.at!.z - st.z) - Math.hypot(c.at!.x - st.x, c.at!.z - st.z))[0];
+        if (!p?.at) return;
+        const at = p.at;
+        console.log("PLAQUE", JSON.stringify({ ...at, address: ww.__walk.addresses.get(p.fileId) }));
+        const id = setInterval(() => { st.x = at.x + Math.sin(at.rotationY) * 10; st.z = at.z + Math.cos(at.rotationY) * 10; st.yaw = at.rotationY; }, 8);
+        setTimeout(() => clearInterval(id), 2500);
+        return;
+      }
+      if (!b) return;
+      const r = b.plates[0].rotationY;
+      // In front of the top plate's face, a few units off.
+      const id = setInterval(() => { st.x = b.x + Math.sin(r) * 5; st.z = b.z + Math.cos(r) * 5; st.yaw = r; }, 8);
+      setTimeout(() => clearInterval(id), 2500);
+    }, process.env.BOARD);
+    await page.waitForTimeout(2500);
+  }
   if (process.env.KIND) {
     // Chase the nearest vehicle of a kind: keep the courier a few units beside it for two seconds.
     await page.evaluate(([kind, dist]) => {

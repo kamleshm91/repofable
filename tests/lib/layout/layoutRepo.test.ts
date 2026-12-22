@@ -69,7 +69,7 @@ describe("validity and invariants 5 and 6 on fixture repos", () => {
       const layout = layoutRepo(repo);
       validateLayout(layout, repo);
       expectEveryNodeHasALot(layout, repo);
-    });
+    }, 20_000); // about 2 s alone, but the suite runs files in parallel
   }
 
   it("shows capped repos' synthetic collections as library lots", () => {

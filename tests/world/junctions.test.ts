@@ -90,7 +90,7 @@ describe("junctions, lights and zebra crossings", () => {
         for (const r of streets) expect(toStreet(r.points, p.x, p.z)).toBeGreaterThan(roadProfile(r.width).carriage / 2 + 0.3);
         for (const l of layout.lots) expect(inLot(l, p.x, p.z, 0.2)).toBe(false);
       }
-    });
+    }, 20_000); // about 2 s alone, but the suite runs files in parallel
 
     it(`${name}: a monument at the corner of crossroads, clear of streets, houses and poles, named after a folder`, () => {
       const ms = planMonuments(layout, 3000);

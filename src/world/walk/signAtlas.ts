@@ -15,8 +15,11 @@ export interface SignRect {
  * it is one texture and one draw call. Each item gives its owner's position, rotation and sign rectangle.
  */
 export function signAtlas(items: ReadonlyArray<{ label: string; x: number; z: number; rotationY: number; rect: SignRect }>): { geometry: BufferGeometry; texture: CanvasTexture } | null {
-  const n = items.length;
-  if (n === 0 || typeof document === "undefined") return null;
+  if (items.length === 0 || typeof document === "undefined") return null;
+  // One row per distinct name: boards that share a name (both faces of a plate, a street's every corner) share its row.
+  const labels = [...new Set(items.map((i) => i.label))];
+  const rowOf = new Map(labels.map((l, i) => [l, i] as const));
+  const n = labels.length;
   const aspect = Math.max(...items.map((i) => i.rect.w / i.rect.h));
   const canvas = document.createElement("canvas");
   canvas.width = Math.min(1024, Math.round(ROW * aspect));
@@ -27,9 +30,10 @@ export function signAtlas(items: ReadonlyArray<{ label: string; x: number; z: nu
     ctx.textBaseline = "middle";
     ctx.font = `800 ${ROW * 0.62}px system-ui, sans-serif`;
     ctx.fillStyle = "#5A3418";
-    items.forEach((it, i) => {
-      const w = (canvas.width * (it.rect.w / it.rect.h)) / aspect;
-      ctx.fillText(it.label, canvas.width / 2, ROW * (i + 0.54), w * 0.92);
+    labels.forEach((label, i) => {
+      // The narrowest board that shows this name sets how wide it may be painted.
+      const r = Math.min(...items.filter((it) => it.label === label).map((it) => it.rect.w / it.rect.h));
+      ctx.fillText(label, canvas.width / 2, ROW * (i + 0.54), ((canvas.width * r) / aspect) * 0.92);
     });
   }
   const texture = new CanvasTexture(canvas);
@@ -40,7 +44,8 @@ export function signAtlas(items: ReadonlyArray<{ label: string; x: number; z: nu
   const nrm: number[] = [];
   const idx: number[] = [];
   const m = new Matrix4();
-  items.forEach((it, i) => {
+  items.forEach((it) => {
+    const i = rowOf.get(it.label)!;
     const r = it.rect;
     m.makeRotationY(it.rotationY).setPosition(it.x, 0, it.z);
     const e = m.elements;

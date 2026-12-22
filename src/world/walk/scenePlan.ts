@@ -1,4 +1,5 @@
 import type { LayoutModel } from "@/types";
+import { BOARD, planNameBoards } from "../addresses";
 import type { IslandPlan } from "../island";
 import { planJunctions, poleFootprints, poleKeepOut } from "../junctionPlan";
 import { marketFootprints, marketKeepOut, planMarket } from "../marketPlan";
@@ -48,6 +49,9 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
   // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself (and keeps off the circles).
   const inCircle = circleKeepOut(circles);
   const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inCircle(x, z, r), circles);
-  const collision = buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions)], houses);
-  return { collision, vplan, vendors, monuments, circles };
+  // Street name posts (D-097) stand at the corners, clear of everything above; like the light poles they are solid but off every route.
+  const boards = planNameBoards(layout, PLAYER_SCALE, (x, z, r) => props(x, z, r) || inCircle(x, z, r));
+  const posts: Footprint[] = boards.map((b) => ({ x: b.x, z: b.z, hw: BOARD.radius * 1.3 * PLAYER_SCALE, hd: BOARD.radius * 1.3 * PLAYER_SCALE, rotationY: 0, kind: "tree" }));
+  const collision = buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions), ...posts], houses);
+  return { collision, vplan, vendors, monuments, circles, boards };
 }
