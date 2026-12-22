@@ -419,3 +419,10 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
 - **Still a function of time:** position is the walk advanced event by event from time 0, cached per walker in a cursor, so it is cheap frame to frame. Asking for an earlier time starts again; the vehicle layer and the herd get the same answer.
 - **Vehicles:** they already stop for anyone in front of them, which now includes people on the zebra.
 - **Tests:** two of the 3000-file vendor tests get a 20 s timeout. They take about 1.5 s alone but more than 5 s when the whole suite runs in parallel.
+
+## D-093 — Townspeople go on errands the repo gives them (2026-12-22)
+- **Trips from the repo:** `planTrips` (src/world/walk/tripPlan.ts) pairs houses along real import links (`buildDependencyGraph` after a deep scan: file A's house to the house of a file it imports). Before any scan, or when there are too few links, neighbours in the same folder call on each other. One trip in three is shopping: from a house to one of the three stalls nearest it. Order comes from a path hash, so the result is deterministic and works for any repo.
+- **Routes:** `shortestRoute` (roadGraph.ts) runs Dijkstra over the street graph, entering and leaving part-way along an edge. The door leg must be at most 36 long and must not cross any lot but the walker's own. A house with no street that close (an inner plot) is passed over for the next candidate. The walk keeps to the footpath on the door's side, with mitred corners, and errands over 700 are dropped.
+- **Pause:** at each end the errand-runner stands 3–8 s (`Animal.dwell`, through the same event cursor as the zebra waits, D-092), then walks back. Zebra waits apply to errands too.
+- **Population unchanged:** about one street walker in three becomes an errand-runner, so totals stay what `populationFor` gives (D-091). `townsfolk()` caches one shared list per layout, cap, links and decor budget, so the herd and the traffic see the same walkers.
+- **Not done:** the courier quest still uses its own routing. Vendor planning on a 5000-file repo takes about 23 s; that cost predates this change and is noted for a later fix.

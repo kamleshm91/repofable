@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { Frustum, Matrix4, Vector3 } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
-import { animalPose, planVillagers, populationFor } from "../../life";
+import { animalPose } from "../../life";
+import { townsfolk } from "../tripPlan";
 import { QUALITY_SETTINGS } from "../../quality";
 import { world as scene } from "../interactions";
 import { walkState } from "../state";
@@ -23,7 +24,8 @@ export function VehicleLayer({ layout, plan, debug }: { layout: LayoutModel; pla
     () => new Fleet(plan, { maxActive: reduced ? 0 : settings.vehicles, maxParked: settings.parkedVehicles, shadows: settings.shadows }),
     [plan, reduced, settings.vehicles, settings.parkedVehicles, settings.shadows],
   );
-  const villagers = useMemo(() => planVillagers(layout, populationFor(layout.lots.length, folk)), [layout, folk]);
+  const links = useWorldStore((s) => s.deps?.links ?? null);
+  const villagers = useMemo(() => townsfolk(layout, folk, links, settings.decor), [layout, folk, links, settings.decor]);
   const camera = useThree((s) => s.camera);
   const frustum = useMemo(() => new Frustum(), []);
   const m4 = useMemo(() => new Matrix4(), []);

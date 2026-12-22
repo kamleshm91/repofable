@@ -123,3 +123,124 @@ export function walkGraph(graph: RoadGraph, edge: number, from: number, minLengt
   }
   return { points, lanes, firstLength };
 }
+
+/** The point of the graph's streets nearest p: which edge, how far along it (0 at node a, 1 at node b), and the point itself. */
+export function nearestOnGraph(graph: RoadGraph, p: Point, reachable?: (q: Point) => boolean): { edge: number; t: number; q: Point; d: number } | null {
+  if (reachable) {
+    // Nearest first; the first few that can be walked to straight from p (a house's back street is near but behind the house).
+    const all: Array<{ edge: number; t: number; q: Point; d: number }> = [];
+    graph.edges.forEach((e, i) => {
+      const a = graph.nodes[e.a];
+      const b = graph.nodes[e.b];
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const t = Math.min(1, Math.max(0, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+      const q = { x: a.x + ex * t, z: a.z + ez * t };
+      all.push({ edge: i, t, q, d: Math.hypot(p.x - q.x, p.z - q.z) });
+    });
+    all.sort((x, y) => x.d - y.d || x.edge - y.edge);
+    for (const c of all.slice(0, 24)) if (reachable(c.q)) return c;
+    return null;
+  }
+  let best: { edge: number; t: number; q: Point; d: number } | null = null;
+  graph.edges.forEach((e, i) => {
+    const a = graph.nodes[e.a];
+    const b = graph.nodes[e.b];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const t = Math.min(1, Math.max(0, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+    const q = { x: a.x + ex * t, z: a.z + ez * t };
+    const d = Math.hypot(p.x - q.x, p.z - q.z);
+    if (!best || d < best.d - 1e-9) best = { edge: i, t, q, d };
+  });
+  return best;
+}
+
+/**
+ * The shortest way along the streets from the street point nearest `from` to the one nearest `to` (Dijkstra over the graph, entering and
+ * leaving part-way along an edge; `leg`, when given, says whether the straight walk between a door and a street point is clear). Returns the centreline points with the footpath lane of each stretch (`lanes[i]` is the lane of the
+ * stretch ending at point i), or null when the two are not connected.
+ */
+export function shortestRoute(graph: RoadGraph, from: Point, to: Point, leg?: (p: Point, q: Point) => boolean): { points: Point[]; lanes: number[]; length: number } | null {
+  const A = nearestOnGraph(graph, from, leg && ((q) => leg(from, q)));
+  const B = nearestOnGraph(graph, to, leg && ((q) => leg(to, q)));
+  if (!A || !B) return null;
+  const ea = graph.edges[A.edge];
+  const eb = graph.edges[B.edge];
+  if (A.edge === B.edge) return { points: [A.q, B.q], lanes: [ea.lane, ea.lane], length: Math.abs(A.t - B.t) * ea.length };
+  const n = graph.nodes.length;
+  const dist = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const via = new Int32Array(n).fill(-1);
+  const heap: Array<[number, number]> = [];
+  const push = (d: number, v: number) => {
+    heap.push([d, v]);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p][0] <= heap[i][0]) break;
+      [heap[p], heap[i]] = [heap[i], heap[p]];
+      i = p;
+    }
+  };
+  const pop = (): [number, number] => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  const seed = (v: number, d: number) => {
+    if (d < dist[v]) {
+      dist[v] = d;
+      via[v] = A.edge;
+      push(d, v);
+    }
+  };
+  seed(ea.a, A.t * ea.length);
+  seed(ea.b, (1 - A.t) * ea.length);
+  while (heap.length) {
+    const [d, v] = pop();
+    if (d > dist[v]) continue;
+    for (const ei of graph.adj[v]) {
+      const e = graph.edges[ei];
+      const w = e.a === v ? e.b : e.a;
+      const nd = d + e.length;
+      if (nd < dist[w] - 1e-9) {
+        dist[w] = nd;
+        prev[w] = v;
+        via[w] = ei;
+        push(nd, w);
+      }
+    }
+  }
+  const endA = dist[eb.a] + B.t * eb.length;
+  const endB = dist[eb.b] + (1 - B.t) * eb.length;
+  const last = endA <= endB ? eb.a : eb.b;
+  const length = Math.min(endA, endB);
+  if (!Number.isFinite(length)) return null;
+  const chain: number[] = [];
+  for (let v = last; v !== -1; v = prev[v]) chain.push(v);
+  chain.reverse();
+  const points: Point[] = [A.q];
+  const lanes: number[] = [ea.lane];
+  for (const v of chain) {
+    points.push(graph.nodes[v]);
+    lanes.push(graph.edges[via[v]].lane);
+  }
+  points.push(B.q);
+  lanes.push(eb.lane);
+  return { points, lanes, length };
+}

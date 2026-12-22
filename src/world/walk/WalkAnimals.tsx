@@ -6,11 +6,12 @@ import type { Group } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
 import { propPath } from "../assets";
-import { planAnimals, planCattle, planVillagers, populationFor } from "../life";
+import { planAnimals, planCattle } from "../life";
 import { QUALITY_SETTINGS } from "../quality";
 import { loadGeometry } from "./glbKit";
 import { Herd, SPECIES } from "./herd";
 import { meadowsFor } from "./propPlan";
+import { townsfolk } from "./tripPlan";
 
 /** Sheep, dogs, cats, hens and townspeople on the streets and anywhere open. Routes come from `planAnimals`, so the same repo always has the same creatures. */
 export function WalkAnimals({ layout }: { layout: LayoutModel }) {
@@ -19,8 +20,10 @@ export function WalkAnimals({ layout }: { layout: LayoutModel }) {
   const decor = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
   const reduced = useWorldStore((s) => s.reducedMotion);
   const folk = useWorldStore((s) => QUALITY_SETTINGS[s.quality].villagers);
+  // Import links from a deep scan send townspeople on errands between the houses of files that import each other (D-093).
+  const links = useWorldStore((s) => s.deps?.links ?? null);
   // Animals and townspeople share one herd: same routes, same batching.
-  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...planVillagers(layout, populationFor(layout.lots.length, folk)), ...(count > 0 ? planCattle(meadowsFor(layout, decor)) : [])]), [layout, count, folk, reduced, decor]);
+  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...townsfolk(layout, folk, links, decor), ...(count > 0 ? planCattle(meadowsFor(layout, decor)) : [])]), [layout, count, folk, reduced, decor, links]);
   const [ready, setReady] = useState(false);
   const root = useRef<Group>(null);
   const herd = useMemo(() => new Herd(), []);

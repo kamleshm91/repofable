@@ -3,7 +3,7 @@ import { townStreets } from "./streetNetwork";
 import { planMarket } from "./marketPlan";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
-import { buildRoadGraph, walkGraph } from "./roadGraph";
+import { buildRoadGraph, shortestRoute, walkGraph, type RoadGraph } from "./roadGraph";
 import { planJunctions, ZEBRA_DEPTH, ZEBRA_REACH } from "./junctionPlan";
 import { roadProfile } from "@/lib/vehicles/profile";
 import { SIGNAL_AMBER, SIGNAL_CYCLE, SIGNAL_GREEN } from "@/lib/vehicles/signals";
@@ -40,6 +40,20 @@ export interface Animal {
    * of the street it crosses. They wait at the kerb until that street's traffic has red, with time enough to get across.
    */
   crossings?: Array<{ s0: number; s1: number; group: 0 | 1; offset: number }>;
+  /** Seconds a townsperson on an errand stands at each end of the route (at a door or a stall) before walking back (D-093). */
+  dwell?: number;
+  /** What the walk is for, when it is a trip with a purpose (D-093): to a file it imports, to a neighbour in its folder, or shopping. */
+  purpose?: TripPurpose;
+}
+
+export type TripPurpose = "import" | "neighbour" | "shopping";
+
+/** A trip with a purpose (D-093): from one door to another place, both in world units. Planned from the repo by `planTrips`. */
+export interface Trip {
+  id: string;
+  purpose: TripPurpose;
+  from: Point;
+  to: Point;
 }
 
 export interface AnimalPose {
@@ -217,7 +231,7 @@ export function populationFor(lots: number, cap: number): number {
  * total street length, then walks a long route that turns at junctions (so they cross the town, not one folder's street), on the footpath.
  * A few gather on the promenade round the square.
  */
-export function planVillagers(layout: Walkable, count: number): Animal[] {
+export function planVillagers(layout: Walkable, count: number, trips: readonly Trip[] = []): Animal[] {
   if (count <= 0) return [];
   // The zebras of the signalled junctions, which townspeople cross on when the lights let them (D-092).
   const zebras =
@@ -232,6 +246,8 @@ export function planVillagers(layout: Walkable, count: number): Animal[] {
   const out: Animal[] = [];
   const onStreets = Math.max(1, count - (ring.length ? Math.floor(count / 8) : 0));
   let street = 0;
+  // About one street walker in three is on an errand instead (D-093): the total stays what `populationFor` gives.
+  let trip = 0;
   for (let i = 0; i < count; i++) {
     const id = `villager:${i}`;
     const rng = mulberry32(hash32(id));
@@ -242,6 +258,21 @@ export function planVillagers(layout: Walkable, count: number): Animal[] {
       const { cumulative, length } = measure(ring);
       out.push({ id, path: ring, cumulative, length, speed: 0.9 + rng() * 0.9, offset: rng() * length, lane: (rng() - 0.5) * 0.6, ...look });
       continue;
+    }
+    if (trips.length && graph.edges.length && street % 3 === 1 && trip < trips.length) {
+      street++;
+      // Trips are candidates: a house with no street near its door (an inner plot) is passed over for the next one.
+      let v: Animal | null = null;
+      while (!v && trip < trips.length) v = tripWalker(graph, trips[trip++], id, rng, look, layout.lots);
+      if (v) {
+        if (zebras.length) {
+          const crossings = findCrossings(v, zebras);
+          if (crossings?.length) v.crossings = crossings;
+        }
+        out.push(v);
+        continue;
+      }
+      street--;
     }
     // The k-th of n evenly spaced points along all the streets, nudged a little so rows do not look ruled.
     const at = (((street++ + 0.5) / onStreets + (rng() - 0.5) * 0.3 / onStreets) % 1) * graph.total;
@@ -270,6 +301,88 @@ export function planVillagers(layout: Walkable, count: number): Animal[] {
     }
     out.push(v);
   }
+  return out;
+}
+
+/** Longest errand walked (one way); a farther trip is left out rather than sending someone across the whole map. */
+export const TRIP_MAX = 700;
+
+/**
+ * A townsperson on an errand: out of the door, onto the footpath of the nearest street, the shortest way along the streets (keeping to the
+ * footpath on the door's side), across to the other door or stall, a pause there, and back again.
+ */
+function tripWalker(graph: RoadGraph, trip: Trip, id: string, rng: () => number, look: Pick<Animal, "scale" | "color" | "species" | "outfit">, lots: Walkable["lots"]): Animal | null {
+  const route = shortestRoute(graph, trip.from, trip.to, lots?.length ? legClear(lots) : undefined);
+  if (!route || route.length > TRIP_MAX) return null;
+  const c = route.points;
+  // Which side of the street the walker keeps to: the side its door is on.
+  const first = c.length > 1 ? { dx: c[1].x - c[0].x, dz: c[1].z - c[0].z } : { dx: 1, dz: 0 };
+  const side = (trip.from.x - c[0].x) * -first.dz + (trip.from.z - c[0].z) * first.dx >= 0 ? 1 : -1;
+  const path: Point[] = [trip.from, ...offsetLine(c, route.lanes, side), trip.to];
+  const clean = path.filter((p, i) => i === 0 || Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z) > 0.05);
+  if (clean.length < 2) return null;
+  const { cumulative, length } = measure(clean);
+  if (length < 4) return null;
+  return { id, path: clean, cumulative, length, speed: 0.9 + rng() * 0.7, offset: rng() * length * 2, lane: 0, dwell: 3 + rng() * 5, purpose: trip.purpose, ...look };
+}
+
+/**
+ * Whether the straight walk from a door to a street point is short and keeps out of every house's lot but the one it starts in (the
+ * walker's own front yard). A lot counts as a little smaller than its plot, as fences and hedges stand on the edge.
+ */
+const LEG_MAX = 36;
+
+function legClear(lots: NonNullable<Walkable["lots"]>) {
+  const inside = (l: (typeof lots)[number], x: number, z: number, pad: number) => {
+    const dx = x - l.x;
+    const dz = z - l.z;
+    const c = Math.cos(l.rotationY);
+    const s = Math.sin(l.rotationY);
+    return Math.abs(dx * c - dz * s) < l.width / 2 - pad && Math.abs(dx * s + dz * c) < l.length / 2 - pad;
+  };
+  return (p: Point, q: Point): boolean => {
+    const len = Math.hypot(q.x - p.x, q.z - p.z);
+    if (len > LEG_MAX) return false;
+    const near = lots.filter((l) => Math.hypot(l.x - p.x, l.z - p.z) < len + 1 + Math.hypot(l.width, l.length) / 2 && !inside(l, p.x, p.z, -0.5));
+    for (let k = 0; k <= Math.ceil(len / 0.5); k++) {
+      const t = len === 0 ? 0 : Math.min(1, (k * 0.5) / len);
+      const x = p.x + (q.x - p.x) * t;
+      const z = p.z + (q.z - p.z) * t;
+      if (near.some((l) => inside(l, x, z, 0.3))) return false;
+    }
+    return true;
+  };
+}
+
+/** A centreline moved sideways by each stretch's lane (to the right of travel for side 1), corners mitred so the footpath turns cleanly. */
+function offsetLine(c: readonly Point[], lanes: readonly number[], side: 1 | -1): Point[] {
+  if (c.length < 2) return c.map((p) => ({ ...p }));
+  const seg = (i: number) => {
+    const dx = c[i + 1].x - c[i].x;
+    const dz = c[i + 1].z - c[i].z;
+    const l = Math.hypot(dx, dz) || 1;
+    return { ux: dx / l, uz: dz / l, lane: (lanes[i + 1] ?? 0) * side };
+  };
+  // pathAt's sideways shift is (-dz, dx) x lane.
+  const shift = (p: Point, s: { ux: number; uz: number; lane: number }) => ({ x: p.x - s.uz * s.lane, z: p.z + s.ux * s.lane });
+  const out: Point[] = [shift(c[0], seg(0))];
+  for (let i = 1; i < c.length - 1; i++) {
+    const a = seg(i - 1);
+    const b = seg(i);
+    const pa = shift(c[i], a);
+    const pb = shift(c[i], b);
+    const cross = a.ux * b.uz - a.uz * b.ux;
+    if (Math.abs(cross) < 0.05) {
+      out.push({ x: (pa.x + pb.x) / 2, z: (pa.z + pb.z) / 2 });
+      continue;
+    }
+    // Where the two offset lines meet; a hairpin's far-off meeting point falls back to both shifted points.
+    const t = ((pb.x - pa.x) * b.uz - (pb.z - pa.z) * b.ux) / cross;
+    const m = { x: pa.x + a.ux * t, z: pa.z + a.uz * t };
+    if (Math.hypot(m.x - c[i].x, m.z - c[i].z) > 3 * Math.max(Math.abs(a.lane), Math.abs(b.lane), 0.5)) out.push(pa, pb);
+    else out.push(m);
+  }
+  out.push(shift(c[c.length - 1], seg(c.length - 2)));
   return out;
 }
 
@@ -302,8 +415,10 @@ function poseAtDistance(a: Animal, travelledTotal: number, moving: boolean): Ani
  * on the route also waits at each zebra for the lights, so their position is the walk advanced from the start of time, event by event;
  * a cursor per walker keeps that cheap frame to frame (still a function of time alone: asking for an earlier time starts again from 0).
  */
+const paced = (a: Animal) => !!(a.crossings?.length || a.dwell);
+
 export function animalPose(a: Animal, time: number): AnimalPose {
-  if (!a.crossings || a.crossings.length === 0) return poseAtDistance(a, a.offset + time * a.speed, true);
+  if (!paced(a)) return poseAtDistance(a, a.offset + time * a.speed, true);
   const c = walkCursor(a, time);
   return poseAtDistance(a, c.d, !c.pend);
 }
@@ -311,7 +426,7 @@ export function animalPose(a: Animal, time: number): AnimalPose {
 /** How far along its path a walker is at a time (the arc length s), and whether it is walking: for tests and debugging. */
 export function walkerProgress(a: Animal, time: number): { s: number; moving: boolean } {
   const span = a.length * 2;
-  const d = a.crossings?.length ? walkCursor(a, time) : { d: a.offset + time * a.speed, pend: false };
+  const d = paced(a) ? walkCursor(a, time) : { d: a.offset + time * a.speed, pend: false };
   const u = ((d.d % span) + span) % span;
   return { s: u <= a.length ? u : span - u, moving: !d.pend };
 }
@@ -329,30 +444,37 @@ function walkStart(group: 0 | 1, offset: number, t: number, needs: number): numb
 interface Cursor {
   t: number;
   d: number;
-  /** Standing at the kerb of crossing `at`, not yet started across. */
+  /** Standing at the kerb of crossing `at` (or, for -1, at an end of the route), not yet started on. */
   pend: boolean;
   at: number;
+  /** When the walker got there. */
+  since: number;
 }
 const cursors = new WeakMap<Animal, Cursor>();
 const events = new WeakMap<Animal, Array<{ u: number; k: number }>>();
+/** The event index of a pause at an end of the route. */
+const END = -1;
 
 function walkCursor(a: Animal, time: number): Cursor {
   const span = a.length * 2;
   let ev = events.get(a);
   if (!ev) {
     // In the back-and-forth walk's own distance u (0 to 2 x length): going out, a crossing starts at s0; coming back, at s1.
-    ev = a.crossings!.flatMap((c, k) => [{ u: c.s0, k }, { u: span - c.s1, k }]).sort((p, q) => p.u - q.u);
+    ev = (a.crossings ?? []).flatMap((c, k) => [{ u: c.s0, k }, { u: span - c.s1, k }]);
+    // An errand pauses at the far end (u = length) and back at the start (u = span, the start of the next lap).
+    if (a.dwell) ev.push({ u: a.length, k: END }, { u: span, k: END });
+    ev.sort((p, q) => p.u - q.u);
     events.set(a, ev);
   }
   let c = cursors.get(a);
   if (!c || time < c.t) {
-    c = { t: 0, d: a.offset, pend: false, at: -1 };
+    c = { t: 0, d: a.offset, pend: false, at: 0, since: 0 };
     cursors.set(a, c);
   }
   for (let guard = 0; guard < 10_000; guard++) {
     if (c.pend) {
-      const cr = a.crossings![c.at];
-      const go = walkStart(cr.group, cr.offset, c.t, (cr.s1 - cr.s0) / a.speed + 1);
+      const cr = c.at === END ? null : a.crossings![c.at];
+      const go = cr ? walkStart(cr.group, cr.offset, c.t, (cr.s1 - cr.s0) / a.speed + 1) : c.since + (a.dwell ?? 0);
       if (go > time) {
         c.t = time;
         return c;
@@ -375,6 +497,7 @@ function walkCursor(a: Animal, time: number): Cursor {
     }
     c.d = de;
     c.t = reach;
+    c.since = reach;
     c.pend = true;
     c.at = e.k;
   }
