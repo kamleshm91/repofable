@@ -16,6 +16,103 @@ export interface VehicleWorld {
   stops?: SignalStop[][];
   /** For each junction, whether it is signalled (the lights decide who goes, not the give-way rule). */
   signalled?: boolean[];
+  /** Turning circles at dead ends (D-095): a vehicle turning round at a route end beside one drives round its planter. */
+  circles?: CircleIn[];
+}
+
+/** A turning circle as the simulator needs it: the street end it belongs to, the way into it, its centre and the radius driven round. */
+export interface CircleIn {
+  x: number;
+  z: number;
+  ex: number;
+  ez: number;
+  ux: number;
+  uz: number;
+  drive: number;
+}
+
+/** Hands the turning circles to the simulator. */
+export function attachCircles(world: VehicleWorld, circles: readonly CircleIn[]): VehicleWorld {
+  return circles.length ? { ...world, circles: circles.map((c) => ({ x: c.x, z: c.z, ex: c.ex, ez: c.ez, ux: c.ux, uz: c.uz, drive: c.drive })) } : world;
+}
+
+/**
+ * The way round a turning circle, in the circle's own frame (r to the right of the way in, f along it, the centre at 0, the street end at
+ * f = -drive): from the entry lane a gentle S out to the drive circle, meeting it going straight on; half way round it anticlockwise (the
+ * planter on the left); and a gentle S back into the exit lane. Sampled as a polyline with cumulative lengths, cached per circle and lanes.
+ */
+interface Way {
+  pts: Array<{ r: number; f: number }>;
+  cum: number[];
+  length: number;
+}
+const ways = new WeakMap<CircleIn, Map<string, Way>>();
+
+function ringWay(c: CircleIn, lane0: number, lane1: number): Way {
+  const per = ways.get(c) ?? ways.set(c, new Map()).get(c)!;
+  const key = `${lane0.toFixed(3)}|${lane1.toFixed(3)}`;
+  const hit = per.get(key);
+  if (hit) return hit;
+  const rd = c.drive;
+  const D = rd;
+  const pts: Array<{ r: number; f: number }> = [];
+  // Hermite S from (ra, fa) to (rb, fb), both ends heading along f (sign s).
+  const ess = (ra: number, fa: number, rb: number, fb: number, s: 1 | -1) => {
+    const k = Math.abs(fb - fa) * 1.2;
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const h00 = 2 * t ** 3 - 3 * t ** 2 + 1;
+      const h10 = t ** 3 - 2 * t ** 2 + t;
+      const h01 = -2 * t ** 3 + 3 * t ** 2;
+      const h11 = t ** 3 - t ** 2;
+      pts.push({ r: h00 * ra + h01 * rb, f: h00 * fa + h10 * k * s + h01 * fb + h11 * k * s });
+    }
+  };
+  ess(lane0, -D, rd, 0, 1);
+  for (let i = 1; i <= 32; i++) {
+    const p = (i / 32) * Math.PI;
+    pts.push({ r: rd * Math.cos(p), f: rd * Math.sin(p) });
+  }
+  ess(-rd, 0, -lane1, -D, -1);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].r - pts[i - 1].r, pts[i].f - pts[i - 1].f));
+  const way = { pts, cum, length: cum[cum.length - 1] };
+  per.set(key, way);
+  return way;
+}
+
+/** The point at distance d along a way (past the end: on along the way out of the circle). */
+function wayAt(w: Way, d: number): { r: number; f: number } {
+  if (d >= w.length) {
+    const e = w.pts[w.pts.length - 1];
+    return { r: e.r, f: e.f - (d - w.length) };
+  }
+  let i = 1;
+  while (i < w.cum.length - 1 && w.cum[i] < d) i++;
+  const t = (d - w.cum[i - 1]) / Math.max(1e-9, w.cum[i] - w.cum[i - 1]);
+  return { r: w.pts[i - 1].r + (w.pts[i].r - w.pts[i - 1].r) * t, f: w.pts[i - 1].f + (w.pts[i].f - w.pts[i - 1].f) * t };
+}
+
+/** Where a vehicle is going round turning circle `c`: at fraction `uturn` of the way, heading for a point a little further on. */
+function ringPose(l: Live, c: CircleIn, lane1: number): void {
+  const w = ringWay(c, l.ringLane ?? l.lane, lane1);
+  const at = (d: number) => {
+    const p = wayAt(w, d);
+    return { x: c.x - c.uz * p.r + c.ux * p.f, z: c.z + c.ux * p.r + c.uz * p.f };
+  };
+  const d = l.uturn * w.length;
+  const p = at(d);
+  const q = at(d + 0.8);
+  l.x = p.x + l.slipX;
+  l.z = p.z + l.slipZ;
+  l.heading = Math.atan2(q.x - p.x, q.z - p.z);
+}
+
+/** The turning circle at the end of a route that a vehicle reaching it in its direction of travel would go round, or -1. */
+function circleAt(world: VehicleWorld, route: Route, s: number, dir: 1 | -1): number {
+  if (!world.circles) return -1;
+  const p = pointAt(route, s);
+  return world.circles.findIndex((c) => Math.hypot(c.ex - p.x, c.ez - p.z) < 1.5 && (p.tx * dir * c.ux + p.tz * dir * c.uz) > 0.9);
 }
 
 export interface SignalStop {
@@ -248,19 +345,23 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   const route = world.routes[l.route];
   const kind = KINDS[l.spec.kind];
   if (l.uturn >= 0) {
-    // Turning round: an unhurried half circle, then on its way again in the lane on the other side.
+    // Turning round: an unhurried half circle (or once round a turning circle's planter), then on its way again in the lane on the other side.
     const off = laneOffsetFor(l.spec.kind, route.width);
     const r = Math.max(0.8, (l.lane + off) / 2);
-    l.v = Math.max(1.2, l.spec.speed * 0.45);
+    const ring = l.ring !== undefined && l.ring >= 0 && world.circles ? world.circles[l.ring] : null;
+    const way = ring ? ringWay(ring, l.ringLane ?? l.lane, off).length : Math.PI * r;
+    l.v = Math.max(1.2, l.spec.speed * (ring ? 0.6 : 0.45));
     l.odo += l.v * dt;
-    l.uturn = Math.min(1, l.uturn + (dt * l.v) / (Math.PI * r));
+    l.uturn = Math.min(1, l.uturn + (dt * l.v) / way);
     const fade = Math.exp(-dt * 3.5);
     l.slipX *= fade;
     l.slipZ *= fade;
-    uturnPose(l, route);
+    if (ring) ringPose(l, ring, off);
+    else uturnPose(l, route);
     l.state = "turn";
     if (l.uturn >= 1) {
       l.uturn = -1;
+      l.ring = -1;
       // Carry what is left of the swing into the lane as a fading slip, so leaving the turn is smooth.
       const ox = l.x;
       const oz = l.z;
@@ -366,9 +467,12 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   if (!turned && !isLoop(route) && (l.s >= route.length || l.s <= 0)) {
     // End of the clear stretch with no street to turn into: a U-turn, onto the other side of the street.
     l.s = Math.min(route.length, Math.max(0, l.s));
+    l.ring = circleAt(world, route, l.s, l.dir);
+    l.ringLane = l.lane;
     l.dir = (l.dir * -1) as 1 | -1;
     l.uturn = 0;
-    uturnPose(l, route);
+    if (l.ring >= 0) ringPose(l, world.circles![l.ring], laneOffsetFor(l.spec.kind, route.width));
+    else uturnPose(l, route);
     l.state = "turn";
     return;
   }

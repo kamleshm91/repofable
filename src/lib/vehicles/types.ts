@@ -106,4 +106,7 @@ export interface Live {
   slipZ: number;
   /** Progress (0 to 1) of a U-turn at the end of a route, or -1 when not turning round. */
   uturn: number;
+  /** The turning circle (index into `VehicleWorld.circles`) the U-turn goes round, -1 for a turn on the spot (D-095); and the lane it entered in. */
+  ring?: number;
+  ringLane?: number;
 }

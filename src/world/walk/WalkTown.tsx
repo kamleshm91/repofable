@@ -22,7 +22,7 @@ import { hash32 } from "@/lib/layout/random";
 import type { TownEntry } from "../townIndex";
 import { Effects } from "../Town";
 import { LOOKDEV } from "../lookdev";
-import { buildCollision, pushOut } from "../stream/collision";
+import { pushOut } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
 import { MarkerBeacon } from "./MarkerBeacon";
@@ -36,10 +36,11 @@ import { StringLights } from "./StringLights";
 import { MarketLayer } from "./MarketLayer";
 import { VendorLayer } from "./VendorLayer";
 import { JunctionLayer } from "./JunctionLayer";
-import { planJunctions, poleFootprints, poleKeepOut } from "../junctionPlan";
-import { monumentFootprints, monumentKeepOut, planMonuments } from "../monumentPlan";
-import { planVendors, vendorFootprints, vendorKeepOut } from "./vendorPlan";
-import { marketFootprints, marketKeepOut, planMarket } from "../marketPlan";
+import { TurningCircleLayer } from "./TurningCircleLayer";
+import { planJunctions } from "../junctionPlan";
+import { planMonuments } from "../monumentPlan";
+import { planVendors } from "./vendorPlan";
+import { planMarket } from "../marketPlan";
 import { HarborLayer, harborDebug } from "./HarborLayer";
 import { planHarbor } from "./harborPlan";
 import { parseWalkLink, writeWalkLink } from "./shareLink";
@@ -47,15 +48,14 @@ import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
 import { VehicleLayer } from "./vehicles/VehicleLayer";
 import { CourierTrikeLayer } from "./vehicles/CourierTrikeLayer";
-import { planVehiclePlan } from "./vehiclePlan";
+import { planWalkScene } from "./scenePlan";
 import { WalkAnimals } from "./WalkAnimals";
 import type { Mesh } from "three";
 import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { allProps, marketProps, propKeepOut, walkDecor, yardFootprints, yardPropsFor, DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
-import { buildingFootprints, decorFootprints } from "./footprints";
+import { marketProps, planDistrictSigns, planExtras, planStreetside } from "./propPlan";
 import { Hills } from "./Hills";
 import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
@@ -107,33 +107,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const quality = useWorldStore((s) => s.quality);
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
   const junctions = useMemo(() => planJunctions(layout), [layout]);
-  const { collision, vplan, vendors, monuments } = useMemo(() => {
-    const decor = QUALITY_SETTINGS[quality].decor;
-    const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
-    const extra = decorFootprints(walkDecor(layout, decor));
-    // The market: stalls, benches, planters and crates are solid; shoppers waiting at a counter too.
-    extra.push(...marketFootprints(planMarket(layout)));
-    const vendors = glb ? planVendors(layout, decor) : [];
-    extra.push(...vendorFootprints(vendors));
-    // Crossroads monuments are solid; so are the traffic-light poles, added after the routes are cut (they stand off the carriageway).
-    const monuments = glb ? planMonuments(layout, decor) : [];
-    extra.push(...monumentFootprints(monuments));
-    // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
-    if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
-    if (glb && decor > 0) for (const sp of planDistrictSigns(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: DISTRICT_SIGN_BLOCK.hw * sp.scale, hd: DISTRICT_SIGN_BLOCK.hd * sp.scale, rotationY: sp.rotationY, kind: "tree" });
-    if (glb && decor > 0) {
-      for (const it of planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))) {
-        const b = STREETSIDE_BLOCK[it.asset];
-        if (b) extra.push({ x: it.x, z: it.z, hw: b.hw * it.scale, hd: b.hd * it.scale, rotationY: it.rotationY, kind: "tree" });
-      }
-    }
-    if (glb && decor > 0) extra.push(...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(decor)).footprints);
-    if (glb && decor > 0) extra.push(...yardFootprints(yardPropsFor(layout, decor)));
-    // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself.
-    const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
-    const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout), ...vendorKeepOut(vendors), ...monumentKeepOut(monuments), ...poleKeepOut(junctions)]));
-    return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions)], houses), vplan, vendors, monuments };
-  }, [layout, quality, glb, island, junctions]);
+  const { collision, vplan, vendors, monuments, circles } = useMemo(() => planWalkScene(layout, QUALITY_SETTINGS[quality].decor, glb, island), [layout, quality, glb, island]);
   // A vehicle the courier hops off on a carriageway pulls over to the kerb, clear of houses and scenery.
   useEffect(() => {
     const streets = townStreets(layout);
@@ -208,7 +182,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Districts districts={layout.districts} interactive={false} />
       <MarketLayer layout={layout} />
       <VendorLayer vendors={vendors} />
-      <Roads roads={townStreets(layout)} junctions={junctions} />
+      <Roads roads={townStreets(layout)} junctions={junctions} circles={circles} />
+      <TurningCircleLayer circles={circles} />
       <JunctionLayer junctions={junctions} monuments={monuments} />
       <Skyline layout={layout} />
       <HallClock layout={layout} />

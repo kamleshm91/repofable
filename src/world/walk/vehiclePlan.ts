@@ -1,6 +1,6 @@
 import { hash32 } from "@/lib/layout/random";
 import { boxOnStreet, townStreets } from "../streetNetwork";
-import { attachSignals, buildWorld, KINDS, planParked, planRoutes, planVehicles, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
+import { attachCircles, attachSignals, buildWorld, KINDS, planParked, planRoutes, planVehicles, type CircleIn, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "../decor";
 import { planJunctions } from "../junctionPlan";
@@ -16,7 +16,7 @@ export interface VehiclePlan {
 }
 
 /** Everything deterministic about the traffic of one town: routes on clear stretches of street, the ambient fleet and the parked set dressing. */
-export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, keepOut: (x: number, z: number, r: number) => boolean = () => false): VehiclePlan {
+export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, keepOut: (x: number, z: number, r: number) => boolean = () => false, circles: readonly CircleIn[] = []): VehiclePlan {
   const blocked = (x: number, z: number, r: number) => collision.near(x, z, r).some((f) => pushOut(f, x, z, r) !== null);
   const streets = townStreets(layout).filter((r) => r.kind === "street").map((r) => ({ id: r.id, points: r.points, width: r.width }));
   const square = layout.landmarks.find((l) => l.kind === "square");
@@ -26,7 +26,8 @@ export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, 
   const routes = planRoutes(streets, (x, z, r) => blocked(x, z, r) || inPlaza(x, z, r));
   const seed = hash32(layout.repoId);
   // The lights the town draws are the lights its traffic obeys (D-089).
-  const world = attachSignals(buildWorld(routes), planJunctions(layout).filter((j) => j.signal));
+  // Dead ends with a turning circle are driven round it (D-095).
+  const world = attachCircles(attachSignals(buildWorld(routes), planJunctions(layout).filter((j) => j.signal)), circles);
   const specs = planVehicles(routes, seed);
   // Parked set dressing never stands on a street or its footpath (D-090): near junctions a verge spot can fall on the cross street.
   const everyStreet = townStreets(layout).filter((r) => r.kind !== "bridge");

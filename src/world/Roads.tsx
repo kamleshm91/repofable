@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Color, InstancedMesh, MeshToonMaterial, Object3D, Vector3 } from "three";
+import { CircleGeometry, Color, InstancedMesh, MeshToonMaterial, Object3D, PlaneGeometry, Vector3 } from "three";
 import type { LayoutModel } from "@/types";
 import { roadProfile } from "@/lib/vehicles/profile";
 import { joinedStreets } from "@/lib/vehicles/join";
 import { inJunctionBox, junctionMarks, type TownJunction } from "./junctionPlan";
+import type { TurningCircle } from "./turningCircles";
 import { PATH_COLOR, PATH_EDGE_COLOR, mixHex } from "./districtColors";
 import { toonGradient } from "./materials";
 import { LOOKDEV } from "./lookdev";
@@ -49,18 +50,24 @@ export function createCobbleMaterial(color?: string): MeshToonMaterial {
 }
 
 /** A soft verge of bare soil beside the kerb: opaque at the road, fading out into the grass across the strip's width (defect 1: soil near paths). */
-function createSoilMaterial(): MeshToonMaterial {
+function createSoilMaterial(radial = false): MeshToonMaterial {
   const m = new MeshToonMaterial({ gradientMap: toonGradient(), color: LOOKDEV.ground.soil, transparent: true, depthWrite: false });
+  // A strip fades across its width; a disc (a turning circle's verge) fades towards its rim.
+  const edge = radial ? "0.5 - length(vSoilUv - 0.5)" : "min(vSoilUv.x, 1.0 - vSoilUv.x)";
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vSoilUv;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSoilUv = uv;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vSoilUv;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= 0.75 * smoothstep(0.0, 0.28, min(vSoilUv.x, 1.0 - vSoilUv.x));");
+      .replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.a *= 0.75 * smoothstep(0.0, ${radial ? "0.12" : "0.28"}, ${edge});`);
   };
+  m.customProgramCacheKey = () => (radial ? "soil-radial" : "soil");
   return m;
 }
 
-type Strip = { x: number; z: number; length: number; width: number; angle: number; color: string; y: number; layer: "soil" | "walk" | "kerb" | "road" | "mark" };
+type Layer = "soil" | "walk" | "kerb" | "road" | "mark";
+/** A flat piece of street: a rectangle, or (`disc`) a circle of diameter `width`, for the turning circles (D-095). */
+type Strip = { x: number; z: number; length: number; width: number; angle: number; color: string; y: number; layer: Layer; disc?: true };
+const LAYERS: readonly Layer[] = ["soil", "walk", "kerb", "road", "mark"];
 
 const WALK_COLOR = mixHex(PATH_COLOR, "#ffffff", 0.38);
 const ROAD_COLOR = mixHex(PATH_COLOR, "#7a6a58", 0.22);
@@ -79,7 +86,7 @@ function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: nu
  * carriageway between, and on two-lane streets a dashed centre line. Layers are emitted all footpaths first, then all carriageways, so at a
  * junction the crossing street's carriageway runs clean through the other's footpath instead of being cut by it.
  */
-export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = []): Strip[] {
+export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = [], circles: readonly TurningCircle[] = []): Strip[] {
   const out: Strip[] = [];
   const other = (id: string, x: number, z: number): boolean => {
     for (const r of roads) {
@@ -167,6 +174,14 @@ export function planStrips(roads: LayoutModel["roads"], junctions: readonly Town
       }
     }
   }
+  // Turning circles: the same layers as a street, round (verge, footpath, kerb, carriageway), past the street's end.
+  for (const c of circles) {
+    const disc = { x: c.x, z: c.z, angle: 0, disc: true as const };
+    out.push({ ...disc, width: (c.outer + 1.2) * 2, length: (c.outer + 1.2) * 2, color: "#ffffff", y: 0.026, layer: "soil" });
+    out.push({ ...disc, width: c.outer * 2, length: c.outer * 2, color: WALK_COLOR, y: 0.03, layer: "walk" });
+    out.push({ ...disc, width: (c.carriage + 0.35) * 2, length: (c.carriage + 0.35) * 2, color: KERB, y: 0.034, layer: "kerb" });
+    out.push({ ...disc, width: c.carriage * 2, length: c.carriage * 2, color: ROAD_COLOR, y: 0.038, layer: "road" });
+  }
   // Zebra crossings and stop lines at the signalled junctions (D-089).
   // Pure white, a shade brighter than the centre dashes, so the stripes read from the street as well as from above.
   for (const m of junctionMarks(junctions)) out.push({ ...m, color: "#FFFFFF", y: 0.043, layer: "mark" });
@@ -174,32 +189,52 @@ export function planStrips(roads: LayoutModel["roads"], junctions: readonly Town
   return out.sort((p, q) => order[p.layer] - order[q.layer]);
 }
 
-/** Cobbled streets along the layout's road segments, with footpaths, kerbs and lane markings. */
-export function Roads({ roads, junctions }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[] }) {
-  const ref = useRef<InstancedMesh>(null);
-  const markRef = useRef<InstancedMesh>(null);
+/** Cobbled streets along the layout's road segments, with footpaths, kerbs and lane markings, and turning circles at dead ends. */
+export function Roads({ roads, junctions, circles }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[]; circles?: readonly TurningCircle[] }) {
   const material = useMemo(() => createCobbleMaterial(), []);
   const soilMaterial = useMemo(() => createSoilMaterial(), []);
+  const soilDiscMaterial = useMemo(() => createSoilMaterial(true), []);
   const markMaterial = useMemo(() => new MeshToonMaterial({ gradientMap: toonGradient(), depthWrite: false, emissive: "#262626" }), []);
-  const soilRef = useRef<InstancedMesh>(null);
+  const plane = useMemo(() => new PlaneGeometry(1, 1), []);
+  const circle = useMemo(() => new CircleGeometry(0.5, 40), []);
   useEffect(
     () => () => {
       material.dispose();
       soilMaterial.dispose();
+      soilDiscMaterial.dispose();
       markMaterial.dispose();
+      plane.dispose();
+      circle.dispose();
     },
-    [material, soilMaterial, markMaterial],
+    [material, soilMaterial, soilDiscMaterial, markMaterial, plane, circle],
   );
-  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions), [roads, junctions]);
+  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions, circles), [roads, junctions, circles]);
+  // One instanced mesh per layer and shape, drawn layer by layer (each layer's rectangles, then its discs), since nothing writes depth.
+  const batches = useMemo(
+    () =>
+      LAYERS.flatMap((layer, li) =>
+        [false, true].map((disc) => ({ key: `${layer}${disc ? "-disc" : ""}`, layer, disc, order: ROAD_ORDER - 1 + li * 0.2 + (disc ? 0.1 : 0), items: strips.filter((s) => s.layer === layer && !!s.disc === disc) })),
+      ).filter((b) => b.items.length > 0),
+    [strips],
+  );
+  if (batches.length === 0) return null;
+  return (
+    <>
+      {batches.map((b) => (
+        <StripBatch key={`${b.key}${b.items.length}`} items={b.items} geometry={b.disc ? circle : plane} material={b.layer === "soil" ? (b.disc ? soilDiscMaterial : soilMaterial) : b.layer === "mark" ? markMaterial : material} order={b.order} />
+      ))}
+    </>
+  );
+}
 
+function StripBatch({ items, geometry, material, order }: { items: readonly Strip[]; geometry: PlaneGeometry | CircleGeometry; material: MeshToonMaterial; order: number }) {
+  const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
+    const target = ref.current;
+    if (!target) return;
     const dummy = new Object3D();
     const color = new Color();
-    const cursor = { soil: 0, paved: 0, mark: 0 };
-    strips.forEach((s) => {
-      const target = s.layer === "soil" ? soilRef.current : s.layer === "mark" ? markRef.current : ref.current;
-      if (!target) return;
-      const i = s.layer === "soil" ? cursor.soil++ : s.layer === "mark" ? cursor.mark++ : cursor.paved++;
+    items.forEach((s, i) => {
       dummy.position.set(s.x, s.y, s.z);
       // Plane lies in xy; rotate it flat, then spin about the vertical axis.
       dummy.rotation.set(-Math.PI / 2, 0, 0);
@@ -209,30 +244,8 @@ export function Roads({ roads, junctions }: { roads: LayoutModel["roads"]; junct
       target.setMatrixAt(i, dummy.matrix);
       target.setColorAt(i, color.set(s.color));
     });
-    for (const t of [ref.current, soilRef.current, markRef.current]) {
-      if (!t) continue;
-      t.instanceMatrix.needsUpdate = true;
-      if (t.instanceColor) t.instanceColor.needsUpdate = true;
-    }
-  }, [strips]);
-
-  if (strips.length === 0) return null;
-  const soilCount = strips.filter((s) => s.layer === "soil").length;
-  const markCount = strips.filter((s) => s.layer === "mark").length;
-  const pavedCount = strips.length - soilCount - markCount;
-  return (
-    <>
-      <instancedMesh key={`soil${soilCount}`} ref={soilRef} args={[undefined, soilMaterial, soilCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER - 1} raycast={() => null}>
-        <planeGeometry args={[1, 1]} />
-      </instancedMesh>
-      <instancedMesh key={`paved${pavedCount}`} ref={ref} args={[undefined, material, pavedCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER} raycast={() => null}>
-        <planeGeometry args={[1, 1]} />
-      </instancedMesh>
-      {markCount > 0 && (
-        <instancedMesh key={`mark${markCount}`} ref={markRef} args={[undefined, markMaterial, markCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER + 1} raycast={() => null}>
-          <planeGeometry args={[1, 1]} />
-        </instancedMesh>
-      )}
-    </>
-  );
+    target.instanceMatrix.needsUpdate = true;
+    if (target.instanceColor) target.instanceColor.needsUpdate = true;
+  }, [items]);
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} receiveShadow frustumCulled={false} renderOrder={order} raycast={() => null} />;
 }

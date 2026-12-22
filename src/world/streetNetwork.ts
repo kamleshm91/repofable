@@ -106,6 +106,34 @@ export const distToStreet = (r: Pick<RoadSegment, "points">, x: number, z: numbe
 };
 
 /**
+ * The streets near a point, from a grid of their segments' extents: so a test against "every street" in a big town looks at a handful.
+ * `near(x, z, r)` returns each street with a segment within about r of (x, z) (a superset: callers still measure the distance).
+ */
+export function streetIndex<T extends Pick<RoadSegment, "points" | "width">>(streets: readonly T[], cell = 32): (x: number, z: number, r: number) => T[] {
+  const grid = new Map<number, number[]>();
+  const key = (i: number, j: number) => i * 73856093 + j * 19349663;
+  streets.forEach((st, si) => {
+    for (let k = 1; k < st.points.length; k++) {
+      const a = st.points[k - 1];
+      const b = st.points[k];
+      const pad = st.width / 2;
+      for (let i = Math.floor((Math.min(a.x, b.x) - pad) / cell); i <= Math.floor((Math.max(a.x, b.x) + pad) / cell); i++)
+        for (let j = Math.floor((Math.min(a.z, b.z) - pad) / cell); j <= Math.floor((Math.max(a.z, b.z) + pad) / cell); j++) {
+          const kk = key(i, j);
+          const list = grid.get(kk) ?? grid.set(kk, []).get(kk)!;
+          if (list[list.length - 1] !== si) list.push(si);
+        }
+    }
+  });
+  return (x, z, r) => {
+    const seen = new Set<number>();
+    for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
+      for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) for (const si of grid.get(key(i, j)) ?? []) seen.add(si);
+    return [...seen].sort((p, q) => p - q).map((si) => streets[si]);
+  };
+}
+
+/**
  * Does an oriented box (a parked cart, a board) reach onto a street, footpaths included, plus `pad`? Checked on a grid over the box,
  * so a long cart's ends count as well as its middle.
  */

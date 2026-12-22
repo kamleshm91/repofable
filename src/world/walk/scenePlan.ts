@@ -1,0 +1,53 @@
+import type { LayoutModel } from "@/types";
+import type { IslandPlan } from "../island";
+import { planJunctions, poleFootprints, poleKeepOut } from "../junctionPlan";
+import { marketFootprints, marketKeepOut, planMarket } from "../marketPlan";
+import { monumentFootprints, monumentKeepOut, planMonuments } from "../monumentPlan";
+import { buildCollision, type Footprint } from "../stream/collision";
+import { circleKeepOut, planTurningCircles } from "../turningCircles";
+import { fitBuildingsToStreets } from "./buildingFit";
+import { buildingFootprints, decorFootprints } from "./footprints";
+import { allProps, DISTRICT_SIGN_BLOCK, planDistrictSigns, planPlotFences, planStreetside, planWindmill, plotFenceEvery, propKeepOut, STREETSIDE_BLOCK, walkDecor, yardFootprints, yardPropsFor } from "./propPlan";
+import { PLAYER_SCALE } from "./state";
+import { planVehiclePlan } from "./vehiclePlan";
+import { planVendors, vendorFootprints, vendorKeepOut } from "./vendorPlan";
+
+/**
+ * Everything solid in the walk-mode town, and the traffic that keeps clear of it: one pure plan, so the scene the player bumps into is
+ * the one the renderer draws, and tests and scripts can build exactly what the browser builds. `glb` is false for the box fallback.
+ */
+export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, island: IslandPlan) {
+  // Already done where the layout is made; here too, so a test or script planning the scene sees the same buildings.
+  fitBuildingsToStreets(layout);
+  const junctions = planJunctions(layout);
+  const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
+  const extra: Footprint[] = decorFootprints(walkDecor(layout, decor));
+  // The market: stalls, benches, planters and crates are solid; shoppers waiting at a counter too.
+  extra.push(...marketFootprints(planMarket(layout)));
+  const vendors = glb ? planVendors(layout, decor) : [];
+  extra.push(...vendorFootprints(vendors));
+  // Crossroads monuments are solid; so are the traffic-light poles, added after the routes are cut (they stand off the carriageway).
+  const monuments = glb ? planMonuments(layout, decor) : [];
+  extra.push(...monumentFootprints(monuments));
+  // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
+  if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
+  if (glb && decor > 0) for (const sp of planDistrictSigns(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: DISTRICT_SIGN_BLOCK.hw * sp.scale, hd: DISTRICT_SIGN_BLOCK.hd * sp.scale, rotationY: sp.rotationY, kind: "tree" });
+  if (glb && decor > 0) {
+    for (const it of planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))) {
+      const b = STREETSIDE_BLOCK[it.asset];
+      if (b) extra.push({ x: it.x, z: it.z, hw: b.hw * it.scale, hd: b.hd * it.scale, rotationY: it.rotationY, kind: "tree" });
+    }
+  }
+  if (glb && decor > 0) extra.push(...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(decor)).footprints);
+  if (glb && decor > 0) extra.push(...yardFootprints(yardPropsFor(layout, decor)));
+  const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
+  const props = propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout), ...vendorKeepOut(vendors), ...monumentKeepOut(monuments), ...poleKeepOut(junctions)]);
+  // Turning circles (D-095): the scenery above already gave way to them; their planters are solid.
+  const circles = planTurningCircles(layout);
+  for (const c of circles) extra.push({ x: c.x, z: c.z, hw: c.planter * 0.9, hd: c.planter * 0.9, rotationY: 0, kind: "well" });
+  // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself (and keeps off the circles).
+  const inCircle = circleKeepOut(circles);
+  const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inCircle(x, z, r), circles);
+  const collision = buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions)], houses);
+  return { collision, vplan, vendors, monuments, circles };
+}

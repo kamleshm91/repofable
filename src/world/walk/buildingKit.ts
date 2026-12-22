@@ -26,10 +26,18 @@ export function pickAsset(lot: LotLayout, isTownHall = false): BuildingAsset {
   return variants[hash32(`${lot.fileId}#${lot.style.seed}`) % variants.length];
 }
 
-/** Uniform scale that fits the lot footprint, within the walkable range. */
+/** Scale caps for lots whose building would otherwise reach a street (D-095), set by `fitBuildingsToStreets` when the layout is made. */
+const caps = new WeakMap<LotLayout, number>();
+export function capScale(lot: LotLayout, scale: number): void {
+  caps.set(lot, scale);
+}
+
+/** Uniform scale that fits the lot footprint, within the walkable range, and never so big that the building stands on a street. */
 export function fitScale(asset: BuildingAsset, lot: LotLayout): number {
   const fit = Math.min(lot.width / asset.width, lot.length / asset.depth) * FILL;
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, fit));
+  const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, fit));
+  const cap = caps.get(lot);
+  return cap !== undefined ? Math.min(s, cap) : s;
 }
 
 /** World position of a lot's chimney top (for smoke), from the asset's `socket_chimney`, scaled and turned like the building. */

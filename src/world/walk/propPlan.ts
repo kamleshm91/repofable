@@ -9,6 +9,12 @@ import { PADDOCK, obstacleIndex, paddockToWorld, planMeadows, type Meadow } from
 import { isOnIsland, type IslandPlan } from "../island";
 import { indexFootprints, pushOut, type Footprint } from "../stream/collision";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
+import { circleDiscs, circleKeepOut, planTurningCircles } from "../turningCircles";
+
+/** How far a prop's centre keeps from a turning circle's paving (props are a unit or two across). */
+const PROP_CLEAR = 1.5;
+/** A planner's partial layout, as the turning-circle planner reads it (no bounds: no circles). */
+const circleLayout = (l: { roads?: LayoutModel["roads"]; lots: LayoutModel["lots"]; landmarks?: LayoutModel["landmarks"]; bounds?: LayoutModel["bounds"] }) => ({ roads: l.roads ?? [], lots: l.lots, landmarks: l.landmarks ?? [], bounds: l.bounds });
 import { buildingFootprints } from "./footprints";
 import { PLAYER_SCALE } from "./state";
 
@@ -88,11 +94,17 @@ export function decorToProps(items: readonly DecorItem[]): PropItem[] {
 const WHITE = "#ffffff";
 const HAY = "#ffffff";
 
+/** As planned, less anything standing in a turning circle (D-095). */
+export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
+  const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
+  return planExtrasAll(layout, scale).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
+}
+
 /**
  * Extra street furniture the old plan never had, placed from the layout alone: benches round the square, crates by shops,
  * haystacks and carts by barns. Each sits just in front of its lot, to one side of the door, so it never blocks the way in.
  */
-export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
+function planExtrasAll(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
   const out: PropItem[] = [];
   // The square's benches and lamps belong to the market plan (`marketProps`).
   for (const lot of layout.lots) {
@@ -126,12 +138,18 @@ function insideLot(lot: LayoutModel["lots"][number], x: number, z: number, pad: 
   return Math.abs(lx) < lot.width / 2 + pad && Math.abs(lz) < lot.length / 2 + pad;
 }
 
+/** As planned, less anything standing in a turning circle (D-095). */
+export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scale: number, max: number): PropItem[] {
+  const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
+  return planStreetsideAll(layout, scale, max).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
+}
+
 /**
  * Furniture along the streets, so a road reads as part of an old town: lamp posts on alternating sides at an even spacing, with benches, flower
  * beds and crates between them. Stations are walked along each street's own polyline, offset to the verge, and any spot inside a lot is skipped.
  * `max` caps the total (the quality tier's decor budget).
  */
-export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scale: number, max: number): PropItem[] {
+function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: number, max: number): PropItem[] {
   const out: PropItem[] = [];
   if (max <= 0) return out;
   const spacing = 9 * scale;
@@ -209,12 +227,18 @@ export interface DistrictSign extends PropItem {
   level: number;
 }
 
+/** As planned, less anything standing in a turning circle (D-095). */
+export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots" | "roads"> & Partial<Pick<LayoutModel, "bounds">>, scale: number): DistrictSign[] {
+  const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
+  return planDistrictSignsAll(layout, scale).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
+}
+
 /**
  * One board per district (level 1 and deeper), planted just inside the tile's edge so you read it when you step off the street into the colony.
  * Tries each side (a seeded one first) and five spots along it, keeping the first that is clear of every lot and off every street, and faces
  * outward.
  */
-export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots" | "roads"> & Partial<Pick<LayoutModel, "bounds">>, scale: number): DistrictSign[] {
+function planDistrictSignsAll(layout: Pick<LayoutModel, "districts" | "lots" | "roads"> & Partial<Pick<LayoutModel, "bounds">>, scale: number): DistrictSign[] {
   const out: DistrictSign[] = [];
   const sign = size("district-sign");
   const k = (scale * 2) / sign.width;
@@ -410,7 +434,7 @@ export function meadowsFor(layout: LayoutModel, budget: number): Meadow[] {
   const per = meadowCache.get(layout) ?? meadowCache.set(layout, new Map()).get(layout)!;
   const hit = per.get(budget);
   if (hit) return hit;
-  const extra = walkDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 }));
+  const extra = [...walkDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 })), ...circleDiscs(planTurningCircles(layout))];
   const out = planMeadows(layout, Math.round(budget / 120), extra);
   per.set(budget, out);
   return out;
@@ -425,7 +449,8 @@ const yardCache = new WeakMap<object, Map<number, PropItem[]>>();
  */
 export function walkDecor(layout: LayoutModel, budget: number): ReturnType<typeof planDecor> {
   const m = planMarket(layout);
-  return planDecor(layout, budget).filter((i) => i.piece !== "stall" && !(m && i.piece === "lamp" && Math.hypot(i.x - m.x, i.z - m.z) < m.radius + 1));
+  const inCircle = circleKeepOut(planTurningCircles(layout));
+  return planDecor(layout, budget).filter((i) => i.piece !== "stall" && !(m && i.piece === "lamp" && Math.hypot(i.x - m.x, i.z - m.z) < m.radius + 1) && !inCircle(i.x, i.z, 1.2 * Math.max(i.scale[0], i.scale[2], 1)));
 }
 
 /** The market's benches (facing the fountain) and aisle lamps, as props from the shared kit. */
@@ -492,8 +517,10 @@ function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[
   const hereKey = (x: number, z: number) => `${Math.floor(x / CELL_Y)},${Math.floor(z / CELL_Y)}`;
   /** Drawn radius of a piece (canopy or shrub). */
   const reachOf = (it: PropItem) => 0.5 * it.scale * size(it.asset).width * (it.asset.startsWith("tree-pine") ? 0.8 : 0.9);
+  const inCircle = circleKeepOut(planTurningCircles(layout));
   const fits = (it: PropItem): boolean => {
     const r = reachOf(it);
+    if (inCircle(it.x, it.z, r)) return false;
     if (Math.abs(it.x) > halfW || Math.abs(it.z) > halfD) return false;
     if (plaza && Math.hypot(it.x - square!.x, it.z - square!.z) < plaza + r) return false;
     // Walls: the canopy may overhang a roof edge a little, a trunk may not touch the wall.

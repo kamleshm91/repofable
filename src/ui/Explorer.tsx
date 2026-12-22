@@ -1,5 +1,6 @@
 "use client";
 
+import { fitBuildingsToStreets } from "@/world/walk/buildingFit";
 import { VehicleDebug } from "./hud/VehicleDebug";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { RepoLoadFailure, describeFailure, fetchRepo, fetchScan } from "@/lib/client/fetchRepo";
@@ -82,6 +83,7 @@ export function Explorer() {
       await paint(); // lets the "building" message render before the layout blocks the main thread
       if (controller.signal.aborted) return;
       const layout = layoutRepo(repo, { aspect: window.innerWidth / Math.max(1, window.innerHeight) });
+      fitBuildingsToStreets(layout);
       useWorldStore.getState().reset();
       useWorldStore.getState().setNav(buildNav(layout, `${repo.source.owner}/${repo.source.name}`));
       // ?debug=1 only: lets a test compare two loads of the same repo without comparing pixels.
@@ -126,6 +128,7 @@ export function Explorer() {
       await paint();
       if (controller.signal.aborted) return;
       const layout = layoutRepo(scanned, { aspect: window.innerWidth / Math.max(1, window.innerHeight) });
+      fitBuildingsToStreets(layout);
       const store = useWorldStore.getState();
       const before = store.focus;
       store.setNav(buildNav(layout, `${scanned.source.owner}/${scanned.source.name}`));

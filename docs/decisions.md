@@ -436,3 +436,18 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - Vendor placement works out each folder's nearby streets and lots once per folder, not once per vendor tried.
   - Folder file counts use a binary search over sorted file ids.
 - **Results:** the output is byte-identical (hashes of streets, junctions, monuments and vendors match on flask, kamleshm91/repofable and django). django went from 22.4 s to 4.6 s, kamleshm91/repofable from 199 to 173 ms, and flask stayed in the noise (131 vs 121 ms).
+
+## D-095 — Turning circles at dead ends, and buildings kept off the streets (2026-12-23)
+- **Buildings off the streets:** kit buildings never go below MIN_SCALE, so on a small plot they overhang it. On 1–2% of plots the overhang reached a street: 8 of 500 in the medium fixture, 69 of 3000 in the large one, 86 of 5000 on django. Traffic routes were cut there, so vehicles U-turned mid-street in front of a barn.
+  - `fitBuildingsToStreets` (walk/buildingFit.ts) shrinks just those buildings, by binary search on their scale, down to 1.5, or down to the plot's own fit for a plot right beside a street. The result goes into a per-lot cap that `fitScale` honours, so the drawn building, door, chimney and collision box all agree.
+  - It is called where the layout is made (Explorer) and in `planWalkScene`.
+  - Result: none of the five towns checked has a building on a street, and routes are no longer cut by buildings. Route ends that meet no junction went from 37 to 0 in the large fixture.
+- **Turning circles:** `planTurningCircles` puts a round paved bulb past every street end that meets no other street, with a planter in the middle.
+  - Sizing: drive radius 5.2, planter 1.8, carriageway 7.5 plus the street's footpath.
+  - Conditions: the bulb must be clear of houses (their drawn footprints), other streets, the square, other circles and the island edge.
+  - It depends on the layout alone, and the scenery gives way to it: decor, extras, signs, street furniture and yard planting drop anything inside a circle, and meadows, vendors and parked carts treat the circles as keep-out areas.
+  - Counts: flask has 2 circles, django 1, vscode 70; the two fixtures and kamleshm91/repofable have none. Real dead ends are rare because the street join links most ends.
+- **Driving round:** a vehicle reaching a route end at a circle drives an S-curve out to the drive circle, half way round with the planter on its left, and an S-curve back into the other lane. The way is a cached polyline, and the heading looks 0.8 ahead so it turns smoothly (under 0.25 rad per frame in the test, for bicycle, stagecoach and horse wagon).
+- **Drawing:** `Roads` now draws each layer (verge, footpath, kerb, carriageway, marks) as its own batch of rectangles, then circles, in that order, so a street runs cleanly into its bulb. The verge disc fades radially. `TurningCircleLayer` merges all planters into one mesh: a stone rim, a flower ring, and a tree or shrubs chosen by seed.
+- **Refactor:** WalkTown's solid-scenery and traffic planning moved to the pure `planWalkScene` (walk/scenePlan.ts), so tests build exactly what the browser builds.
+- **Speed:** `streetIndex` (a grid of street segments) keeps the building fit and circle planning at 29–45 ms on 5000-file towns (1.6–3.5 s before the index).

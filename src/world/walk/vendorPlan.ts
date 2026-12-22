@@ -1,4 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
+import { circleDiscs, planTurningCircles } from "../turningCircles";
 import type { LayoutModel } from "@/types";
 import { planMarket, tradeFor, type Trade } from "../marketPlan";
 import { planIsland, isOnIsland } from "../island";
@@ -114,7 +115,8 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
   const cap = vendorCap(budget, layout.lots.length);
   if (cap === 0) return [];
   const junctions = planJunctions(layout);
-  const props = propKeepOut(allProps(layout, budget), [...poleKeepOut(junctions), ...monumentKeepOut(planMonuments(layout, budget))]);
+  // Turning circles are paving, not verge (D-095).
+  const props = propKeepOut(allProps(layout, budget), [...poleKeepOut(junctions), ...monumentKeepOut(planMonuments(layout, budget)), ...circleDiscs(planTurningCircles(layout))]);
   const market = planMarket(layout);
   const meadows = meadowsFor(layout, budget);
   // Spots are laid out along the layout's own (straight) streets; they must then clear the streets as walked and drawn, carried-on
