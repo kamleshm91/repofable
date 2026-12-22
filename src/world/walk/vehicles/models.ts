@@ -283,9 +283,10 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       rig.steer = steer;
       addAxle(wheelPair("axle0", `${kind}:b`, r, 0.0, 0, r, -wb / 2, 0.06), r);
       if (!parked) {
-        const p = person("rider", cw, bike ? "ride" : "stand");
+        // A scooter rider sits on the seat with still legs (a standing pose would swing them like a walker); a cyclist pedals.
+        const p = person("rider", cw, bike ? "ride" : "sit");
         // Bike: hips on the saddle (0.44 up the rider = saddle height) and feet at pedal height. Scooter: standing on the deck.
-        p.g.position.set(0, bike ? r + 0.02 : r + 0.2, bike ? -0.3 : -0.34);
+        p.g.position.set(0, bike ? r + 0.02 : r + 0.72, bike ? -0.3 : -0.34);
         b.add(p.g);
         rig.sockets.seat = p.g;
         rig.pedals.push(...p.legs);
