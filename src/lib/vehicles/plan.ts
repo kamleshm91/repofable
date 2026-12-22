@@ -1,7 +1,6 @@
 import { hash32, mulberry32 } from "../layout/random";
 import { roadProfile } from "./profile";
-import { pointAt, type Blocker } from "./routes";
-import { KINDS, KIND_LIST, UNITS_PER_M, type ParkedSpec, type Route, type VehicleKind, type VehicleSpec } from "./types";
+import { KINDS, KIND_LIST, UNITS_PER_M, type Route, type VehicleKind, type VehicleSpec } from "./types";
 
 export const COLORWAYS = 6;
 
@@ -80,95 +79,4 @@ export function planVehicles(routes: readonly Route[], seed: number): VehicleSpe
   return out;
 }
 
-export interface LotRef {
-  x: number;
-  z: number;
-  archetype: string;
-}
 
-/** Which kinds suit a neighbour: wagons by barns, handcarts and trikes by shops and the plaza, bikes and scooters by homes. */
-const BY_NEIGHBOUR: Record<string, readonly VehicleKind[]> = {
-  barn: ["horse-wagon", "donkey-cart"],
-  workshop: ["donkey-cart", "handcart"],
-  shop: ["handcart", "market-trike"],
-  plaza: ["handcart", "market-trike"],
-  library: ["bicycle", "scooter"],
-};
-const HOME: readonly VehicleKind[] = ["bicycle", "scooter", "bicycle"];
-
-/**
- * Set dressing that is always there, so some vehicles are visible even when no ambient one is near: parked on the verge
- * beside streets, in front of barns, shops and homes, and on the square. Only on clear ground.
- */
-export function planParked(routes: readonly Route[], lots: readonly LotRef[], plaza: { x: number; z: number; r: number } | null, blocked: Blocker, seed: number): ParkedSpec[] {
-  const out: ParkedSpec[] = [];
-  // Placed carts and the houses bucketed in grids, so each spot looks at its neighbours only (a big town has thousands of both).
-  const GAP = 11;
-  const REACH = 26;
-  const key = (i: number, j: number) => i * 73856093 + j * 19349663;
-  const placed = new Map<number, ParkedSpec[]>();
-  const clearOf = (x: number, z: number) => {
-    if (blocked(x, z, 2.4)) return false;
-    const ci = Math.floor(x / GAP);
-    const cj = Math.floor(z / GAP);
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const o of placed.get(key(i, j)) ?? []) if (Math.hypot(o.x - x, o.z - z) <= GAP) return false;
-    return true;
-  };
-  const place = (p: ParkedSpec) => {
-    out.push(p);
-    const k = key(Math.floor(p.x / GAP), Math.floor(p.z / GAP));
-    (placed.get(k) ?? placed.set(k, []).get(k)!).push(p);
-  };
-  const homes = new Map<number, number[]>();
-  lots.forEach((l, i) => {
-    const k = key(Math.floor(l.x / REACH), Math.floor(l.z / REACH));
-    (homes.get(k) ?? homes.set(k, []).get(k)!).push(i);
-  });
-  /** The nearest house within REACH (the first in list order on a tie, as a full scan would find). */
-  const nearest = (x: number, z: number): { lot: LotRef | null; d: number } => {
-    const ci = Math.floor(x / REACH);
-    const cj = Math.floor(z / REACH);
-    const cand: number[] = [];
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) cand.push(...(homes.get(key(i, j)) ?? []));
-    cand.sort((a, b) => a - b);
-    let best: LotRef | null = null;
-    let bd = Infinity;
-    for (const li of cand) {
-      const l = lots[li];
-      const d = Math.hypot(l.x - x, l.z - z);
-      if (d < bd) {
-        bd = d;
-        best = l;
-      }
-    }
-    return { lot: best, d: bd };
-  };
-  routes.forEach((route, ri) => {
-    for (let s = 10 + (hash32(`${route.id}:${seed}`) % 17); s < route.length - 8; s += 26) {
-      const g = mulberry32(hash32(`parked:${route.id}:${Math.round(s)}:${seed}`));
-      const p = pointAt(route, s);
-      const side = g() < 0.5 ? 1 : -1;
-      // On the verge beyond the footpath, far enough out for the widest cart to keep its wheels off it.
-      const off = route.width / 2 + 2.1;
-      const x = p.x + -p.tz * off * side;
-      const z = p.z + p.tx * off * side;
-      if (!clearOf(x, z)) continue;
-      const { lot, d } = nearest(x, z);
-      if (!lot || d > 26) continue;
-      const kinds = BY_NEIGHBOUR[lot.archetype] ?? HOME;
-      const kind = kinds[Math.floor(g() * kinds.length)];
-      place({ id: `parked:${ri}:${Math.round(s)}`, kind, x, z, rotationY: Math.atan2(p.tx, p.tz) + (g() < 0.5 ? 0 : Math.PI), colorway: Math.floor(g() * COLORWAYS), near: lot.archetype });
-    }
-  });
-  if (plaza) {
-    // A market handcart and a trike at the plaza rim.
-    for (let i = 0; i < 3; i++) {
-      const a = (hash32(`plaza:${seed}`) % 100) / 100 * Math.PI * 2 + (i * Math.PI * 2) / 3 + 0.5;
-      const x = plaza.x + Math.cos(a) * (plaza.r + 6);
-      const z = plaza.z + Math.sin(a) * (plaza.r + 6);
-      if (!clearOf(x, z)) continue;
-      place({ id: `parked:plaza:${i}`, kind: i === 1 ? "market-trike" : "handcart", x, z, rotationY: -a + Math.PI / 2, colorway: i * 2, near: "plaza" });
-    }
-  }
-  return out;
-}

@@ -32,6 +32,19 @@ void (async () => {
     await page.evaluate(([pp, zz]) => (window as unknown as { __walkCam: { set: (p: number, z: number) => void } }).__walkCam.set(pp, zz), [p, z]);
     await page.waitForTimeout(2500);
   }
+  if (process.env.PAD) {
+    // PAD=carpark or PAD=layby: stand on the street side of the nearest one, looking at it.
+    console.log("PAD", JSON.stringify(await page.evaluate((kind) => {
+      const w = window as unknown as { __walk: { pads: Array<{ kind: string; x: number; z: number; nx: number; nz: number }>; state: { x: number; z: number; yaw: number } } };
+      const st = w.__walk.state;
+      const p = w.__walk.pads.filter((q) => q.kind === kind).sort((a, b) => Math.hypot(a.x - st.x, a.z - st.z) - Math.hypot(b.x - st.x, b.z - st.z))[0];
+      if (!p) return null;
+      const id = setInterval(() => { st.x = p.x - p.nx * 12; st.z = p.z - p.nz * 12; st.yaw = Math.atan2(-p.nx, -p.nz); }, 8);
+      setTimeout(() => clearInterval(id), 2500);
+      return p;
+    }, process.env.PAD)));
+    await page.waitForTimeout(2500);
+  }
   if (process.env.BOARD) {
     // Stand by the nearest street name board (or, with BOARD=plaque, the nearest house number), looking at it.
     await page.evaluate((what) => {

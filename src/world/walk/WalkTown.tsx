@@ -159,9 +159,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
-  }, [debug, island, layout, harbor, boards, addresses, hallId]);
+  }, [debug, island, layout, harbor, boards, addresses, hallId, vplan]);
 
   const settings = QUALITY_SETTINGS[quality];
   // ?vehicles=0 switches traffic off (A/B for draw-call and frame-time measurements).
@@ -188,7 +188,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Districts districts={layout.districts} interactive={false} />
       <MarketLayer layout={layout} />
       <VendorLayer vendors={vendors} />
-      <Roads roads={townStreets(layout)} junctions={junctions} circles={circles} />
+      <Roads roads={townStreets(layout)} junctions={junctions} circles={circles} pads={vplan.pads} />
       <TurningCircleLayer circles={circles} />
       <JunctionLayer junctions={junctions} monuments={monuments} />
       <AddressLayer boards={boards} addresses={addresses} lots={layout.lots} hallId={hallId} scale={PLAYER_SCALE} />

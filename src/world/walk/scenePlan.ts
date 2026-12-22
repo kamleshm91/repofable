@@ -50,7 +50,16 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
   const inCircle = circleKeepOut(circles);
   const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inCircle(x, z, r), circles);
   // Street name posts (D-097) stand at the corners, clear of everything above; like the light poles they are solid but off every route.
-  const boards = planNameBoards(layout, PLAYER_SCALE, (x, z, r) => props(x, z, r) || inCircle(x, z, r));
+  // (And off the lay-bys and car parks.)
+  const onPad = (x: number, z: number, r: number) =>
+    vplan.pads.some((p) => {
+      const dx = x - p.x;
+      const dz = z - p.z;
+      const tx = Math.sin(p.angle);
+      const tz = Math.cos(p.angle);
+      return Math.abs(dx * tx + dz * tz) < p.length / 2 + r + 0.3 && Math.abs(dx * p.nx + dz * p.nz) < p.depth / 2 + r + 0.3;
+    });
+  const boards = planNameBoards(layout, PLAYER_SCALE, (x, z, r) => props(x, z, r) || inCircle(x, z, r) || onPad(x, z, r));
   const posts: Footprint[] = boards.map((b) => ({ x: b.x, z: b.z, hw: BOARD.radius * 1.3 * PLAYER_SCALE, hd: BOARD.radius * 1.3 * PLAYER_SCALE, rotationY: 0, kind: "tree" }));
   const collision = buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions), ...posts], houses);
   return { collision, vplan, vendors, monuments, circles, boards };

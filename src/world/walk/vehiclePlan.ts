@@ -1,6 +1,6 @@
 import { hash32 } from "@/lib/layout/random";
 import { boxOnStreet, streetIndex, townStreets } from "../streetNetwork";
-import { attachCircles, attachSignals, buildWorld, KINDS, planParked, planRoutes, planVehicles, type CircleIn, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
+import { attachCircles, attachSignals, buildWorld, KINDS, planParking, planRoutes, planVehicles, type CircleIn, type ParkedSpec, type ParkingPad, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "../decor";
 import { planJunctions } from "../junctionPlan";
@@ -11,6 +11,8 @@ export interface VehiclePlan {
   world: VehicleWorld;
   specs: VehicleSpec[];
   parked: ParkedSpec[];
+  /** Lay-bys and car parks (D-099): the paved bays the parked vehicles stand in. */
+  pads: ParkingPad[];
   /** What the player bumps into: one box per parked vehicle. */
   parkedFootprints: Footprint[];
 }
@@ -33,9 +35,15 @@ export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, 
   const everyStreet = townStreets(layout).filter((r) => r.kind !== "bridge");
   const nearStreets = streetIndex(everyStreet);
   const widest = Math.max(0, ...everyStreet.map((r) => r.width));
-  const parked = planParked(routes, layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })), plaza, (x, z, r) => blocked(x, z, r) || keepOut(x, z, r), seed).filter(
-    (p) => !boxOnStreet({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth, hd: KINDS[p.kind].length / 2, rotationY: p.rotationY }, nearStreets(p.x, p.z, KINDS[p.kind].length + widest / 2 + 1), 0.2),
-  );
+  // Parked vehicles stand in lay-bys and car parks (D-099), never on a street or its footpath (D-090).
+  const { pads, parked } = planParking({
+    routes,
+    lots: layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })),
+    plaza,
+    blocked: (x, z, r) => blocked(x, z, r) || keepOut(x, z, r),
+    onStreet: (box) => boxOnStreet(box, nearStreets(box.x, box.z, Math.hypot(box.hw, box.hd) + widest / 2 + 1), 0.2),
+    seed,
+  });
   const parkedFootprints: Footprint[] = parked.map((p) => ({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth * 0.8, hd: KINDS[p.kind].length / 2 * 0.8, rotationY: p.rotationY, kind: "fence" }));
-  return { routes, world, specs, parked, parkedFootprints };
+  return { routes, world, specs, parked, pads, parkedFootprints };
 }

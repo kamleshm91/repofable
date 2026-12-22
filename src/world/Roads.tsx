@@ -5,6 +5,7 @@ import { CircleGeometry, Color, InstancedMesh, MeshToonMaterial, Object3D, Plane
 import type { LayoutModel } from "@/types";
 import { roadProfile } from "@/lib/vehicles/profile";
 import { joinedStreets } from "@/lib/vehicles/join";
+import type { ParkingPad } from "@/lib/vehicles/parking";
 import { inJunctionBox, junctionMarks, type TownJunction } from "./junctionPlan";
 import type { TurningCircle } from "./turningCircles";
 import { PATH_COLOR, PATH_EDGE_COLOR, mixHex } from "./districtColors";
@@ -86,7 +87,7 @@ function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: nu
  * carriageway between, and on two-lane streets a dashed centre line. Layers are emitted all footpaths first, then all carriageways, so at a
  * junction the crossing street's carriageway runs clean through the other's footpath instead of being cut by it.
  */
-export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = [], circles: readonly TurningCircle[] = []): Strip[] {
+export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = [], circles: readonly TurningCircle[] = [], pads: readonly ParkingPad[] = []): Strip[] {
   const out: Strip[] = [];
   const other = (id: string, x: number, z: number): boolean => {
     for (const r of roads) {
@@ -182,6 +183,25 @@ export function planStrips(roads: LayoutModel["roads"], junctions: readonly Town
     out.push({ ...disc, width: (c.carriage + 0.35) * 2, length: (c.carriage + 0.35) * 2, color: KERB, y: 0.034, layer: "kerb" });
     out.push({ ...disc, width: c.carriage * 2, length: c.carriage * 2, color: ROAD_COLOR, y: 0.038, layer: "road" });
   }
+  // Lay-bys and car parks (D-099): cobbles like the carriageway inside a kerb, on a little verge, with white bay lines.
+  for (const p of pads) {
+    const tx = Math.sin(p.angle);
+    const tz = Math.cos(p.angle);
+    const base = { x: p.x, z: p.z, angle: p.angle };
+    out.push({ ...base, length: p.length + 1.4, width: p.depth + 1.4, color: "#ffffff", y: 0.026, layer: "soil" });
+    out.push({ ...base, length: p.length + 0.5, width: p.depth + 0.5, color: KERB, y: 0.033, layer: "kerb" });
+    out.push({ ...base, length: p.length, width: p.depth, color: ROAD_COLOR, y: 0.037, layer: "road" });
+    const bay = p.length / p.bays;
+    const across = Math.atan2(p.nx, p.nz);
+    for (let i = 0; i <= p.bays; i++) {
+      // Lines between the bays (and at both ends) run across the pad, from the street side to most of its depth.
+      const u = -p.length / 2 + i * bay;
+      const v = p.kind === "carpark" ? 0.45 : 0;
+      out.push({ x: p.x + tx * u + p.nx * v, z: p.z + tz * u + p.nz * v, length: p.depth * (p.kind === "carpark" ? 0.8 : 0.7), width: 0.2, angle: across, color: "#FFFFFF", y: 0.043, layer: "mark" });
+    }
+    // A car park's bays end at a line along the back.
+    if (p.kind === "carpark") out.push({ x: p.x + p.nx * (p.depth / 2 - 0.35), z: p.z + p.nz * (p.depth / 2 - 0.35), length: p.length - 0.2, width: 0.2, angle: p.angle, color: "#FFFFFF", y: 0.043, layer: "mark" });
+  }
   // Zebra crossings and stop lines at the signalled junctions (D-089).
   // Pure white, a shade brighter than the centre dashes, so the stripes read from the street as well as from above.
   for (const m of junctionMarks(junctions)) out.push({ ...m, color: "#FFFFFF", y: 0.043, layer: "mark" });
@@ -190,7 +210,7 @@ export function planStrips(roads: LayoutModel["roads"], junctions: readonly Town
 }
 
 /** Cobbled streets along the layout's road segments, with footpaths, kerbs and lane markings, and turning circles at dead ends. */
-export function Roads({ roads, junctions, circles }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[]; circles?: readonly TurningCircle[] }) {
+export function Roads({ roads, junctions, circles, pads }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[]; circles?: readonly TurningCircle[]; pads?: readonly ParkingPad[] }) {
   const material = useMemo(() => createCobbleMaterial(), []);
   const soilMaterial = useMemo(() => createSoilMaterial(), []);
   const soilDiscMaterial = useMemo(() => createSoilMaterial(true), []);
@@ -208,7 +228,7 @@ export function Roads({ roads, junctions, circles }: { roads: LayoutModel["roads
     },
     [material, soilMaterial, soilDiscMaterial, markMaterial, plane, circle],
   );
-  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions, circles), [roads, junctions, circles]);
+  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions, circles, pads), [roads, junctions, circles, pads]);
   // One instanced mesh per layer and shape, drawn layer by layer (each layer's rectangles, then its discs), since nothing writes depth.
   const batches = useMemo(
     () =>
