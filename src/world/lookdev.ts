@@ -72,8 +72,8 @@ export const LOOKDEV = {
   },
   /** Ground paint (defect 1): large painterly patches, clover and flowers, soil verge along paths. */
   ground: {
-    warm: [1.1, 1.05, 0.82],
-    cool: [0.8, 1.0, 1.12],
+    warm: [1.2, 1.08, 0.8],
+    cool: [0.74, 0.97, 1.1],
     patchScale: 0.022,
     mottleScale: 0.11,
     clover: [0.86, 1.02, 0.84],

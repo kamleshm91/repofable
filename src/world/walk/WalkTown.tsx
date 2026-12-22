@@ -48,6 +48,7 @@ import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
 import { Player } from "./Player";
 import { Skyline } from "./Skyline";
+import { HallClock } from "./HallClock";
 import { ride } from "./ride";
 import { PLAYER_SCALE, walkState, walkStats } from "./state";
 import { Water } from "./Water";
@@ -144,7 +145,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE) };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout]);
 
@@ -174,6 +175,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Plaza layout={layout} />
       <Roads roads={layout.roads} />
       <Skyline layout={layout} />
+      <HallClock layout={layout} />
       <mesh
         rotation-x={-Math.PI / 2}
         position={[0, -0.02, 0]}

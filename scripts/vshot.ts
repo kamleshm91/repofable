@@ -14,7 +14,8 @@ void (async () => {
   await page.waitForSelector('[data-hud="chip"]', { timeout: 240_000 });
   await page.waitForTimeout(7000);
   await page.evaluate((h) => ((window as unknown as { __walk: { hour: { tod: number } } }).__walk.hour.tod = h), Number(hr));
-  await page.keyboard.press("F3");
+  if (process.env.KEYS) for (const k of process.env.KEYS.split(",")) { await page.keyboard.press(k); await page.waitForTimeout(1200); }
+  else await page.keyboard.press("F3");
   await page.waitForTimeout(3000);
   if (process.env.KIND) {
     // Chase the nearest vehicle of a kind: keep the courier a few units beside it for two seconds.
@@ -33,6 +34,7 @@ void (async () => {
     }, [process.env.KIND, process.env.DIST ?? "7"]);
     await page.waitForTimeout(1500);
   }
+  console.log("HALL", JSON.stringify(await page.evaluate(() => (window as unknown as { __walk: { hall: unknown } }).__walk.hall)));
   console.log(JSON.stringify(await page.evaluate(() => { const v = (window as unknown as { __vehicles?: { debug: unknown } }).__vehicles; return v ? { ...(v.debug as object), list: (v.debug as { list: unknown[] }).list.slice(0, 6) } : null; })));
   console.log(JSON.stringify(await page.evaluate(() => (window as unknown as { __renderStats?: unknown }).__renderStats)));
   await page.screenshot({ path: out });

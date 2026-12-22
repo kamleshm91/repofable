@@ -20,7 +20,7 @@ export const swayTime = { value: 0 };
 /** Phase of the townspeople's stride in radians, written each frame by the herd. */
 export const gaitPhase = { value: 0 };
 
-export function createTintMaterial(sway = false, cut = false, walker = false): MeshToonMaterial {
+export function createTintMaterial(sway = false, cut = false, walker = false, facade: "near" | "far" | null = null): MeshToonMaterial {
   const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
   m.onBeforeCompile = (shader) => {
     if (sway) shader.uniforms.uTime = swayTime;
@@ -29,6 +29,33 @@ export function createTintMaterial(sway = false, cut = false, walker = false): M
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vGlow;\nuniform float uGlow;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uGlow * vec3(0.62, 0.5, 0.26);");
+    if (facade) {
+      // Painted facade detail on wall-slot faces only (S3): near gets a stone plinth and plaster mottle, far gets a window grid so distant boxes read as houses.
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vObj;\nvarying vec3 vObjN;\nvarying float vWallSlot;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvObj = position;\nvObjN = normal;\nvWallSlot = aSlot;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vObj;\nvarying vec3 vObjN;\nvarying float vWallSlot;")
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+      if (vWallSlot > 0.5 && vWallSlot < 1.5 && abs(vObjN.y) < 0.35) {
+        float across = abs(vObjN.x) > abs(vObjN.z) ? vObj.z : vObj.x;
+        ${facade === "near"
+          ? `float mott = sin(across * 3.1 + vObj.y * 1.7) * sin(across * 1.3 - vObj.y * 2.9);
+        diffuseColor.rgb *= 1.0 + mott * 0.035;
+        float plinth = 1.0 - smoothstep(0.35, 0.6, vObj.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.74, 0.8) * (0.6 + 0.4 * dot(diffuseColor.rgb, vec3(0.33))), plinth * 0.6);`
+          : `vec2 cell = vec2(across / 1.5, vObj.y / 1.7);
+        vec2 f = fract(cell) - 0.5;
+        float row = floor(cell.y);
+        float win = step(abs(f.x), 0.2) * step(abs(f.y), 0.26) * step(0.5, row) * step(row, 6.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.6, 0.78), win);
+        diffuseColor.rgb *= 1.0 - 0.12 * step(0.3, abs(f.x)) * 0.0;`}
+      }`,
+        )
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + (facade === "far" ? "if (vWallSlot > 0.5 && vWallSlot < 1.5 && abs(vObjN.y) < 0.35) { float ac = abs(vObjN.x) > abs(vObjN.z) ? vObj.z : vObj.x; vec2 cf = vec2(ac / 1.5, vObj.y / 1.7); vec2 ff = fract(cf) - 0.5; float rw = floor(cf.y); totalEmissiveRadiance += step(abs(ff.x), 0.2) * step(abs(ff.y), 0.26) * step(0.5, rw) * step(rw, 6.5) * uGlow * vec3(0.7, 0.55, 0.25); }" : ""));
+    }
     if (cut) {
       // Cutaway: whatever stands between the camera and the courier is not drawn, so a wall behind you never fills the screen.
       shader.uniforms.uCam = cutaway.cam;

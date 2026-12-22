@@ -180,3 +180,4 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 
 | S1 | Palette widening, district signatures, rim/bounce light (D-066) | done |
 | S2 | Painterly ground, soil verges, smooth foliage, plot fences with gates (D-067) | done; review round 1 + garden fill pending |
+| S3 | Facade shader, far-LOD windows, hall clock, island grass (D-068) | done except curtains/glass reflection (Blender) |

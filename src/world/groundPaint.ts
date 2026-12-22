@@ -38,12 +38,14 @@ float gNoise(vec2 p) {
   float broad = gNoise(p * ${G.patchScale.toFixed(4)}) * 0.65 + gNoise(p * ${(G.patchScale * 2.7).toFixed(4)} + 17.0) * 0.35;
   vec3 tint = mix(${v3(G.cool)}, ${v3(G.warm)}, smoothstep(0.3, 0.7, broad));
   float mottle = gNoise(p * ${G.mottleScale.toFixed(4)} + 5.0);
-  tint *= 0.93 + mottle * 0.14;
+  tint *= 0.9 + mottle * 0.2;
   // clover: darker, greener blobs with soft edges
   float cl = smoothstep(0.66, 0.74, gNoise(p * 0.32 + 40.0));
   tint = mix(tint, ${v3(G.clover)}, cl * 0.8);
   float fade = 1.0 - smoothstep(0.25, 0.9, fw);
   diffuseColor.rgb *= mix(vec3(1.0), tint, fade);
+  // Pastel the base a little: the reference grass is soft, not neon.
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, 0.84);
   // flowers: a sparse grid of tiny dots, only on clover and only up close
   vec2 gp = p / 0.9;
   vec2 gi = floor(gp);

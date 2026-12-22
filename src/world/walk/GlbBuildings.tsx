@@ -29,7 +29,8 @@ interface Batch {
 /** Owns one InstancedMesh per (asset, level): rewritten in place when the set of lots changes, regrown only when it outgrows its capacity. */
 export class BuildingBatcher {
   private batches = new Map<string, Batch>();
-  private material = createTintMaterial(false, true);
+  private material = createTintMaterial(false, true, false, "near");
+  private farMaterial = createTintMaterial(false, true, false, "far");
   private disposed = false;
   private requested = new Set<string>();
   private refreshing = false;
@@ -121,7 +122,7 @@ export class BuildingBatcher {
       g.setAttribute("aWall", wall);
       g.setAttribute("aRoof", roof);
       g.setAttribute("aAccent", accent);
-      const mesh = new InstancedMesh(g, this.material, capacity);
+      const mesh = new InstancedMesh(g, level === "far" ? this.farMaterial : this.material, capacity);
       mesh.frustumCulled = false;
       mesh.castShadow = level === "near";
       mesh.receiveShadow = level === "near";
@@ -169,6 +170,7 @@ export class BuildingBatcher {
     }
     this.batches.clear();
     this.material.dispose();
+    this.farMaterial.dispose();
   }
 }
 

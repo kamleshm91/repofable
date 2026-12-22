@@ -106,8 +106,11 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
     g.rotateX(-Math.PI / 2);
     return g;
   }, [plan]);
+  // The island top is the grass seen between districts and beyond the town: same painted look, not a flat neon plane.
+  const islandTop = useMemo(() => paintGround(new MeshToonMaterial({ gradientMap: toonGradient(), color: GROUND_COLOR, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })), []);
   useLayoutEffect(
     () => () => {
+      islandTop.dispose();
       island.dispose();
       shore.dispose();
     },
@@ -126,7 +129,7 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
       </mesh>
       <mesh geometry={island} receiveShadow renderOrder={GROUND_ORDER - 10}>
         {/* Pushed back a little so the flat layers on top of it never flicker at a distance. */}
-        <meshToonMaterial attach="material-0" gradientMap={toonGradient()} color={GROUND_COLOR} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <primitive object={islandTop} attach="material-0" />
         <meshToonMaterial attach="material-1" gradientMap={toonGradient()} color={BEACH_COLOR} />
       </mesh>
     </group>
