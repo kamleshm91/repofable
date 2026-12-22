@@ -120,7 +120,8 @@ export function planParked(routes: readonly Route[], lots: readonly LotRef[], pl
       const g = mulberry32(hash32(`parked:${route.id}:${Math.round(s)}:${seed}`));
       const p = pointAt(route, s);
       const side = g() < 0.5 ? 1 : -1;
-      const off = route.width / 2 + 1.6;
+      // On the verge beyond the footpath, far enough out for the widest cart to keep its wheels off it.
+      const off = route.width / 2 + 2.1;
       const x = p.x + -p.tz * off * side;
       const z = p.z + p.tx * off * side;
       if (!clearOf(x, z)) continue;

@@ -115,7 +115,10 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
   const props = propKeepOut(allProps(layout, budget), [...poleKeepOut(junctions), ...monumentKeepOut(planMonuments(layout, budget))]);
   const market = planMarket(layout);
   const meadows = meadowsFor(layout, budget);
+  // Spots are laid out along the layout's own (straight) streets; they must then clear the streets as walked and drawn, carried-on
+  // ends and the ring included, so no stand lands on one.
   const streets = layout.roads.filter((r) => r.kind === "street");
+  const walked = townStreets(layout).filter((r) => r.kind === "street");
   const out: Vendor[] = [];
 
   // Every folder's wish list, biggest folders first so a tight cap keeps the busiest neighbourhoods.
@@ -147,7 +150,7 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
   queue.sort((x, y) => x.p - y.p || x.round - y.round);
   for (const { d, kind, round } of queue) {
     if (out.length >= cap) break;
-    const v = place(layout, d, kind, round, streets, props, market, meadows, out);
+    const v = place(layout, d, kind, round, streets, walked, props, market, meadows, out);
     if (v) out.push(v);
   }
   out.push(...ringVendors(layout, budget, props, meadows, out));
@@ -263,6 +266,7 @@ function place(
   kind: VendorKind,
   round: number,
   streets: LayoutModel["roads"],
+  walked: LayoutModel["roads"],
   props: (x: number, z: number, r: number) => boolean,
   market: ReturnType<typeof planMarket>,
   meadows: ReturnType<typeof meadowsFor>,
@@ -288,7 +292,7 @@ function place(
   // Every spot is within a street's width of the folder's rectangle, so only nearby lots and streets can block it.
   const near = (x: number, z: number, pad: number) => Math.abs(x - d.x) < hw + pad && Math.abs(z - d.z) < hl + pad;
   const lots = layout.lots.filter((l) => near(l.x, l.z, 40));
-  const others = streets.filter((r) => r.points.some((p, i) => {
+  const others = walked.filter((r) => r.points.some((p, i) => {
     if (i === 0) return false;
     const q = r.points[i - 1];
     return Math.min(p.x, q.x) < d.x + hw + 30 && Math.max(p.x, q.x) > d.x - hw - 30 && Math.min(p.z, q.z) < d.z + hl + 30 && Math.max(p.z, q.z) > d.z - hl - 30;
@@ -327,7 +331,7 @@ function place(
       if (lots.some((l) => insideLot(l, x, z, reach * 0.6 + 0.6))) continue;
       if (props(x, z, reach + 1)) continue;
       // Off every other street's carriageway and footpath.
-      if (others.some((r) => r !== road && r.points.some((p, i) => i > 0 && segDist(x, z, r.points[i - 1], p) < r.width / 2 + reach + 0.5))) continue;
+      if (others.some((r) => r.id !== road.id && r.points.some((p, i) => i > 0 && segDist(x, z, r.points[i - 1], p) < r.width / 2 + reach + 0.5))) continue;
       const rotationY = Math.atan2(cx - x, cz - z);
       const look = (k: number) => ({ shirt: SHIRTS[(h >>> k) % SHIRTS.length], hat: HATS[(h >>> (k + 3)) % HATS.length], hair: HAIR[(h >>> (k + 6)) % HAIR.length] });
       return {

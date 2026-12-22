@@ -16,7 +16,7 @@ export const JOIN_REACH = 34;
  * vehicles and people can pass through. Only an end that points at the other street (within ~40 degrees) is joined; the layout itself
  * is untouched, callers use the returned copies. Pure and deterministic.
  */
-export function joinStreets<T extends StreetLike>(roads: readonly T[]): T[] {
+export function joinStreets<T extends StreetLike>(roads: readonly T[], blocked?: (x: number, z: number, r: number) => boolean): T[] {
   const streets = roads.filter((r) => r.kind !== "path" && r.kind !== "bridge" && r.points.length >= 2);
   return roads.map((road) => {
     if (road.kind === "path" || road.kind === "bridge" || road.points.length < 2) return road;
@@ -51,6 +51,14 @@ export function joinStreets<T extends StreetLike>(roads: readonly T[]): T[] {
         }
       }
       if (!best) continue;
+      // Never carry a street through a house (D-090): an end whose extension would cross one stays where the layout left it.
+      if (blocked) {
+        const q = best.q;
+        const n = Math.ceil(best.d);
+        let hit = false;
+        for (let k = 1; k <= n && !hit; k++) hit = blocked(end.x + ((q.x - end.x) * k) / n, end.z + ((q.z - end.z) * k) / n, road.width / 2);
+        if (hit) continue;
+      }
       pts = atStart ? [best.q, ...pts] : [...pts, best.q];
     }
     return pts === road.points || pts.length === n ? road : { ...road, points: pts };
@@ -58,13 +66,17 @@ export function joinStreets<T extends StreetLike>(roads: readonly T[]): T[] {
 }
 
 const cache = new WeakMap<object, unknown>();
+/** Arrays that are already joined: joining them again must not undo an end that was left short on purpose (a house in the way). */
+const joined = new WeakSet<object>();
 
-/** `joinStreets`, once per roads array. */
-export function joinedStreets<T extends StreetLike>(roads: readonly T[]): T[] {
+/** `joinStreets`, once per roads array. An array this returned is returned as it is. */
+export function joinedStreets<T extends StreetLike>(roads: readonly T[], blocked?: (x: number, z: number, r: number) => boolean): T[] {
+  if (joined.has(roads)) return roads as T[];
   let hit = cache.get(roads) as T[] | undefined;
   if (!hit) {
-    hit = joinStreets(roads);
+    hit = joinStreets(roads, blocked);
     cache.set(roads, hit);
+    joined.add(hit);
   }
   return hit;
 }

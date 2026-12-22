@@ -1,6 +1,7 @@
 "use client";
 
-import { townStreets } from "../streetNetwork";
+import { kerbPose, townStreets } from "../streetNetwork";
+import { KINDS } from "@/lib/vehicles";
 import { meadowsFor } from "./propPlan";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -12,7 +13,7 @@ import { planCamera, mainDistrict } from "../camera";
 import { DecorLayer } from "../DecorLayer";
 import { SKY_COLOR } from "../districtColors";
 import { Districts, GroundPlane } from "../Ground";
-import { planIsland } from "../island";
+import { isOnIsland, planIsland } from "../island";
 import { LifeLayer } from "../LifeLayer";
 import { QUALITY_SETTINGS } from "../quality";
 import { Roads } from "../Roads";
@@ -21,7 +22,7 @@ import { hash32 } from "@/lib/layout/random";
 import type { TownEntry } from "../townIndex";
 import { Effects } from "../Town";
 import { LOOKDEV } from "../lookdev";
-import { buildCollision } from "../stream/collision";
+import { buildCollision, pushOut } from "../stream/collision";
 import { ChunkRenderer } from "./ChunkRenderer";
 import { Dust } from "./Dust";
 import { MarkerBeacon } from "./MarkerBeacon";
@@ -61,7 +62,7 @@ import { clickTarget } from "./input";
 import { Player } from "./Player";
 import { Skyline } from "./Skyline";
 import { HallClock } from "./HallClock";
-import { ride } from "./ride";
+import { kerb, ride } from "./ride";
 import { PLAYER_SCALE, walkState, walkStats } from "./state";
 import { Water } from "./Water";
 
@@ -133,6 +134,14 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout), ...vendorKeepOut(vendors), ...monumentKeepOut(monuments), ...poleKeepOut(junctions)]));
     return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions)], houses), vplan, vendors, monuments };
   }, [layout, quality, glb, island, junctions]);
+  // A vehicle the courier hops off on a carriageway pulls over to the kerb, clear of houses and scenery.
+  useEffect(() => {
+    const streets = townStreets(layout);
+    kerb.pullOver = (x, z, heading, kind) => kerbPose(streets, x, z, heading, KINDS[kind].halfWidth, KINDS[kind].length, (px, pz, r) => collision.near(px, pz, r).some((f) => pushOut(f, px, pz, r) !== null) || !isOnIsland(island, px, pz));
+    return () => {
+      kerb.pullOver = null;
+    };
+  }, [layout, collision, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
   useMemo(() => startPose(layout), [layout]);

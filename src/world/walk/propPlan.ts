@@ -1,5 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
-import { RING_WIDTH, ringRoad, townStreets } from "../streetNetwork";
+import { boxOnStreet, RING_WIDTH, ringRoad, townStreets } from "../streetNetwork";
 import { planMarket } from "../marketPlan";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
@@ -211,12 +211,15 @@ export interface DistrictSign extends PropItem {
 
 /**
  * One board per district (level 1 and deeper), planted just inside the tile's edge so you read it when you step off the street into the colony.
- * Tries each side (a seeded one first) and three spots along it, keeping the first that is clear of every lot, and faces outward.
+ * Tries each side (a seeded one first) and five spots along it, keeping the first that is clear of every lot and off every street, and faces
+ * outward.
  */
-export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots" | "roads">, scale: number): DistrictSign[] {
+export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots" | "roads"> & Partial<Pick<LayoutModel, "bounds">>, scale: number): DistrictSign[] {
   const out: DistrictSign[] = [];
   const sign = size("district-sign");
   const k = (scale * 2) / sign.width;
+  // Boards stand on the verge, never on a street or its footpath: the streets as walked, carried-on ends and the ring road included (D-090).
+  const streets = townStreets(layout).filter((r) => r.kind !== "bridge");
   const inset = 1.1 * scale;
   const districts = layout.districts.filter((d) => d.level >= 1).slice(0, MAX_DISTRICT_SIGNS);
   for (const d of districts) {
@@ -227,12 +230,14 @@ export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots"
       const side = (start + s) % 4;
       const alongX = side === 0 || side === 2;
       const span = alongX ? d.width : d.length;
-      for (const f of [0.5, 0.3, 0.7]) {
+      for (const f of [0.5, 0.3, 0.7, 0.18, 0.82]) {
         const along = (f - 0.5) * span;
         const x = alongX ? d.x + along : d.x + (side === 3 ? 1 : -1) * (d.width / 2 - inset);
         const z = alongX ? d.z + (side === 0 ? 1 : -1) * (d.length / 2 - inset) : d.z + along;
         if (Math.abs(along) > span / 2 - 2 * scale) continue;
         if (layout.lots.some((l) => insideLot(l, x, z, 1.0 * scale))) continue;
+        const rot = [0, -Math.PI / 2, Math.PI, Math.PI / 2][side];
+        if (boxOnStreet({ x, z, hw: (sign.width * k) / 2, hd: 0.3 * scale, rotationY: rot }, streets, 0.4)) continue;
         // Nested districts share corners; two boards must not stack on each other.
         if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 4 * scale)) continue;
         const rotationY = [0, -Math.PI / 2, Math.PI, Math.PI / 2][side];

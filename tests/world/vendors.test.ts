@@ -45,7 +45,8 @@ describe("street vendors", () => {
         const fz = v.z + Math.cos(v.rotationY);
         const ahead = Math.min(...own.map((r) => segDist(fx, fz, r.points[0], r.points[r.points.length - 1]) - r.width / 2));
         expect(ahead).toBeLessThan(d);
-        for (const r of layout.roads) if (r.kind === "street") for (let i = 1; i < r.points.length; i++) expect(segDist(v.x, v.z, r.points[i - 1], r.points[i])).toBeGreaterThan(r.width / 2);
+        // Off every street as walked: carried-on ends and the ring road included.
+        for (const r of townStreets(layout)) if (r.kind === "street") for (let i = 1; i < r.points.length; i++) expect(segDist(v.x, v.z, r.points[i - 1], r.points[i])).toBeGreaterThan(r.width / 2);
       }
     });
 

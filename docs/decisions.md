@@ -385,3 +385,17 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - New kinds: `ShowKind`, plus `crowd` on `Vendor`. This is a world-layer type, not the data model.
 - **Cost:** about 0.43M vendor triangles on flask at high quality, about 0.83M on the 3000-file fixture at high. Lights and monuments are one merged mesh, the lamps one instanced mesh recoloured only on change, and the plaques one atlas. fps needs a manual check.
 - **Not done:** villagers are a pure function of time and do not wait at the lights. They keep to the footpaths, and vehicles still stop for anyone in front of them.
+
+## D-090 — Nothing that stands still stands in the way (2026-12-22)
+- **Houses on roads.** Every case came from `joinStreets`: a street end carried on to the next street ran through a house.
+  - `joinStreets(roads, blocked)` now leaves an end where the layout put it if any point of its extension, at the street's half-width plus 0.5, touches a lot.
+  - `townStreets` passes the lots (and caches those calls apart from partial calls without lots).
+  - A list `joinedStreets` already returned is not joined again (`Roads`, `roadGraph`), so a skipped end stays skipped.
+  - flask had 1 such house, the fixtures 6 and 8; now none.
+  - The cost: a few street ends stay short of the next street again (vehicles U-turn there).
+- **Name boards on roads.** `planDistrictSigns` checked only houses. Boards must now clear every street as walked (extended ends and the ring included) by 0.4, with two more spots tried per side. All boards are still placed: 3–11 per town were on a street.
+- **Vehicles in the way.**
+  - **Parked set dressing:** moved from 1.6 to 2.1 beyond the street's edge, and any whose box reaches a street or footpath is dropped. On flask that was 17 of 170, which used to land on cross streets near junctions.
+  - **Ridden vehicles:** one the courier hops off on a carriageway pulls over (`kerbPose`) to the verge on its nearer side, turned along the street, clear of streets, anything solid and the water. Otherwise the other side, or up to 12 units along; else it stays.
+- **Vendors:** they now also clear carried-on street ends and the ring, while still laid out along their folder's own street.
+- **Helpers:** `boxOnStreet` and `distToStreet` in `streetNetwork.ts`. Tests in `tests/world/clearOfStreets.test.ts`.

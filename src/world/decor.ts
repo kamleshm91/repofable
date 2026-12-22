@@ -87,7 +87,7 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
 
   // Streets as a string of discs (one every 3 units), so a grove never plants itself on the road or its verge.
   const roadDiscs = new Grid<{ x: number; z: number; r: number }>();
-  for (const road of townStreets({ roads: layout.roads ?? [], bounds: (layout as Partial<Pick<LayoutModel, "bounds">>).bounds })) {
+  for (const road of townStreets({ roads: layout.roads ?? [], lots: layout.lots, bounds: (layout as Partial<Pick<LayoutModel, "bounds">>).bounds })) {
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1];
       const b = road.points[i];

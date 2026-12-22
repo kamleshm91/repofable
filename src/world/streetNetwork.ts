@@ -34,18 +34,22 @@ export function ringRoad(bounds: LayoutModel["bounds"]): RoadSegment {
   return { id: "ring-road", kind: "street", points: points.map((p) => ({ x: Math.round(p.x * 1000) / 1000, z: Math.round(p.z * 1000) / 1000 })), width: RING_WIDTH };
 }
 
-const cache = new WeakMap<LayoutModel["roads"], RoadSegment[]>();
+const withLots = new WeakMap<LayoutModel["roads"], RoadSegment[]>();
+const withoutLots = new WeakMap<LayoutModel["roads"], RoadSegment[]>();
 
 /**
  * The streets as they are driven, walked and drawn in the walk world: the layout's streets plus the ring road, with every street that
  * stops short of another (or of the ring) carried on to it. The layout itself is untouched.
  */
-export function townStreets(layout: Pick<LayoutModel, "roads"> & Partial<Pick<LayoutModel, "bounds">>): RoadSegment[] {
+export function townStreets(layout: Pick<LayoutModel, "roads"> & Partial<Pick<LayoutModel, "bounds" | "lots">>): RoadSegment[] {
+  const blocked = layout.lots ? lotBlocker(layout.lots) : undefined;
   // Without bounds (a partial layout in a test) there is no ring to add.
-  if (!layout.bounds) return joinedStreets(layout.roads);
+  if (!layout.bounds) return joinedStreets(layout.roads, blocked);
+  // Kept apart: a call without the houses (a partial layout) must not hand its unchecked joins to one with them.
+  const cache = layout.lots ? withLots : withoutLots;
   let hit = cache.get(layout.roads);
   if (!hit) {
-    hit = joinedStreets(layout.roads.length > 0 ? [...layout.roads, ringRoad(layout.bounds)] : layout.roads);
+    hit = joinedStreets(layout.roads.length > 0 ? [...layout.roads, ringRoad(layout.bounds)] : layout.roads, blocked);
     cache.set(layout.roads, hit);
   }
   return hit;
@@ -54,3 +58,122 @@ export function townStreets(layout: Pick<LayoutModel, "roads"> & Partial<Pick<La
 /** True for a street that closes on itself (the ring road). */
 export const isClosed = (points: ReadonlyArray<{ x: number; z: number }>): boolean =>
   points.length > 3 && Math.hypot(points[0].x - points[points.length - 1].x, points[0].z - points[points.length - 1].z) < 1;
+
+type Lot = LayoutModel["lots"][number];
+
+/** True where a disc of radius r touches a house's lot (with half a unit to spare): what a carried-on street must not cross. */
+function lotBlocker(lots: readonly Lot[]): (x: number, z: number, r: number) => boolean {
+  return (x, z, r) =>
+    lots.some((l) => {
+      const pad = r + 0.5;
+      const reach = Math.hypot(l.width, l.length) / 2 + pad;
+      if (Math.abs(x - l.x) > reach || Math.abs(z - l.z) > reach) return false;
+      const dx = x - l.x;
+      const dz = z - l.z;
+      const c = Math.cos(l.rotationY);
+      const s = Math.sin(l.rotationY);
+      return Math.abs(dx * c - dz * s) < l.width / 2 + pad && Math.abs(dx * s + dz * c) < l.length / 2 + pad;
+    });
+}
+
+const segDist = (x: number, z: number, a: { x: number; z: number }, b: { x: number; z: number }) => {
+  const ex = b.x - a.x;
+  const ez = b.z - a.z;
+  const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(x - (a.x + ex * t), z - (a.z + ez * t));
+};
+
+/** Distance from a point to a street's centre line. */
+export const distToStreet = (r: Pick<RoadSegment, "points">, x: number, z: number): number => {
+  let best = Infinity;
+  for (let i = 1; i < r.points.length; i++) best = Math.min(best, segDist(x, z, r.points[i - 1], r.points[i]));
+  return best;
+};
+
+/**
+ * Does an oriented box (a parked cart, a board) reach onto a street, footpaths included, plus `pad`? Checked on a grid over the box,
+ * so a long cart's ends count as well as its middle.
+ */
+export function boxOnStreet(box: { x: number; z: number; hw: number; hd: number; rotationY: number }, streets: readonly Pick<RoadSegment, "points" | "width">[], pad = 0): boolean {
+  const c = Math.cos(box.rotationY);
+  const s = Math.sin(box.rotationY);
+  const reach = Math.hypot(box.hw, box.hd);
+  for (const r of streets) {
+    if (distToStreet(r, box.x, box.z) > r.width / 2 + pad + reach) continue;
+    for (let i = 0; i <= 4; i++) for (let k = 0; k <= 4; k++) {
+      const lx = -box.hw + (box.hw * i) / 2;
+      const lz = -box.hd + (box.hd * k) / 2;
+      if (distToStreet(r, box.x + lx * c + lz * s, box.z - lx * s + lz * c) < r.width / 2 + pad) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Where a vehicle left standing on a street pulls over to (D-090): the verge beyond the footpath on the side it was nearer to (or the
+ * other side, or a few units along), turned along the street the way it was heading, clear of every street and of anything solid.
+ * Null when it is not on a street (it stays where it is) or there is no clear verge nearby.
+ */
+export function kerbPose(
+  streets: readonly Pick<RoadSegment, "points" | "width" | "kind">[],
+  x: number,
+  z: number,
+  heading: number,
+  halfWidth: number,
+  length: number,
+  solid: (x: number, z: number, r: number) => boolean = () => false,
+): { x: number; z: number; heading: number } | null {
+  let road: (typeof streets)[number] | null = null;
+  let best = Infinity;
+  for (const r of streets) {
+    if (r.kind === "path" || r.kind === "bridge") continue;
+    const d = distToStreet(r, x, z);
+    if (d < r.width / 2 + halfWidth && d - r.width / 2 < best) {
+      best = d - r.width / 2;
+      road = r;
+    }
+  }
+  if (!road) return null;
+  // The nearest point of its centre line and the street's direction there.
+  let q = road.points[0];
+  let tx = 1;
+  let tz = 0;
+  let bd = Infinity;
+  for (let i = 1; i < road.points.length; i++) {
+    const a = road.points[i - 1];
+    const b = road.points[i];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const len = Math.hypot(ex, ez) || 1;
+    const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (len * len)));
+    const px = a.x + ex * t;
+    const pz = a.z + ez * t;
+    const d = Math.hypot(x - px, z - pz);
+    if (d < bd) {
+      bd = d;
+      q = { x: px, z: pz };
+      tx = ex / len;
+      tz = ez / len;
+    }
+  }
+  // Facing the way it was going.
+  if (tx * Math.sin(heading) + tz * Math.cos(heading) < 0) {
+    tx = -tx;
+    tz = -tz;
+  }
+  const nx = -tz;
+  const nz = tx;
+  const near = (x - q.x) * nx + (z - q.z) * nz >= 0 ? 1 : -1;
+  const off = road.width / 2 + halfWidth + 0.5;
+  const h = Math.atan2(tx, tz);
+  for (const along of [0, 4, -4, 8, -8, 12]) {
+    for (const side of [near, -near]) {
+      const px = q.x + nx * off * side + tx * along;
+      const pz = q.z + nz * off * side + tz * along;
+      if (boxOnStreet({ x: px, z: pz, hw: halfWidth, hd: length / 2, rotationY: h }, streets.filter((r) => r.kind !== "path" && r.kind !== "bridge"), 0.1)) continue;
+      if (solid(px, pz, halfWidth + 0.2) || solid(px + tx * (length / 2 - halfWidth), pz + tz * (length / 2 - halfWidth), halfWidth) || solid(px - tx * (length / 2 - halfWidth), pz - tz * (length / 2 - halfWidth), halfWidth)) continue;
+      return { x: px, z: pz, heading: h };
+    }
+  }
+  return null;
+}

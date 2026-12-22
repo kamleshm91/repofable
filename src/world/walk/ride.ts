@@ -40,6 +40,9 @@ export const ride = {
   parcelVersion: 0,
 };
 
+/** Set by the town: where a vehicle left on a carriageway pulls over to (see `kerbPose`), or null to leave it where it stopped. */
+export const kerb = { pullOver: null as null | ((x: number, z: number, heading: number, kind: VehicleKind) => { x: number; z: number; heading: number } | null) };
+
 /** What can be ridden from where the courier stands. */
 export type MountPick =
   | { from: "cur" }
@@ -83,7 +86,9 @@ export function dismount(reason: string): void {
   const s = ride.state;
   ride.on = false;
   ride.lastDismount = reason;
-  ride.parked = { x: s.x, z: s.z, heading: s.heading };
+  // Hopping off in the middle of a street, the vehicle is pulled over to the verge, so it never stands in the traffic's way (D-090).
+  // A pier, a bridge or a lawn is not a street: there it stays where it stopped.
+  ride.parked = kerb.pullOver?.(s.x, s.z, s.heading, ride.cur.kind) ?? { x: s.x, z: s.z, heading: s.heading };
   // Right of travel is (-cos h, sin h) in this x-z frame (forward is (sin h, cos h)).
   walkState.x = s.x - Math.cos(s.heading) * 3.2;
   walkState.z = s.z + Math.sin(s.heading) * 3.2;
