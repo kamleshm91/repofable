@@ -288,45 +288,101 @@ export function planSmoke(chimneys: ReadonlyArray<{ id: string; x: number; y: nu
     .map(({ c }) => ({ x: c.x, y: c.y, z: c.z, phase: (hash32(`${c.id}#phase`) % 1000) / 1000 }));
 }
 
+/** A pasture: a centre and the heading (rotationY) its gate faces, so the paddock lines up with the nearest street. */
 export interface Meadow {
   x: number;
   z: number;
+  rot: number;
 }
 
-/** Open pastures: spots at least ~9 units clear of every house, prop, landmark and street, picked on a coarse grid by a path-free hash so the choice is deterministic. */
-export function planMeadows(layout: Walkable, max: number): Meadow[] {
+/** Paddock half-extents in its own frame (local +z is the gate side) and where each of its three cows stands. */
+export const PADDOCK = { hx: 6.5, hz: 4.8 } as const;
+const COW_SLOTS: ReadonlyArray<readonly [number, number]> = [
+  [-3, -0.5],
+  [2.2, -0.7],
+  [-0.4, 2.4],
+];
+
+/** Paddock-local (lx along the fence, lz towards the gate) to world, for a meadow turned by `rot`. */
+export function paddockToWorld(m: Meadow, lx: number, lz: number): Point {
+  const c = Math.cos(m.rot);
+  const s = Math.sin(m.rot);
+  return { x: m.x + lx * c + lz * s, z: m.z - lx * s + lz * c };
+}
+
+/** Heading towards the nearest street, so the gate opens onto it; 0 in a town with no streets. */
+function towardsRoad(layout: Walkable, x: number, z: number): number {
+  let best = Infinity;
+  let rot = 0;
+  for (const r of layout.roads)
+    for (let i = 1; i < r.points.length; i++) {
+      const a = r.points[i - 1];
+      const b = r.points[i];
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const len2 = ex * ex + ez * ez || 1;
+      const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / len2));
+      const px = a.x + ex * t - x;
+      const pz = a.z + ez * t - z;
+      const d = px * px + pz * pz;
+      if (d < best) {
+        best = d;
+        rot = Math.atan2(px, pz);
+      }
+    }
+  return rot;
+}
+
+/** Open pastures: a paddock-sized patch (about 12 units out) clear of every house, prop, landmark and street, picked on a coarse grid by a hash so the choice is deterministic. */
+export function planMeadows(layout: Walkable, max: number, extra: ReadonlyArray<{ x: number; z: number; r: number }> = []): Meadow[] {
   if (max <= 0 || !layout.bounds) return [];
-  const blocked = obstacleIndex(layout, 3, true);
-  const halfW = layout.bounds.width / 2 - 12;
-  const halfD = layout.bounds.depth / 2 - 12;
+  const solid = obstacleIndex(layout, 3, true);
+  // The props that are really drawn (trees, stalls, fences) can differ from the layout's own decor list, so callers pass them in.
+  const near = new Map<string, Array<{ x: number; z: number; r: number }>>();
+  for (const e of extra) {
+    const reach = e.r + 12;
+    for (let i = Math.floor((e.x - reach) / 20); i <= Math.floor((e.x + reach) / 20); i++)
+      for (let j = Math.floor((e.z - reach) / 20); j <= Math.floor((e.z + reach) / 20); j++) (near.get(`${i},${j}`) ?? near.set(`${i},${j}`, []).get(`${i},${j}`)!).push(e);
+  }
+  const blocked = (x: number, z: number): boolean => solid(x, z) || (near.get(`${Math.floor(x / 20)},${Math.floor(z / 20)}`) ?? []).some((e) => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r);
+  const halfW = layout.bounds.width / 2 - 16;
+  const halfD = layout.bounds.depth / 2 - 16;
   const found: Array<{ rank: number; x: number; z: number }> = [];
-  for (let gx = -halfW; gx <= halfW; gx += 18)
-    for (let gz = -halfD; gz <= halfD; gz += 18) {
+  for (let gx = -halfW; gx <= halfW; gx += 20)
+    for (let gz = -halfD; gz <= halfD; gz += 20) {
       const h = hash32(`meadow:${Math.round(gx)}:${Math.round(gz)}`);
       const x = gx + ((h % 100) / 100 - 0.5) * 8;
       const z = gz + (((h >> 8) % 100) / 100 - 0.5) * 8;
       let clear = !blocked(x, z);
-      // A pasture needs room: its centre and a ring of eight points 7 units out must all be open.
-      for (let k = 0; clear && k < 8; k++) clear = !blocked(x + Math.cos((k / 8) * Math.PI * 2) * 7, z + Math.sin((k / 8) * Math.PI * 2) * 7);
+      // Two rings (8 and 12 units out) cover the fence, the cows and the dressing outside it.
+      for (let k = 0; clear && k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        clear = !blocked(x + Math.cos(a) * 8, z + Math.sin(a) * 8) && !blocked(x + Math.cos(a) * 12, z + Math.sin(a) * 12);
+      }
       if (clear) found.push({ rank: hash32(`meadow-rank:${Math.round(x)}:${Math.round(z)}`), x, z });
     }
-  return found.sort((a, b) => a.rank - b.rank).slice(0, max).map(({ x, z }) => ({ x, z }));
+  // Greedy pick in rank order, keeping paddocks at least 30 units apart so their fences and dressing never meet.
+  const chosen: Array<{ x: number; z: number }> = [];
+  for (const f of found.sort((a, b) => a.rank - b.rank)) {
+    if (chosen.length >= max) break;
+    if (chosen.every((c) => Math.hypot(c.x - f.x, c.z - f.z) >= 30)) chosen.push(f);
+  }
+  return chosen.map(({ x, z }) => ({ x, z, rot: towardsRoad(layout, x, z) }));
 }
 
 const CATTLE_COATS = ["#8a5a3a", "#c98a52", "#3a3a3a", "#e8dccb", "#a0693f"] as const;
 
-/** Small herds of cattle grazing the meadows: each wanders a slow three-point loop inside its pasture. */
-export function planCattle(meadows: readonly Meadow[], perHerd: number): Animal[] {
+/** Three cattle per paddock, each in its own spot (spaced so bodies never touch) swaying slowly along the fence line. */
+export function planCattle(meadows: readonly Meadow[]): Animal[] {
   const out: Animal[] = [];
   meadows.forEach((m, mi) => {
-    for (let i = 0; i < perHerd; i++) {
+    COW_SLOTS.forEach(([lx, lz], i) => {
       const id = `cattle:${mi}:${i}`;
       const rng = mulberry32(hash32(id));
-      const spot = () => ({ x: m.x + (rng() - 0.5) * 6, z: m.z + (rng() - 0.5) * 6 });
-      const path = [spot(), spot(), spot()];
+      const path = [paddockToWorld(m, lx - 0.5, lz), paddockToWorld(m, lx + 0.5, lz)];
       const { cumulative, length } = measure(path);
-      out.push({ id, path, cumulative, length, speed: 0.12 + rng() * 0.18, offset: rng() * length, lane: 0, scale: 1.1, color: CATTLE_COATS[Math.floor(rng() * CATTLE_COATS.length)], species: "cow" });
-    }
+      out.push({ id, path, cumulative, length, speed: 0.08 + rng() * 0.1, offset: rng() * length * 2, lane: 0, scale: 1.1, color: CATTLE_COATS[Math.floor(rng() * CATTLE_COATS.length)], species: "cow" });
+    });
   });
   return out;
 }

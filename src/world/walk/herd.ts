@@ -11,7 +11,7 @@ const MODEL: Partial<Record<Species, string>> = { cow: "sheep" };
 const UP = new Vector3(0, 1, 0);
 const FRONT = new Vector3(0, 0, 1);
 /** Species size relative to the courier model's scale. */
-const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.9, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
+const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.5, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
 
 /** The walk scene's creatures: one InstancedMesh per species, repositioned each frame from `animalPose` (a pure function of time). Plain class so the frame loop stays out of React. */
 export class Herd {

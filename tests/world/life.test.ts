@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
 import { hour, lookAt, stepNight } from "@/world/daynight";
 import { GARDEN_FOLDERS, SHARED_FOLDERS, planDecor } from "@/world/decor";
-import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, planCattle, planClouds, planMeadows, planSmoke, puff } from "@/world/life";
+import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, PADDOCK, planCattle, planClouds, planMeadows, planSmoke, puff } from "@/world/life";
 import { QUALITY_SETTINGS } from "@/world/quality";
 import { largeRepo, mediumRepo } from "../fixtures/repos";
 
@@ -164,13 +164,25 @@ describe("meadows and cattle", () => {
     expect(m.length).toBeGreaterThan(5);
     expect(planMeadows(layout, 40)).toEqual(m);
     for (const p of m) for (const l of layout.lots) expect(Math.hypot(p.x - l.x, p.z - l.z)).toBeGreaterThan(Math.min(l.width, l.length) / 2);
-    const herd = planCattle(m, 3);
+    const herd = planCattle(m);
     expect(herd.length).toBe(m.length * 3);
     for (const c of herd) {
       const home = m[Number(c.id.split(":")[1])];
       for (const t of [0, 40, 900]) {
         const p = animalPose(c, t);
-        expect(Math.hypot(p.x - home.x, p.z - home.z)).toBeLessThan(7);
+        expect(Math.hypot(p.x - home.x, p.z - home.z)).toBeLessThan(PADDOCK.hx);
+      }
+    }
+  });
+
+  it("keep cattle spaced so bodies never touch, at any time", () => {
+    const m = planMeadows(layout, 20);
+    const herd = planCattle(m);
+    for (let mi = 0; mi < m.length; mi++) {
+      const group = herd.filter((c) => c.id.startsWith(`cattle:${mi}:`));
+      for (let t = 0; t < 2000; t += 37) {
+        const ps = group.map((c) => animalPose(c, t));
+        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) expect(Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z)).toBeGreaterThan(3);
       }
     }
   });

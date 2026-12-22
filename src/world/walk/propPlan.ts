@@ -1,7 +1,9 @@
-import { hash32, mulberry32 } from "@/lib/layout/random";
+import { hash32 } from "@/lib/layout/random";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
-import { plazaRadius, type DecorItem } from "../decor";
+import { PALETTE } from "../palette";
+import { planDecor, plazaRadius, type DecorItem } from "../decor";
+import { PADDOCK, paddockToWorld, planMeadows, type Meadow } from "../life";
 import { isOnIsland, type IslandPlan } from "../island";
 import type { Footprint } from "../stream/collision";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
@@ -336,25 +338,61 @@ export function planPlotFences(layout: Pick<LayoutModel, "lots" | "landmarks">, 
 export const plotFenceEvery = (decorBudget: number): number => (decorBudget >= 6000 ? 1 : decorBudget >= 3000 ? 2 : 0);
 
 /**
- * Pasture dressing: haystack stacks, hedges, boulders and wildflower patches scattered over each open meadow (see `planMeadows`),
- * so the green between districts is never bare. Every piece sits inside the meadow's cleared disc, so none touch a house or street.
+ * One tidy paddock per meadow (see `planMeadows`): a rail fence round a lawn with a gate facing the nearest street, two haystacks in
+ * the back corners, then flower beds, hedges and a boulder set outside the fence in mirrored pairs. All positions are fixed slots in the
+ * paddock's own frame, turned to the street, so nothing overlaps and everything lines up.
  */
-export function planMeadowProps(meadows: ReadonlyArray<{ x: number; z: number }>, scale: number): PropItem[] {
+export function planMeadowProps(meadows: ReadonlyArray<Meadow>, scale: number): PropItem[] {
   const out: PropItem[] = [];
+  const { hx, hz } = PADDOCK;
+  const base = size("fence").width;
   meadows.forEach((m, mi) => {
-    const rng = mulberry32(hash32(`meadow-props:${mi}`));
-    const place = (asset: string, minR: number, maxR: number, k: number) => {
-      const a = rng() * Math.PI * 2;
-      const r = minR + rng() * (maxR - minR);
-      out.push({ asset, x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, rotationY: rng() * Math.PI * 2, scale: scale * k * (0.85 + rng() * 0.35), wall: WHITE, roof: WHITE, accent: asset === "haystack" ? HAY : WHITE });
+    const leaf = PALETTE.foliage[hash32(`leaf:${mi}`) % PALETTE.foliage.length];
+    const at = (asset: string, lx: number, lz: number, turn: number, k: number, accent = WHITE) => {
+      const p = paddockToWorld(m, lx, lz);
+      // Hedges take a palette green in the wall slot, like every other bush; the rest stay untinted.
+      out.push({ asset, x: p.x, z: p.z, rotationY: m.rot + turn, scale: k, wall: asset.startsWith("bush") ? leaf : WHITE, roof: WHITE, accent });
     };
-    // A stack or two at the edge, away from the herd in the middle.
-    const stacks = 1 + (hash32(`stack:${mi}`) % 2);
-    for (let i = 0; i < stacks; i++) place("haystack", 4.8, 6.2, 1.1);
-    for (let i = 0; i < 2; i++) place(rng() < 0.5 ? "bush-a" : "bush-b", 5, 6.5, 1.2);
-    if (rng() < 0.6) place(rng() < 0.5 ? "rock-a" : "rock-b", 3.5, 6, 1.3);
-    // Flower beds ring the edge; the herd keeps to the middle (within 3 units of the centre).
-    for (let i = 0; i < 3; i++) place("flowers-a", 5.2, 6.6, 1.1);
+    const sides: Array<{ along: "x" | "z"; fixed: number; half: number; gate: boolean }> = [
+      { along: "x", fixed: hz, half: hx, gate: true },
+      { along: "x", fixed: -hz, half: hx, gate: false },
+      { along: "z", fixed: hx, half: hz, gate: false },
+      { along: "z", fixed: -hx, half: hz, gate: false },
+    ];
+    for (const sd of sides) {
+      const len = sd.half * 2;
+      // An odd count on the gate side leaves a middle segment to drop for the gate.
+      const n = sd.gate ? 3 : Math.max(2, Math.round(len / 4.5));
+      const seg = len / n;
+      for (let i = 0; i < n; i++) {
+        if (sd.gate && i === 1) continue;
+        const t = -sd.half + seg * (i + 0.5);
+        at("fence", sd.along === "x" ? t : sd.fixed, sd.along === "x" ? sd.fixed : t, sd.along === "x" ? 0 : Math.PI / 2, (seg * 1.02) / base);
+      }
+    }
+    const turn = (hash32(`stack:${mi}`) % 2) * (Math.PI / 2);
+    at("haystack", -hx + 1.8, -hz + 1.7, turn, scale * 1.15, HAY);
+    at("haystack", hx - 1.8, -hz + 1.7, turn, scale * 1.15, HAY);
+    // Outside the fence: flower beds beside the gate corners, hedges at the back corners, one boulder by the gate.
+    at("flowers-a", -hx - 2.6, hz - 0.8, 0, scale * 1.1);
+    at("flowers-a", hx + 2.6, hz - 0.8, 0, scale * 1.1);
+    const bush = hash32(`bush:${mi}`) % 2 === 0 ? "bush-a" : "bush-b";
+    at(bush, -hx - 2.4, -hz + 0.6, 0, scale * 1.2);
+    at(bush, hx + 2.4, -hz + 0.6, 0, scale * 1.2);
+    at(hash32(`rock:${mi}`) % 2 === 0 ? "rock-a" : "rock-b", hx * 0.55, hz + 1.8, (hash32(`rockturn:${mi}`) % 6) * 0.5, scale * 1.2, WHITE_ROCK);
   });
+  return out;
+}
+
+const meadowCache = new WeakMap<object, Map<number, Meadow[]>>();
+
+/** The paddocks for a town at a decor budget (one per 60 budget), clear of the decor that is really drawn. Cached so the props and the cattle always agree. */
+export function meadowsFor(layout: LayoutModel, budget: number): Meadow[] {
+  const per = meadowCache.get(layout) ?? meadowCache.set(layout, new Map()).get(layout)!;
+  const hit = per.get(budget);
+  if (hit) return hit;
+  const extra = planDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 }));
+  const out = planMeadows(layout, Math.round(budget / 120), extra);
+  per.set(budget, out);
   return out;
 }
