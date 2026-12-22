@@ -69,7 +69,7 @@ export function plazaRadius(layout: Pick<LayoutModel, "lots" | "landmarks">): nu
 }
 
 /** Plan the town's scenery. `budget` caps the count so a low tier stays light; lamps and stalls are kept first. */
-export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "landmarks">, budget: number): DecorItem[] {
+export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "landmarks"> & Partial<Pick<LayoutModel, "roads">>, budget: number): DecorItem[] {
   if (budget <= 0) return [];
   const square = layout.landmarks.find((l) => l.kind === "square");
   const market = plazaRadius(layout);
@@ -84,7 +84,28 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
   const rects = new Grid<(typeof districts)[number]>();
   for (const d of districts) rects.add(d, d.x - d.width / 2, d.x + d.width / 2, d.z - d.length / 2, d.z + d.length / 2);
 
+  // Streets as a string of discs (one every 3 units), so a grove never plants itself on the road or its verge.
+  const roadDiscs = new Grid<{ x: number; z: number; r: number }>();
+  for (const road of layout.roads ?? []) {
+    for (let i = 1; i < road.points.length; i++) {
+      const a = road.points[i - 1];
+      const b = road.points[i];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const r = road.width / 2;
+      for (let k = 0; k <= Math.ceil(len / 3); k++) {
+        const t = len === 0 ? 0 : Math.min(1, (k * 3) / len);
+        const x = a.x + (b.x - a.x) * t;
+        const z = a.z + (b.z - a.z) * t;
+        roadDiscs.add({ x, z, r }, x - r - 12, x + r + 12, z - r - 12, z + r + 12);
+      }
+    }
+  }
+  /** Drawn size of a piece, as a radius: canopies and hedges are wider than their collision footprint, and this is what must not overlap. */
+  const reach = (item: DecorItem): number => (item.piece === "tree_round" ? 0.6 : item.piece === "bush" ? 0.55 : item.piece === "tree_pine" ? 0.5 : 0.5) * item.scale[0];
+  const placedScenery = new Grid<{ x: number; z: number; r: number; grove: string }>();
+
   const free = (x: number, z: number, radius: number, level: number): boolean => {
+    for (const rd of roadDiscs.at(x, z)) if (Math.hypot(x - rd.x, z - rd.z) < rd.r + radius + 0.8) return false;
     if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + radius) return false;
     for (const l of lots.at(x, z)) if (Math.hypot(x - l.x, z - l.z) < l.r + radius) return false;
     for (const d of rects.at(x, z)) {
@@ -188,38 +209,58 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
         const roll = unit(id);
         const rank = hash32(id);
         const turn = unit(`${id}#r`) * 6.28;
-        // Returns whether the item found room. A grove's companions are only planted if its main item did, so nothing stands alone.
-        const add = (item: DecorItem, radius: number): boolean => {
-          if (!free(item.x, item.z, radius, d.level)) return false;
-          scenery.push({ rank, item });
-          return true;
-        };
         const big = 1.5 + unit(`${id}#s`) * 0.6;
         const foliage = PALETTE.foliage[hash32(`${id}#c`) % PALETTE.foliage.length];
-        const pine = (dx: number, size: number): DecorItem => ({ piece: "tree_pine", x: cx + ux * dx, z: cz + uz * dx, rotationY: turn, scale: [3 * size, 5.6 * size, 3 * size], color: PALETTE.foliage[3] });
-        const bush = (dx: number, size = 1): DecorItem => ({ piece: "bush", x: cx + ux * dx, z: cz + uz * dx, rotationY: turn + dx, scale: [2.6 * size, 2 * size, 2.6 * size], color: foliage });
-        if (pinesOnly || roll >= 0.8) {
-          if (add(pine(-2.2, big * 0.9), 2.2)) {
-            add(pine(2.4, big * 0.8), 2);
-            if (!pinesOnly) add(bush(0, 1.1), 1.4);
-          }
-        } else if (roll < 0.55) {
-          // A copse: a large round tree between two hedge bushes.
-          if (add({ piece: "tree_round", x: cx, z: cz, rotationY: turn, scale: [3.6 * big, 4.2 * big, 3.6 * big], color: foliage }, (3.6 * big) / 2)) {
-            add(bush(-4.4 * big * 0.6), 1.3);
-            add(bush(4.4 * big * 0.6), 1.3);
-          }
-        } else {
-          // A hedge row with a fence run beside it.
-          if (add(bush(0, 1.3), 1.3)) {
-            add(bush(-2.4, 1.3), 1.3);
-            add(bush(2.4, 1.3), 1.3);
-            for (const side of [-1, 1]) {
-              const fx = cx + ux * side * 6.4;
-              const fz = cz + uz * side * 6.4;
-              add({ piece: "fence", x: fx, z: fz, rotationY: Math.atan2(-(bz - az), bx - ax), scale: [4, 1.6, 1], color: WHITE }, 2);
+        // Inward from the edge, towards the district's middle: where a grove finds no room at the edge it tries further in.
+        const nx = -uz;
+        const nz = ux;
+        const inward = (d.x - cx) * nx + (d.z - cz) * nz >= 0 ? 1 : -1;
+        for (const shift of [0, 5, 10]) {
+          const gx = cx + nx * inward * shift;
+          const gz = cz + nz * inward * shift;
+          // Returns whether the item found room. A grove's companions are only planted if its main item did, so nothing stands alone.
+          // Beyond the usual checks, an item may not overlap another grove's drawn canopy (members of one grove may touch: a hedge is meant to).
+          const fits = (item: DecorItem, radius: number): boolean => {
+            if (!free(item.x, item.z, radius, d.level)) return false;
+            const r = reach(item);
+            for (const o of placedScenery.at(item.x, item.z)) if (o.grove !== id && Math.hypot(item.x - o.x, item.z - o.z) < o.r + r + 0.4) return false;
+            return true;
+          };
+          const add = (item: DecorItem, radius: number): boolean => {
+            if (!fits(item, radius)) return false;
+            const r = reach(item);
+            placedScenery.add({ x: item.x, z: item.z, r, grove: id }, item.x - r, item.x + r, item.z - r, item.z + r);
+            scenery.push({ rank, item });
+            return true;
+          };
+          const pine = (dx: number, size: number): DecorItem => ({ piece: "tree_pine", x: gx + ux * dx, z: gz + uz * dx, rotationY: turn, scale: [3 * size, 5.6 * size, 3 * size], color: PALETTE.foliage[3] });
+          const bush = (dx: number, size = 1): DecorItem => ({ piece: "bush", x: gx + ux * dx, z: gz + uz * dx, rotationY: turn + dx, scale: [2.6 * size, 2 * size, 2.6 * size], color: foliage });
+          let planted = false;
+          if (pinesOnly || roll >= 0.8) {
+            if (add(pine(-2.6, big * 0.9), 2.2)) {
+              planted = true;
+              add(pine(2.8, big * 0.8), 2);
+              if (!pinesOnly) add(bush(0, 1.1), 1.4);
             }
+          } else if (roll < 0.55) {
+            // A copse: a large round tree between two hedge bushes, set clear of the canopy so nothing is buried.
+            const tree = { piece: "tree_round" as const, x: gx, z: gz, rotationY: turn, scale: [3.6 * big, 4.2 * big, 3.6 * big] as [number, number, number], color: foliage };
+            if (add(tree, (3.6 * big) / 2)) {
+              planted = true;
+              const off = reach(tree) + 0.55 * 2.6 * 1.3 + 0.4;
+              add(bush(-off, 1.3), 1.3);
+              add(bush(off, 1.3), 1.3);
+            }
+          } else if (add(bush(0, 1.3), 1.3)) {
+            // A hedge row with a fence run beside it.
+            planted = true;
+            add(bush(-3.6, 1.3), 1.3);
+            add(bush(3.6, 1.3), 1.3);
+            // A fence run is a matched pair, one each side of the hedge; a single stray rail would look like litter.
+            const rails = [-1, 1].map((side): DecorItem => ({ piece: "fence", x: gx + ux * side * 7.8, z: gz + uz * side * 7.8, rotationY: Math.atan2(-(bz - az), bx - ax), scale: [4, 1.6, 1], color: WHITE }));
+            if (rails.every((r) => fits(r, 2))) for (const r of rails) add(r, 2);
           }
+          if (planted) break;
         }
       }
     });

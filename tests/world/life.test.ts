@@ -187,3 +187,19 @@ describe("meadows and cattle", () => {
     }
   });
 });
+
+describe("decor beside the roads", () => {
+  it("keeps trees and hedges off the streets", () => {
+    const items = planDecor(layout, 6000).filter((i) => i.piece === "tree_round" || i.piece === "tree_pine" || i.piece === "bush");
+    expect(items.length).toBeGreaterThan(100);
+    for (const it of items)
+      for (const r of layout.roads)
+        for (let i = 1; i < r.points.length; i++) {
+          const a = r.points[i - 1];
+          const b = r.points[i];
+          const l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1;
+          const t = Math.min(1, Math.max(0, ((it.x - a.x) * (b.x - a.x) + (it.z - a.z) * (b.z - a.z)) / l2));
+          expect(Math.hypot(it.x - (a.x + (b.x - a.x) * t), it.z - (a.z + (b.z - a.z) * t))).toBeGreaterThan(r.width / 2 - 1.5);
+        }
+  });
+});
