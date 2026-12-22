@@ -2,7 +2,7 @@
 
 import { useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useRef } from "react";
-import { MathUtils, type Group, type PerspectiveCamera } from "three";
+import { MathUtils, Vector3, type Group, type PerspectiveCamera } from "three";
 import type { IslandPlan } from "../island";
 import { cameraClearance, resolveMove, type CollisionWorld } from "../stream/collision";
 import { Courier } from "./Courier";
@@ -36,13 +36,18 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   const steps = useRef(0);
   const time = useRef(0);
   const dragging = useRef(false);
+  /** Free camera of photo mode: starts where the walk camera was, then flies on its own. */
+  const free = useRef({ active: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 50 });
   /** A Space press is remembered until the next frame, so a quick tap on a slow frame is not lost. */
   const jumpQueued = useRef(false);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
+      const st = useWorldStore.getState();
+      if (st.ui.pause || st.ui.palette) return; // overlays own the keyboard
       keys.current.add(e.code);
+      if (st.photo.on) return; // photo mode: the keys steer the free camera only (see useFrame)
       if (e.code === "Space") jumpQueued.current = true;
       if (e.code === "KeyH" && walkState.jumpT === 0) walkState.emote = "wave";
       if (e.code === "KeyC") {
@@ -69,12 +74,18 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     const pu = () => (dragging.current = false);
     const pm = (e: PointerEvent) => {
       if (!dragging.current && !document.pointerLockElement) return;
+      if (useWorldStore.getState().photo.on) {
+        free.current.yaw -= e.movementX * MOUSE_SENS;
+        free.current.pitch = Math.max(-1.4, Math.min(1.4, free.current.pitch - e.movementY * MOUSE_SENS));
+        return;
+      }
       walkState.yaw -= e.movementX * MOUSE_SENS;
       pitch.current = clampPitch(pitch.current + e.movementY * MOUSE_SENS);
     };
     const wheel = (e: WheelEvent) => {
       if ((e.target as HTMLElement | null)?.tagName !== "CANVAS") return;
-      zoom.current = clampZoom(zoom.current * Math.exp(e.deltaY * 0.001));
+      if (useWorldStore.getState().photo.on) free.current.fov = Math.max(18, Math.min(80, free.current.fov + e.deltaY * 0.03));
+      else zoom.current = clampZoom(zoom.current * Math.exp(e.deltaY * 0.001));
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -97,6 +108,42 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   useFrame((state, rawDt) => {
     const camera = state.camera as PerspectiveCamera;
     const dt = Math.min(rawDt, 0.05); // a long frame must not tunnel through a wall
+    const st0 = useWorldStore.getState();
+    const f = free.current;
+    if (st0.photo.on) {
+      if (!f.active) {
+        // enter photo mode: take over from the walk camera without a jump
+        f.active = true;
+        f.x = camera.position.x;
+        f.y = camera.position.y;
+        f.z = camera.position.z;
+        const dir = camera.getWorldDirection(new Vector3());
+        f.yaw = Math.atan2(-dir.x, -dir.z);
+        f.pitch = Math.asin(dir.y);
+        f.fov = camera.fov;
+      }
+      const k = keys.current;
+      const sp = (k.has("ShiftLeft") || k.has("ShiftRight") ? 30 : 8) * dt;
+      const [fx, fz] = [-Math.sin(f.yaw), -Math.cos(f.yaw)];
+      const mv = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+      const st = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
+      f.x += (fx * mv + Math.cos(f.yaw) * st) * sp;
+      f.z += (fz * mv - Math.sin(f.yaw) * st) * sp;
+      f.y = Math.max(0.6, f.y + ((k.has("KeyE") ? 1 : 0) - (k.has("KeyQ") ? 1 : 0)) * sp);
+      camera.position.set(f.x, f.y, f.z);
+      camera.rotation.order = "YXZ";
+      camera.rotation.set(f.pitch, f.yaw, 0);
+      if (Math.abs(camera.fov - f.fov) > 0.01) {
+        camera.fov = f.fov;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
+    if (f.active) {
+      f.active = false;
+      camera.rotation.order = "XYZ";
+      scene.snapCamera = true;
+    }
     time.current += dt;
     const k = keys.current;
     const pad = typeof navigator !== "undefined" && navigator.getGamepads ? [...navigator.getGamepads()].find((p) => p?.connected) : null;

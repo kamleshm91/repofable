@@ -1,9 +1,9 @@
 "use client";
 
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, GodRays, N8AO, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import { NeutralToneMapping, type Mesh } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
@@ -70,17 +70,20 @@ export function Effects({ sun, walk = false }: { sun?: Mesh | null; walk?: boole
 /** Lets the UI save the current view as a PNG. The scene is rendered again on request, because the canvas does not keep its buffer. */
 function SnapshotBridge() {
   const gl = useThree((s) => s.gl);
-  const scene = useThree((s) => s.scene);
-  const camera = useThree((s) => s.camera);
+  const pending = useRef<Array<(b: Blob | null) => void>>([]);
   useEffect(() => {
-    snapshot.capture = () => {
-      gl.render(scene, camera);
-      return new Promise((resolve) => gl.domElement.toBlob(resolve, "image/png"));
-    };
+    // The PNG is taken right after the composer has drawn the frame (priority 2 runs after the composer's priority 1), so it includes
+    // post effects, grade and depth of field exactly as on screen.
+    snapshot.capture = () => new Promise((resolve) => pending.current.push(resolve));
     return () => {
       snapshot.capture = null;
     };
-  }, [gl, scene, camera]);
+  }, []);
+  useFrame(() => {
+    if (!pending.current.length) return;
+    const waiting = pending.current.splice(0);
+    gl.domElement.toBlob((blob) => waiting.forEach((r) => r(blob)), "image/png");
+  }, 2);
   return null;
 }
 

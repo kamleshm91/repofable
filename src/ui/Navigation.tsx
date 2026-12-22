@@ -129,11 +129,17 @@ export function SearchBox({ entries }: { entries: Map<string, TownEntry> }) {
   );
 }
 
-/** Esc goes up one level, unless the search box has focus (it handles Esc itself). */
+/**
+ * Esc, last in line: the palette, photo mode, the pause menu and the map each close themselves first (capture phase, they stop the event).
+ * What reaches here climbs one level (closes the code panel, leaves a district) and, with nothing left to close, opens the pause menu.
+ */
 export function useEscapeUp() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") useWorldStore.getState().goUp();
+      if (e.key !== "Escape") return;
+      const s = useWorldStore.getState();
+      if (s.focus.kind !== "town") s.goUp();
+      else s.setUi({ pause: true });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -42,6 +42,12 @@ interface WorldStore extends WorldState {
   /** Walk mode UI state: `prompt` is the interaction on offer ("Enter app.py"), `entering` the file being opened, `inside` the file whose interior the courier is in. */
   walk: { mode: boolean; prompt: string | null; entering: string | null; inside: string | null; aerial: boolean };
   setWalk: (patch: Partial<WorldStore["walk"]>) => void;
+  /** Overlays: the pause menu (Esc) and the command palette ("/"). While either is open the world ignores keys. */
+  ui: { pause: boolean; palette: boolean };
+  setUi: (patch: Partial<WorldStore["ui"]>) => void;
+  /** Photo mode (P): HUD hidden, free camera, depth of field, a fixed hour of the day (null = the normal clock). */
+  photo: { on: boolean; hour: number | null; dof: number };
+  setPhoto: (patch: Partial<WorldStore["photo"]>) => void;
   qualityLocked: boolean;
   setQuality: (quality: WorldState["quality"], lock: boolean) => void;
   /** "kit" draws the GLB building kit; "box" is the plain grey-box fallback (`?models=box`), kept for weak devices and debugging. */
@@ -66,6 +72,8 @@ const initial = {
   nav: null,
   interior: null,
   walk: { mode: false, prompt: null, entering: null, inside: null, aerial: false },
+  ui: { pause: false, palette: false },
+  photo: { on: false, hour: null, dof: 3 },
   qualityLocked: false,
   buildingModels: "kit",
   night: false,
@@ -73,7 +81,7 @@ const initial = {
   deps: null,
   showDeps: false,
   reducedMotion: false,
-} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setNight" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setQuality" | "setBuildingModels">;
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setNight" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setUi" | "setPhoto" | "setQuality" | "setBuildingModels">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -96,6 +104,8 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   setDeps: (deps) => set({ deps }),
   setShowDeps: (showDeps) => set({ showDeps }),
   setInterior: (interior) => set({ interior }),
+  setUi: (patch) => set((st) => ({ ui: { ...st.ui, ...patch } })),
+  setPhoto: (patch) => set((st) => ({ photo: { ...st.photo, ...patch } })),
   setWalk: (patch) => set((st) => ({ walk: { ...st.walk, ...patch } })),
   setQuality: (quality, lock) => set({ quality, qualityLocked: lock }),
   setBuildingModels: (buildingModels) => set({ buildingModels }),

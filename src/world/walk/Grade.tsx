@@ -88,7 +88,8 @@ export function WalkDepthOfField() {
     if (!e) return;
     const st = useWorldStore.getState().walk;
     target.set(walkState.x, 1.3 * 2.4, walkState.z);
-    aim(e, target, st.inside ? 0 : st.aerial ? 1.2 : 2.4);
+    const ph = useWorldStore.getState().photo;
+    aim(e, target, ph.on ? ph.dof : st.inside ? 0 : st.aerial ? 1.2 : 2.4);
   });
   return <DepthOfField ref={fx} focusDistance={20} focusRange={90} bokehScale={2.4} resolutionScale={0.5} />;
 }

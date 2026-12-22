@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
 import { leaveBuilding, teleportTo, world } from "@/world/walk/interactions";
-import { bearingTo, clearMarker, destinationFor, mapScale, marker, setMarker, type Destination } from "@/world/walk/marker";
+import { clearMarker, destinationFor, mapScale, marker, setMarker, type Destination } from "@/world/walk/marker";
 import { walkState } from "@/world/walk/state";
 
 const SIZE = 640;
@@ -15,6 +15,10 @@ const SIZE = 640;
  */
 export function MapOverlay({ layout }: { layout: LayoutModel }) {
   const [open, setOpen] = useState(false);
+  const openRef = useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const [dest, setDest] = useState<Destination | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
@@ -31,11 +35,25 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
-      if (e.code === "KeyM") toggle();
-      if (e.code === "Escape") setOpen(false);
+      const st = useWorldStore.getState();
+      if (e.code === "KeyM" && !st.ui.pause && !st.ui.palette && !st.photo.on) toggle();
     };
+    // Esc closes the map first and goes no further (capture phase), so it never also opens the pause menu.
+    const esc = (e: KeyboardEvent) => {
+      if (e.code === "Escape" && openRef.current) {
+        e.stopImmediatePropagation();
+        setOpen(false);
+      }
+    };
+    const fromMinimap = () => toggle();
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("keydown", esc, true);
+    window.addEventListener("repofable:map", fromMinimap);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", esc, true);
+      window.removeEventListener("repofable:map", fromMinimap);
+    };
   }, [toggle]);
 
   useEffect(() => {
@@ -148,9 +166,6 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
 
   return (
     <>
-      <button type="button" onClick={toggle} className="absolute right-3 top-[200px] z-20 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow">
-        🗺 Map (M)
-      </button>
       {open && (
         <div data-testid="map-overlay" className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setOpen(false)}>
           <div className="max-h-full overflow-auto rounded-2xl bg-white p-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -179,32 +194,6 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
           </div>
         </div>
       )}
-      <MarkerChip />
     </>
-  );
-}
-
-/** A small chip under the minimap while a marker is set: arrow toward it, distance, name; click to clear. */
-function MarkerChip() {
-  const [info, setInfo] = useState<{ label: string; dist: number; bearing: number } | null>(null);
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (marker.x === null || marker.z === null) return setInfo((i) => (i ? null : i));
-      const dist = Math.round(Math.hypot(marker.x - walkState.x, marker.z - walkState.z));
-      if (dist < 6) {
-        clearMarker();
-        return setInfo(null);
-      }
-      setInfo({ label: marker.label, dist, bearing: bearingTo(walkState.x, walkState.z, walkState.yaw, marker.x, marker.z) });
-    }, 200);
-    return () => window.clearInterval(id);
-  }, []);
-  if (!info) return null;
-  return (
-    <button type="button" data-testid="marker-chip" onClick={clearMarker} title="Click to clear the marker" className="absolute right-3 top-[236px] z-20 flex items-center gap-2 rounded-full border-2 border-amber-400 bg-white px-3 py-1.5 text-xs text-slate-900 shadow">
-      <span style={{ display: "inline-block", transform: `rotate(${info.bearing}rad)` }}>⬆</span>
-      <span className="max-w-[120px] truncate">{info.label}</span>
-      <span className="font-semibold">{info.dist} m</span>
-    </button>
   );
 }

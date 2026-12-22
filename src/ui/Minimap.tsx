@@ -2,13 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import type { LayoutModel } from "@/types";
+import { useWorldStore } from "@/store/world";
 import { marker } from "@/world/walk/marker";
 import { walkState } from "@/world/walk/state";
 
-const SIZE = 168;
+const SIZE = 112;
 
 /** Top-right map: districts, houses as dots, landmarks and the player. Drawn at 10 fps from the layout, never from the 3D scene. */
 export function Minimap({ layout }: { layout: LayoutModel }) {
+  const photo = useWorldStore((st) => st.photo.on);
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -77,9 +79,27 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      // north is up; the arrow shows the heading
+      ctx.fillStyle = "rgba(15,23,42,0.85)";
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("N", SIZE / 2, 11);
     }, 100);
     return () => window.clearInterval(id);
   }, [layout]);
 
-  return <canvas ref={ref} aria-label="Minimap" role="img" style={{ width: SIZE, height: SIZE }} className="pointer-events-none absolute right-3 top-3 z-20 rounded-xl border-2 border-white bg-white/80 shadow-lg" />;
+  if (photo) return null;
+  return (
+    <button
+      type="button"
+      data-hud="minimap"
+      data-testid="minimap"
+      aria-label="Open town map (M)"
+      onClick={() => window.dispatchEvent(new CustomEvent("repofable:map"))}
+      style={{ right: 24, top: 24 }}
+      className="pointer-events-auto absolute z-20 h-[88px] w-[88px] overflow-hidden rounded-full border-2 border-white bg-white/80 p-0 shadow-lg sm:h-28 sm:w-28"
+    >
+      <canvas ref={ref} role="img" aria-label="Minimap" style={{ width: "100%", height: "100%" }} />
+    </button>
+  );
 }

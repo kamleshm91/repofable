@@ -88,10 +88,14 @@ export function DayNight() {
       // Starting the cycle continues from what is on screen: a morning when it is day, late evening when it is night.
       if (st.cycle) hour.tod = hour.night > 0.5 ? 21 : START_HOUR;
     }
-    hour.cycle = st.cycle;
-    if (st.cycle) {
+    // Photo mode pins the clock to the slider's hour; it uses the same light path as the automatic cycle.
+    const pinned = st.photo.on && st.photo.hour !== null;
+    const clock = st.cycle || pinned;
+    hour.cycle = clock;
+    if (pinned) hour.tod = st.photo.hour as number;
+    if (clock) {
       // Reduced motion keeps the clock still instead of sweeping the light across the town.
-      if (!st.reducedMotion) hour.tod = (hour.tod + (dt * 24) / DAY_SECONDS) % 24;
+      if (!pinned && !st.reducedMotion) hour.tod = (hour.tod + (dt * 24) / DAY_SECONDS) % 24;
       hour.night = nightAt(hour.tod);
       hour.sun = lightDirAt(hour.tod, hour.night);
     } else {

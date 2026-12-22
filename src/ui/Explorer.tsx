@@ -7,17 +7,18 @@ import { hash32, layoutRepo } from "@/lib/layout";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel, RepoModel } from "@/types";
 import { isQuality, pickInitialQuality } from "@/world/quality";
-import { buildNav, fileOf, focusFromParam, focusToParam } from "@/world/navigation";
+import { buildNav, focusFromParam, focusToParam } from "@/world/navigation";
 import { buildTownIndex } from "@/world/townIndex";
 import { CodePanel } from "./CodePanel";
 import { DependencyCard } from "./DependencyCard";
-import { Hints } from "./Hints";
 import { Hud, type ScanUi } from "./Hud";
 import { Landing } from "./Landing";
-import { Breadcrumb, SearchBox, useEscapeUp } from "./Navigation";
+import { useEscapeUp } from "./Navigation";
+import { CommandPalette } from "./hud/CommandPalette";
+import { GameHud } from "./hud/GameHud";
+import { PauseMenu } from "./hud/PauseMenu";
+import { PhotoMode } from "./hud/PhotoMode";
 import { SceneBoundary } from "./SceneBoundary";
-import { ShareBar } from "./ShareBar";
-import { ShortcutsOverlay } from "./ShortcutsOverlay";
 import { Tooltip } from "./Tooltip";
 import { MapOverlay } from "./MapOverlay";
 import { Minimap } from "./Minimap";
@@ -196,7 +197,6 @@ export function Explorer() {
 
   const entries = useMemo(() => (state.phase === "ready" ? buildTownIndex(state.repo, state.layout) : null), [state]);
   useEscapeUp();
-  const panelOpen = useWorldStore((s) => fileOf(s.focus) !== null);
   const flags = typeof window === "undefined" ? { stats: false, debug: false, walk: false, village: false } : readParams();
 
   if (state.phase === "idle") return <Landing key={state.url + state.ref + (state.error ?? "")} initialUrl={state.url} initialRef={state.ref} error={state.error} onSubmit={submit} />;
@@ -246,17 +246,11 @@ export function Explorer() {
           This repository has no files the town can show yet (it may be empty, or hold only binary or generated files).
         </div>
       )}
-      <Hud repo={state.repo} cached={state.cached} showStats={flags.stats} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} walk={flags.walk} />
-      <div
-        // Centered over the visible town: when the code panel is open (md and up) it covers the right side.
-        className={`pointer-events-none absolute left-1/2 top-4 z-10 flex -translate-x-1/2 flex-col items-center gap-2 ${panelOpen ? "md:left-[calc((100%-min(540px,48vw))/2)]" : ""}`}
-      >
-        <Breadcrumb />
-        <SearchBox entries={entries!} />
-      </div>
-      <ShareBar repo={state.repo} />
-      {!flags.walk && <Hints />}
-      <ShortcutsOverlay />
+      <Hud repo={state.repo} showStats={flags.stats} />
+      <GameHud walk={flags.walk} />
+      <PauseMenu repo={state.repo} cached={state.cached} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} walk={flags.walk} />
+      <CommandPalette entries={entries!} />
+      <PhotoMode repo={state.repo} />
       <DependencyCard entries={entries!} />
       <Tooltip entries={entries!} />
       <CodePanel repo={state.repo} entries={entries!} />
