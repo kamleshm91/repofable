@@ -1,7 +1,11 @@
 import { hash32 } from "@/lib/layout/random";
 import type { LayoutModel } from "@/types";
 import { planMarket, tradeFor, type Trade } from "../marketPlan";
-import { allProps, meadowsFor, propKeepOut } from "./propPlan";
+import { planIsland, isOnIsland } from "../island";
+import { planJunctions, poleKeepOut } from "../junctionPlan";
+import { monumentKeepOut, planMonuments } from "../monumentPlan";
+import { RING_WIDTH, townStreets } from "../streetNetwork";
+import { allProps, meadowsFor, planWindmill, propKeepOut } from "./propPlan";
 
 /**
  * Street vendors in every neighbourhood (D-087), so trade is not only in the market: a kiosk selling what its folder makes, an ice-cream
@@ -13,10 +17,18 @@ import { allProps, meadowsFor, propKeepOut } from "./propPlan";
  *   big top-level folder        a treat cart on its street as well
  *
  * The town's total grows with the repo's file count (`vendorCap`). Spots keep clear of houses, junctions, the market, paddocks, every
- * scenery prop and each other (`VENDOR_GAP`).
+ * scenery prop, the traffic lights, the monuments and each other (`VENDOR_GAP`).
+ *
+ * The ring road (D-089) is lined with stalls and shows on its outer verge, one every `RING_STEP` of its length (so a bigger town has a
+ * longer ring and more of them): kiosks, treat carts and three shows, a puppet theatre, street musicians and a juggler, each with a few
+ * people watching. Each belongs to the top-level colony it stands beside and carries its name.
  */
 
-export type VendorKind = "kiosk" | "icecream" | "flowercart";
+export type StallKind = "kiosk" | "icecream" | "flowercart";
+export type ShowKind = "puppets" | "music" | "juggler";
+export type VendorKind = StallKind | ShowKind;
+
+export const isShow = (k: VendorKind): k is ShowKind => k === "puppets" || k === "music" || k === "juggler";
 
 export interface Vendor {
   id: string;
@@ -32,6 +44,8 @@ export interface Vendor {
   color: string;
   seller: { shirt: string; hat: string; hair: string };
   shopper: { shirt: string; hat: string; hair: string } | null;
+  /** A show's audience, standing in an arc in front of it (empty for a stall). */
+  crowd: Array<{ shirt: string; hat: string; hair: string }>;
 }
 
 /** Size of each kind, world units (width along the street, depth across it). */
@@ -39,7 +53,16 @@ export const VENDOR_SIZE: Record<VendorKind, { w: number; d: number }> = {
   kiosk: { w: 3.4, d: 2.0 },
   icecream: { w: 2.8, d: 1.6 },
   flowercart: { w: 3.0, d: 2.0 },
+  puppets: { w: 3.0, d: 1.8 },
+  music: { w: 3.2, d: 1.6 },
+  juggler: { w: 2.6, d: 2.2 },
 };
+
+/** Ring-road spots: one every this many units of its length, up to a cap per tier. */
+export const RING_STEP = 24;
+export const ringCap = (budget: number): number => (budget >= 6000 ? 110 : budget >= 3000 ? 72 : budget > 0 ? 20 : 0);
+/** How far in front of a show its audience stands (local +z, from the show's centre). */
+const CROWD_Z = 1.5;
 
 const COLORS = ["#FF8FB5", "#8FD3FF", "#B9F08A", "#FFD36B", "#C9A8FF", "#FF9A6B", "#7FE0C8"] as const;
 const SHIRTS = ["#E0602C", "#3A7BD5", "#2BAE8E", "#9A4FBF", "#E8B53A", "#D9466E", "#5C8A3A", "#F2F2F2"] as const;
@@ -88,7 +111,8 @@ export function planVendors(layout: LayoutModel, budget: number): Vendor[] {
 function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
   const cap = vendorCap(budget, layout.lots.length);
   if (cap === 0) return [];
-  const props = propKeepOut(allProps(layout, budget));
+  const junctions = planJunctions(layout);
+  const props = propKeepOut(allProps(layout, budget), [...poleKeepOut(junctions), ...monumentKeepOut(planMonuments(layout, budget))]);
   const market = planMarket(layout);
   const meadows = meadowsFor(layout, budget);
   const streets = layout.roads.filter((r) => r.kind === "street");
@@ -126,7 +150,111 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
     const v = place(layout, d, kind, round, streets, props, market, meadows, out);
     if (v) out.push(v);
   }
+  out.push(...ringVendors(layout, budget, props, meadows, out));
   return out;
+}
+
+const looks = (h: number, k: number) => ({ shirt: SHIRTS[(h >>> k) % SHIRTS.length], hat: HATS[(h >>> (k + 3)) % HATS.length], hair: HAIR[(h >>> (k + 6)) % HAIR.length] });
+
+/** Stalls and shows along the outside of the ring road, each beside (and named after) the top-level colony nearest to it. */
+function ringVendors(layout: LayoutModel, budget: number, props: (x: number, z: number, r: number) => boolean, meadows: ReturnType<typeof meadowsFor>, taken: readonly Vendor[]): Vendor[] {
+  const all = townStreets(layout);
+  const ring = all.find((r) => r.id === "ring-road");
+  const tops = layout.districts.filter((d) => d.level === 1);
+  if (!ring || tops.length === 0) return [];
+  const island = planIsland(layout.bounds, 0);
+  const mill = planWindmill(layout, island);
+  const streets = all.filter((r) => r.kind === "street" && r !== ring);
+  const pts = ring.points;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const length = cum[cum.length - 1];
+  const at = (s: number) => {
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] < s) i++;
+    const a = pts[i - 1];
+    const b = pts[i];
+    const seg = cum[i] - cum[i - 1] || 1;
+    const t = (s - cum[i - 1]) / seg;
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: (b.x - a.x) / seg, tz: (b.z - a.z) / seg };
+  };
+  const cycle: VendorKind[] = ["kiosk", "puppets", "icecream", "music", "flowercart", "juggler", "kiosk", "icecream"];
+  const cap = ringCap(budget);
+  const out: Vendor[] = [];
+  // Evenly all the way round: one every RING_STEP, or wider apart when the tier's cap is lower than that would give.
+  const n = Math.min(cap, Math.floor(length / RING_STEP));
+  const step = length / Math.max(1, n);
+  const start = (hash32(`${layout.repoId}#ring`) % 1000) / 1000;
+  for (let k = 0; k < n; k++) {
+    const kind = cycle[k % cycle.length];
+    const size = VENDOR_SIZE[kind];
+    const reach = Math.hypot(size.w, size.d) / 2;
+    // A show stands further back, so its audience has room between it and the road.
+    const back = RING_WIDTH / 2 + 0.6 + size.d / 2 + (isShow(kind) ? CROWD_Z + 1.2 : 0);
+    // Try the planned spot and, if it is taken, a little along the road either way.
+    for (const nudge of [0, 4, -4, 8, -8]) {
+      const p = at((((k + start) * step + nudge) % length + length) % length);
+      // Outward: the side of the road away from the town centre.
+      let nx = -p.tz;
+      let nz = p.tx;
+      if (nx * p.x + nz * p.z < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const x = p.x + nx * back;
+      const z = p.z + nz * back;
+      const far = { x: x + nx * (size.d / 2 + 1.5), z: z + nz * (size.d / 2 + 1.5) };
+      if (!isOnIsland(island, far.x, far.z) || !isOnIsland(island, x + p.tx * (size.w / 2 + 1), z + p.tz * (size.w / 2 + 1)) || !isOnIsland(island, x - p.tx * (size.w / 2 + 1), z - p.tz * (size.w / 2 + 1))) continue;
+      if (mill && Math.hypot(x - mill.x, z - mill.z) < mill.scale * 1.6 + reach + 2) continue;
+      if ([...taken, ...out].some((v) => Math.hypot(v.x - x, v.z - z) < VENDOR_GAP)) continue;
+      if (meadows.some((m) => Math.hypot(x - m.x, z - m.z) < 18)) continue;
+      if (layout.lots.some((l) => insideLot(l, x, z, reach + 0.6))) continue;
+      if (props(x, z, reach + 1)) continue;
+      // Clear of the streets that come out to the ring (and their footpaths), audience included.
+      const cx = x - nx * (size.d / 2 + CROWD_Z);
+      const cz = z - nz * (size.d / 2 + CROWD_Z);
+      if (streets.some((r) => r.points.some((q, i) => i > 0 && (segDist(x, z, r.points[i - 1], q) < r.width / 2 + reach + 0.5 || segDist(cx, cz, r.points[i - 1], q) < r.width / 2 + 2.5)))) continue;
+      // The colony it belongs to: the nearest top-level folder's rectangle.
+      const d = tops.reduce((best, o) => (rectDist(o, x, z) < rectDist(best, x, z) ? o : best));
+      const h = hash32(`${d.folderId}#ring${k}`);
+      out.push({
+        id: `ring-road#vendor${k}`,
+        folderId: d.folderId,
+        label: d.label,
+        kind,
+        trade: tradeFor(d.path),
+        x,
+        z,
+        rotationY: Math.atan2(-nx, -nz),
+        color: COLORS[(h >>> 2) % COLORS.length],
+        seller: kind === "icecream" ? { shirt: "#FFFFFF", hat: "#FFFFFF", hair: HAIR[h % HAIR.length] } : looks(h, 4),
+        shopper: !isShow(kind) && (h >>> 20) % 2 === 0 ? looks(h, 11) : null,
+        crowd: isShow(kind) ? Array.from({ length: 3 + ((h >>> 9) % 3) }, (_, i) => looks(hash32(`${h}:${i}`), 2)) : [],
+      });
+      break;
+    }
+  }
+  return out;
+}
+
+const rectDist = (d: LayoutModel["districts"][number], x: number, z: number) => Math.hypot(Math.max(Math.abs(x - d.x) - d.width / 2, 0), Math.max(Math.abs(z - d.z) - d.length / 2, 0));
+
+/**
+ * Where a show's audience stands: on an arc round its front, half to each side, with a gap in the middle so the show can be seen from
+ * the road. In the show's local frame (angle 0 is straight ahead, +z), turned to the world.
+ */
+export function crowdSpots(v: Vendor): Array<{ x: number; z: number }> {
+  const c = Math.cos(v.rotationY);
+  const s = Math.sin(v.rotationY);
+  const r = VENDOR_SIZE[v.kind].d / 2 + CROWD_Z;
+  return v.crowd.map((_, i) => {
+    const side = i % 2 === 0 ? 1 : -1;
+    const k = Math.floor(i / 2);
+    const a = side * (0.62 + k * 0.42);
+    const lx = Math.sin(a) * (r + 0.6);
+    const lz = Math.cos(a) * r + 0.3;
+    return { x: v.x + lx * c + lz * s, z: v.z - lx * s + lz * c };
+  });
 }
 
 function place(
@@ -214,6 +342,7 @@ function place(
         color: COLORS[(h >>> 2) % COLORS.length],
         seller: kind === "icecream" ? { shirt: "#FFFFFF", hat: "#FFFFFF", hair: HAIR[h % HAIR.length] } : look(4),
         shopper: (h >>> 20) % 2 === 0 ? look(11) : null,
+        crowd: [],
       };
     }
   }
@@ -236,6 +365,7 @@ export function vendorFootprints(vendors: readonly Vendor[]): Array<{ x: number;
     const size = VENDOR_SIZE[v.kind];
     const fp = [{ x: v.x, z: v.z, hw: size.w / 2, hd: size.d / 2, rotationY: v.rotationY, kind: "tree" as const }];
     if (v.shopper) fp.push({ ...shopperSpot(v), hw: 0.45, hd: 0.45, rotationY: v.rotationY, kind: "tree" as const });
+    for (const p of crowdSpots(v)) fp.push({ ...p, hw: 0.4, hd: 0.4, rotationY: v.rotationY, kind: "tree" as const });
     return fp;
   });
 }

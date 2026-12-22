@@ -1,8 +1,9 @@
 import { hash32 } from "@/lib/layout/random";
 import { townStreets } from "../streetNetwork";
-import { buildWorld, KINDS, planParked, planRoutes, planVehicles, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
+import { attachSignals, buildWorld, KINDS, planParked, planRoutes, planVehicles, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "../decor";
+import { planJunctions } from "../junctionPlan";
 import { pushOut, type CollisionWorld, type Footprint } from "../stream/collision";
 
 export interface VehiclePlan {
@@ -24,7 +25,8 @@ export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, 
   const inPlaza = (x: number, z: number, r: number) => !!plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + 1.5 + r;
   const routes = planRoutes(streets, (x, z, r) => blocked(x, z, r) || inPlaza(x, z, r));
   const seed = hash32(layout.repoId);
-  const world = buildWorld(routes);
+  // The lights the town draws are the lights its traffic obeys (D-089).
+  const world = attachSignals(buildWorld(routes), planJunctions(layout).filter((j) => j.signal));
   const specs = planVehicles(routes, seed);
   const parked = planParked(routes, layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })), plaza, (x, z, r) => blocked(x, z, r) || keepOut(x, z, r), seed);
   const parkedFootprints: Footprint[] = parked.map((p) => ({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth * 0.8, hd: KINDS[p.kind].length / 2 * 0.8, rotationY: p.rotationY, kind: "fence" }));

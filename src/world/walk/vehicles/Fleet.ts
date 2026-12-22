@@ -109,7 +109,7 @@ export class Fleet {
     for (const v of this.views.values()) {
       const l = v.live;
       if (!l) continue;
-      step(l, step_dt, { world, others: live, walkers: this.walkers });
+      step(l, step_dt, { world, others: live, walkers: this.walkers, t });
       v.rig.root.position.set(l.x, 0, l.z);
       v.rig.root.rotation.y = l.heading;
       // The front wheel follows the turn: steer is the heading's rate of change, eased, and capped so a bend never twists the fork round.

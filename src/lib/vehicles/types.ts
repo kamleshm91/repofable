@@ -76,7 +76,7 @@ export interface ParkedSpec {
   near: string;
 }
 
-export type VehicleState = "drive" | "yield" | "pedestrian" | "queue" | "turn";
+export type VehicleState = "drive" | "yield" | "pedestrian" | "queue" | "turn" | "signal";
 
 /** Live state of a simulated vehicle. */
 export interface Live {

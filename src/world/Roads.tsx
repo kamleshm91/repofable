@@ -5,6 +5,7 @@ import { Color, InstancedMesh, MeshToonMaterial, Object3D, Vector3 } from "three
 import type { LayoutModel } from "@/types";
 import { roadProfile } from "@/lib/vehicles/profile";
 import { joinedStreets } from "@/lib/vehicles/join";
+import { inJunctionBox, junctionMarks, type TownJunction } from "./junctionPlan";
 import { PATH_COLOR, PATH_EDGE_COLOR, mixHex } from "./districtColors";
 import { toonGradient } from "./materials";
 import { LOOKDEV } from "./lookdev";
@@ -78,7 +79,7 @@ function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: nu
  * carriageway between, and on two-lane streets a dashed centre line. Layers are emitted all footpaths first, then all carriageways, so at a
  * junction the crossing street's carriageway runs clean through the other's footpath instead of being cut by it.
  */
-export function planStrips(roads: LayoutModel["roads"]): Strip[] {
+export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = []): Strip[] {
   const out: Strip[] = [];
   const other = (id: string, x: number, z: number): boolean => {
     for (const r of roads) {
@@ -160,23 +161,26 @@ export function planStrips(roads: LayoutModel["roads"]): Strip[] {
         for (let d = 1.6; d + 2.4 < length; d += 5) {
           const mx = a.x + dx * (d + 1.2);
           const mz = a.z + dz * (d + 1.2);
-          if (other(road.id, mx, mz)) continue;
+          if (other(road.id, mx, mz) || inJunctionBox(junctions, mx, mz)) continue;
           out.push({ x: mx, z: mz, length: 2.4, width: 0.34, angle, color: MARK_COLOR, y: 0.042, layer: "mark" });
         }
       }
     }
   }
+  // Zebra crossings and stop lines at the signalled junctions (D-089).
+  // Pure white, a shade brighter than the centre dashes, so the stripes read from the street as well as from above.
+  for (const m of junctionMarks(junctions)) out.push({ ...m, color: "#FFFFFF", y: 0.043, layer: "mark" });
   const order = { soil: 0, walk: 1, kerb: 2, road: 3, mark: 4 } as const;
   return out.sort((p, q) => order[p.layer] - order[q.layer]);
 }
 
 /** Cobbled streets along the layout's road segments, with footpaths, kerbs and lane markings. */
-export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
+export function Roads({ roads, junctions }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[] }) {
   const ref = useRef<InstancedMesh>(null);
   const markRef = useRef<InstancedMesh>(null);
   const material = useMemo(() => createCobbleMaterial(), []);
   const soilMaterial = useMemo(() => createSoilMaterial(), []);
-  const markMaterial = useMemo(() => new MeshToonMaterial({ gradientMap: toonGradient(), depthWrite: false }), []);
+  const markMaterial = useMemo(() => new MeshToonMaterial({ gradientMap: toonGradient(), depthWrite: false, emissive: "#262626" }), []);
   const soilRef = useRef<InstancedMesh>(null);
   useEffect(
     () => () => {
@@ -186,7 +190,7 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
     },
     [material, soilMaterial, markMaterial],
   );
-  const strips = useMemo(() => planStrips(joinedStreets(roads)), [roads]);
+  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions), [roads, junctions]);
 
   useLayoutEffect(() => {
     const dummy = new Object3D();

@@ -2,6 +2,7 @@ import { CHUNK } from "./chunks";
 import { hash32 } from "../layout/random";
 import { findJunctions, pointAt, routeRank } from "./routes";
 import { roadProfile } from "./profile";
+import { signalLight } from "./signals";
 import { KINDS, type Junction, type Live, type Pt, type Route, type VehicleSpec, type VehicleState } from "./types";
 
 /** Everything the simulator needs about the roads, built once per layout. */
@@ -11,6 +12,65 @@ export interface VehicleWorld {
   /** For each route, its junctions with their arc position on it. */
   onRoute: Array<Array<{ j: number; s: number }>>;
   rank: number[];
+  /** Traffic lights (D-089): for each route, where a vehicle driving in `dir` stops when its light is not green. */
+  stops?: SignalStop[][];
+  /** For each junction, whether it is signalled (the lights decide who goes, not the give-way rule). */
+  signalled?: boolean[];
+}
+
+export interface SignalStop {
+  s: number;
+  dir: 1 | -1;
+  group: 0 | 1;
+  /** The junction's clock offset, seconds. */
+  offset: number;
+}
+
+/** A signalled junction as the simulator needs it: where it is, its clock offset, and each arm's street, direction, stop line and group. */
+export interface SignalIn {
+  x: number;
+  z: number;
+  offset: number;
+  arms: ReadonlyArray<{ roadId: string; ux: number; uz: number; stop: number; group: 0 | 1 }>;
+}
+
+/**
+ * Puts the lights on the routes: every arm's stop line becomes a stop on each route of that street that passes it, for the vehicles
+ * that drive in toward the junction. Junctions of the route graph at a signalled junction are marked as signalled.
+ */
+export function attachSignals(world: VehicleWorld, signals: readonly SignalIn[]): VehicleWorld {
+  const stops: SignalStop[][] = world.routes.map(() => []);
+  for (const j of signals) {
+    for (const a of j.arms) {
+      const px = j.x + a.ux * a.stop;
+      const pz = j.z + a.uz * a.stop;
+      world.routes.forEach((route, r) => {
+        if (route.roadId !== a.roadId) return;
+        let best = Infinity;
+        let bs = 0;
+        for (let i = 1; i < route.points.length; i++) {
+          const p = route.points[i - 1];
+          const q = route.points[i];
+          const dx = q.x - p.x;
+          const dz = q.z - p.z;
+          const len2 = dx * dx + dz * dz || 1;
+          const t = Math.min(1, Math.max(0, ((px - p.x) * dx + (pz - p.z) * dz) / len2));
+          const d = Math.hypot(px - (p.x + dx * t), pz - (p.z + dz * t));
+          if (d < best) {
+            best = d;
+            bs = route.cum[i - 1] + (route.cum[i] - route.cum[i - 1]) * t;
+          }
+        }
+        if (best > 1.5) return;
+        const tan = pointAt(route, bs);
+        // Driving in toward the junction is driving along -u.
+        const dir: 1 | -1 = tan.tx * -a.ux + tan.tz * -a.uz > 0 ? 1 : -1;
+        stops[r].push({ s: bs, dir, group: a.group, offset: j.offset });
+      });
+    }
+  }
+  const signalled = world.junctions.map((J) => signals.some((j) => Math.hypot(j.x - J.x, j.z - J.z) < 8));
+  return { ...world, stops, signalled };
 }
 
 export function buildWorld(routes: Route[]): VehicleWorld {
@@ -178,6 +238,8 @@ export interface StepContext {
   others: readonly Live[];
   /** People and the player: vehicles stop for them. */
   walkers: readonly Pt[];
+  /** Scene clock, seconds: the traffic lights' time. Without it lights are ignored. */
+  t?: number;
 }
 
 /** Advances one vehicle by dt: curves slow it, junctions are taken in turns, walkers and the car in front make it stop. */
@@ -251,18 +313,35 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
     }
   }
 
-  // Junctions ahead: wait for a vehicle inside, or for one with priority that is about to enter.
+  // Traffic lights: stop at the line on red, and on amber unless it is too close to stop comfortably (then it carries on through).
+  const stops = world.stops?.[l.route];
+  if (stops && ctx.t !== undefined) {
+    for (const st of stops) {
+      if (st.dir !== l.dir) continue;
+      let along = (st.s - l.s) * l.dir;
+      if (isLoop(route)) along = ((along % route.length) + route.length) % route.length;
+      // Already at or over the line: it is in the junction, and goes on.
+      if (along < kind.length / 2 + 0.2 || along > 45) continue;
+      const light = signalLight(st.group, ctx.t + st.offset);
+      if (light === "green") continue;
+      if (light === "amber" && along - kind.length / 2 < (l.v * l.v) / (2 * DECEL * 0.7) + 0.5) continue;
+      brake(along, "signal", kind.length / 2 + 0.3);
+    }
+  }
+
+  // Junctions ahead: wait for a vehicle inside, or (where there are no lights) for one with priority that is about to enter.
   if (l.waited < 5) {
     for (const { j, s } of world.onRoute[l.route]) {
       const along = (s - l.s) * l.dir;
       if (along < 5.5 || along > 22) continue;
       const J = world.junctions[j];
+      const lit = world.signalled?.[j] ?? false;
       let must = false;
       for (const o of ctx.others) {
         if (o === l || o.route === l.route || !J.routes.includes(o.route)) continue;
         const d = Math.hypot(o.x - J.x, o.z - J.z);
         if (d < 5.5) must = true;
-        else if (d < 15 && o.v > 0.3 && world.rank[o.route] > world.rank[l.route] && o.state !== "yield") must = true;
+        else if (!lit && d < 15 && o.v > 0.3 && world.rank[o.route] > world.rank[l.route] && o.state !== "yield") must = true;
         if (must) break;
       }
       if (must) brake(along, "yield", 6.5);

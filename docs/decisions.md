@@ -357,3 +357,31 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - Medium fixture: 99 in 41 of 46.
   - Large fixture: 180 in 153 of 197 (medium quality) and 260 in 179 of 197 (high quality).
 - **Planning time:** placement looks only at lots and streets near each colony, about 170 ms on the 3000-file fixture.
+
+## D-089 — Traffic lights, zebra crossings, crossroads monuments, stalls and shows round the ring road (2026-12-22)
+- **Junctions** (`src/world/junctionPlan.ts`): pure, from `townStreets`. They are the crossings of street polylines, merged within 6 units, with arms where a street runs on for 7 or more units. Arms pointing the same way are one street.
+- **Which get lights:**
+  - two two-lane streets meet (width 10 or more, the ring included), or a crossroads has one;
+  - and every zebra and stop line lies on its own straight arm, clear of the junction's other streets.
+  - Tangled junctions where a joined street runs in at a slant keep the give-way rule.
+  - flask has 23 signalled junctions out of 75; the 3000-file fixture has 26 of 279.
+- **Groups and timing:** arms split into two groups by axis, with the widest street on group 0. The timing in `src/lib/vehicles/signals.ts` is 9 s green, 2.5 s amber, 1.5 s all-red, a 26 s cycle, with a per-junction offset.
+- **Traffic obeys them:**
+  - `attachSignals` turns every stop line into a stop on the routes of that street, for traffic driving in.
+  - `step` (now given the scene clock) stops at the line on red, and on amber unless it can't stop comfortably. A vehicle already at the line carries on.
+  - At signalled junctions the give-way-by-rank rule is off; waiting for a vehicle still inside the junction stays.
+  - Lamps (`JunctionLayer`) use the same clock (`clock.elapsedTime`) and the same function, so what is drawn is what is driven.
+- **Markings:** white zebra stripes 0.68 wide, 1.1 apart and 3.2 deep, starting 0.6 beyond the crossing street's footpath; a stop line 0.9 behind them across the incoming lane. Centre dashes stop short of the box. The mark material gained a faint emissive so paint reads from street level.
+- **Poles:** on the verge to the right of incoming traffic, or the left if the right is crowded, or none. Solid to the player, added to collision after the routes are cut; parked vehicles and stalls keep clear.
+- **Monuments** (`src/world/monumentPlan.ts`):
+  - At a corner of each crossroads, biggest first, honouring the folder of the widest street; the kind follows the folder name.
+  - Clear of every street's full width, houses, poles, props, the market and paddocks, and at least 20 apart. Cap 24 / 14 / 5.
+  - flask: 8–14 depending on the layout the browser builds.
+- **Ring road:** outer-verge stalls and shows (`ringVendors` in `vendorPlan.ts`), evenly all the way round.
+  - One every 24 units, or wider apart under the tier cap of 110 / 72 / 20, so they grow with the ring and with the repo.
+  - Kinds cycle kiosk, puppets, ice cream, music, flowers, juggler.
+  - Each show has a 3–5-person audience at its front corners.
+  - Each stays on land, clear of the windmill, paddocks, props, houses, streets coming out to the ring, and other vendors.
+  - New kinds: `ShowKind`, plus `crowd` on `Vendor`. This is a world-layer type, not the data model.
+- **Cost:** about 0.43M vendor triangles on flask at high quality, about 0.83M on the 3000-file fixture at high. Lights and monuments are one merged mesh, the lamps one instanced mesh recoloured only on change, and the plaques one atlas. fps needs a manual check.
+- **Not done:** villagers are a pure function of time and do not wait at the lights. They keep to the footpaths, and vehicles still stop for anyone in front of them.

@@ -221,16 +221,94 @@ export function planterGeometry(): BufferGeometry {
 }
 
 /** Where each street vendor's name board sits, in its local frame. */
-export const VENDOR_SIGN: Record<"kiosk" | "icecream" | "flowercart", { w: number; h: number; y: number; z: number }> = {
+export const VENDOR_SIGN: Record<VendorKindName, { w: number; h: number; y: number; z: number }> = {
   kiosk: { w: 2.5, h: 0.56, y: 3.3 + 0.58, z: 1.0 + 0.2 },
   icecream: { w: 1.7, h: 0.42, y: 0.98, z: 0.15 + 0.58 },
   flowercart: { w: 1.6, h: 0.42, y: 2.15, z: 1.0 + 0.02 },
+  // Shows: the puppet booth's pediment, and a little board on an easel in front of the musicians and the juggler.
+  puppets: { w: 2.2, h: 0.4, y: 3.45, z: 0.83 },
+  music: { w: 1.3, h: 0.4, y: 0.95, z: 0.98 },
+  juggler: { w: 1.3, h: 0.4, y: 0.62, z: 1.26 },
 };
 
+type VendorKindName = "kiosk" | "icecream" | "flowercart" | "puppets" | "music" | "juggler";
+
+function easel(m: Mesher, sg: { w: number; h: number; y: number; z: number }) {
+  for (const x of [-sg.w / 2 + 0.1, sg.w / 2 - 0.1]) m.block(0.07, sg.y + sg.h / 2 + 0.1, 0.07, WOOD_DARK, [x, (sg.y + sg.h / 2 + 0.1) / 2, sg.z - 0.12], [0.12, 0, 0]);
+  m.box(sg.w + 0.16, sg.h + 0.14, 0.07, WOOD_DARK, [0, sg.y, sg.z - 0.06], [0, 0, 0], 0.03);
+  m.block(sg.w + 0.04, sg.h + 0.02, 0.04, CREAM, [0, sg.y, sg.z - 0.02]);
+}
+
+/** The three ring-road shows (D-089): a puppet theatre, street musicians and a juggler, in the same local frame as a stand. */
+function showGeometry(m: Mesher, v: { kind: VendorKindName; color: string; seller: Look }, seed: number): void {
+  const accent = v.color;
+  if (v.kind === "puppets") {
+    // A striped booth with a stage window, red curtains, a pointed pediment with a flag, and two puppets on stage.
+    const w = 2.8;
+    const d = 1.5;
+    for (let k = 0; k < 6; k++) {
+      const x = -w / 2 + (w / 6) * (k + 0.5);
+      m.block(w / 6 + 0.005, 2.2, d, k % 2 === 0 ? accent : CREAM, [x, 1.1, 0]);
+    }
+    for (const x of [-w / 2 + 0.2, w / 2 - 0.2]) m.block(0.4, 1.0, d, k2(accent), [x, 2.7, 0]);
+    m.block(w, 0.12, d + 0.1, WOOD_DARK, [0, 2.22, 0.02]);
+    m.block(w - 0.8, 0.9, 0.05, "#2B1E3A", [0, 2.72, -0.3]);
+    for (const s of [-1, 1]) m.box(0.5, 1.0, 0.1, "#C8323A", [s * (w / 2 - 0.62), 2.72, d / 2 - 0.02], [0, 0, s * 0.08], 0.04);
+    m.block(w + 0.1, 0.5, d + 0.1, WOOD, [0, 3.45, 0]);
+    m.cyl(0, 2.0, 0.9, accent, [0, 4.15, 0], [0, Math.PI / 4, 0], 4);
+    m.block(0.05, 0.8, 0.05, WOOD_DARK, [0, 4.9, 0]);
+    m.block(0.5, 0.3, 0.03, "#FFD23A", [0.26, 5.15, 0]);
+    const heads = ["#FFD23A", "#FF8FB5", "#8FD3FF"];
+    for (const [x, k] of [[-0.45, 0], [0.4, 1]] as const) {
+      m.box(0.36, 0.42, 0.3, heads[(seed + k + 1) % 3], [x, 2.45, 0.2], [0, 0, k ? -0.2 : 0.2], 0.1);
+      m.ball(0.2, SKIN, [x, 2.85, 0.2]);
+      m.bead(0.2, heads[(seed + k) % 3], [x, 3.0, 0.2], [1, 0.6, 1]);
+    }
+  } else if (v.kind === "music") {
+    // A drummer and an accordion player on a little rug, an open case for coins, and music on a stand.
+    m.cyl(1.5, 1.5, 0.04, shade(accent, -0.1), [0, 0.02, -0.1], [0, 0, 0], 18);
+    m.cyl(1.2, 1.2, 0.045, CREAM, [0, 0.03, -0.1], [0, 0, 0], 18);
+    addPerson(m, -0.8, -0.2, 1, v.seller, {});
+    m.cyl(0.42, 0.42, 0.5, "#C8323A", [-0.8, 1.15, 0.35], [Math.PI / 2, 0, 0], 12);
+    m.cyl(0.43, 0.43, 0.06, CREAM, [-0.8, 1.15, 0.62], [Math.PI / 2, 0, 0], 12);
+    const second = { shirt: shade(accent, -0.35), hat: v.seller.hair, hair: v.seller.hair };
+    addPerson(m, 0.8, -0.2, 1, second, {});
+    for (let k = 0; k < 5; k++) m.block(0.1, 0.5, 0.42, k % 2 ? CREAM : "#2B2018", [0.55 + k * 0.1, 1.35, 0.32], [0, 0, (k - 2) * 0.12]);
+    m.box(0.3, 0.55, 0.45, "#C8323A", [0.32, 1.35, 0.32], [0, 0, 0], 0.05);
+    m.box(0.3, 0.55, 0.45, "#C8323A", [1.12, 1.35, 0.32], [0, 0, 0], 0.05);
+    m.box(0.9, 0.12, 0.5, WOOD_DARK, [0.1, 0.06, 0.7], [0, 0.2, 0], 0.03);
+    m.block(0.8, 0.04, 0.42, "#B8402C", [0.1, 0.13, 0.7], [0, 0.2, 0]);
+    for (let k = 0; k < 4; k++) m.cyl(0.05, 0.05, 0.02, "#FFD23A", [-0.1 + k * 0.12, 0.16, 0.65 + (k % 2) * 0.08], [0, 0, 0], 8);
+  } else {
+    // A juggler on a round striped stage, three balls and a club in the air.
+    for (let k = 0; k < 8; k++) m.cyl(1.0, 1.0, 0.3, k % 2 ? accent : CREAM, [0, 0.15, -0.1], [0, (k * Math.PI) / 4, 0], 3);
+    m.cyl(1.02, 1.02, 0.06, WOOD_DARK, [0, 0.32, -0.1], [0, 0, 0], 16);
+    addPerson(m, 0, -0.1, 1, v.seller, { y: 0.32 });
+    for (const s of [-1, 1]) m.box(0.1, 0.5, 0.1, v.seller.shirt, [s * 0.4, 2.2, 0.2], [0.2, 0, s * -0.6], 0.04);
+    const balls = ["#FF3B30", "#FFD23A", "#43B0F0"];
+    for (let k = 0; k < 3; k++) {
+      const a = Math.PI * (0.2 + k * 0.3);
+      m.ball(0.17, balls[(seed + k) % 3], [Math.cos(a) * 0.7, 3.4 + Math.sin(a) * 0.55, 0.35]);
+    }
+    m.cyl(0.05, 0.12, 0.6, "#FFFFFF", [0.15, 4.15, 0.35], [0, 0, 0.8], 8);
+  }
+}
+
+const k2 = (c: string) => shade(c, -0.25);
+
 /** A street vendor's stand with its seller, in its local frame (front +z faces the street). */
-export function vendorGeometry(v: { kind: "kiosk" | "icecream" | "flowercart"; trade: Trade; color: string; seller: Look; folderId: string }): BufferGeometry {
+export function vendorGeometry(v: { kind: VendorKindName; trade: Trade; color: string; seller: Look; folderId: string }): BufferGeometry {
   const m = new Mesher({ lite: true });
   const seed = hash32(v.folderId + v.kind);
+  if (v.kind === "puppets" || v.kind === "music" || v.kind === "juggler") {
+    showGeometry(m, v, seed);
+    const sg = VENDOR_SIGN[v.kind];
+    if (v.kind === "puppets") {
+      m.box(sg.w + 0.18, sg.h + 0.16, 0.08, WOOD_DARK, [0, sg.y, sg.z - 0.06], [0, 0, 0], 0.03);
+      m.block(sg.w + 0.04, sg.h + 0.02, 0.04, CREAM, [0, sg.y, sg.z - 0.02]);
+    } else easel(m, sg);
+    return m.build();
+  }
   if (v.kind === "kiosk") {
     const w = 3.4;
     const d = 2.0;
