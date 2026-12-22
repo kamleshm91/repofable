@@ -50,7 +50,74 @@ function measure(path: Point[]): { cumulative: number[]; length: number } {
 }
 
 /** A ring around the square: animals always have somewhere to walk, even in a town with no streets. */
-type Walkable = Pick<LayoutModel, "roads" | "landmarks"> & Partial<Pick<LayoutModel, "lots">>;
+type Walkable = Pick<LayoutModel, "roads" | "landmarks"> & Partial<Pick<LayoutModel, "lots" | "bounds" | "decor">>;
+
+/** Clearance (world units) an animal keeps from walls and props; the walk-mode chibi animals are about 2.4 across. */
+const ROAM_MARGIN = 2.5;
+const CELL = 16;
+
+/** Obstacles for free roaming: house footprints (rotated rectangles) and decor/landmark discs, bucketed in a grid so a test costs a handful of comparisons. */
+function obstacleIndex(layout: Walkable) {
+  type Box = { x: number; z: number; hw: number; hl: number; c: number; s: number } | { x: number; z: number; r: number };
+  const grid = new Map<string, Box[]>();
+  const put = (b: Box, reach: number) => {
+    for (let i = Math.floor((b.x - reach) / CELL); i <= Math.floor((b.x + reach) / CELL); i++)
+      for (let j = Math.floor((b.z - reach) / CELL); j <= Math.floor((b.z + reach) / CELL); j++) {
+        const k = `${i},${j}`;
+        (grid.get(k) ?? grid.set(k, []).get(k)!).push(b);
+      }
+  };
+  for (const l of layout.lots ?? []) {
+    const hw = l.width / 2 + ROAM_MARGIN;
+    const hl = l.length / 2 + ROAM_MARGIN;
+    put({ x: l.x, z: l.z, hw, hl, c: Math.cos(l.rotationY), s: Math.sin(l.rotationY) }, Math.hypot(hw, hl));
+  }
+  for (const d of layout.decor ?? []) put({ x: d.x, z: d.z, r: 1.2 * d.scale + ROAM_MARGIN * 0.6 }, 1.2 * d.scale + ROAM_MARGIN);
+  for (const m of layout.landmarks) if (m.kind !== "square") put({ x: m.x, z: m.z, r: 5 }, 5);
+  return (x: number, z: number): boolean => {
+    for (const b of grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      if ("r" in b) {
+        if (dx * dx + dz * dz < b.r * b.r) return true;
+      } else {
+        // Into the lot's own frame (rotationY turns the lot about the vertical axis).
+        const lx = dx * b.c - dz * b.s;
+        const lz = dx * b.s + dz * b.c;
+        if (Math.abs(lx) < b.hw && Math.abs(lz) < b.hl) return true;
+      }
+    }
+    return false;
+  };
+}
+
+/** A wandering route over open ground: a chain of short legs that never cross a house or prop, so a creature can cross lawns, squares and yards. */
+function roamPath(rng: () => number, blocked: (x: number, z: number) => boolean, halfW: number, halfD: number, near: Point | null): Point[] | null {
+  const inside = (x: number, z: number) => Math.abs(x) < halfW && Math.abs(z) < halfD && !blocked(x, z);
+  let start: Point | null = null;
+  for (let t = 0; t < 40 && !start; t++) {
+    // Mostly near the person-scale heart of the town, so roamers are met rather than lost on the far edge.
+    const c = near && rng() < 0.7 ? { x: near.x + (rng() - 0.5) * 260, z: near.z + (rng() - 0.5) * 260 } : { x: (rng() - 0.5) * 2 * halfW, z: (rng() - 0.5) * 2 * halfD };
+    if (inside(c.x, c.z)) start = c;
+  }
+  if (!start) return null;
+  const pts: Point[] = [start];
+  for (let leg = 0; leg < 6; leg++) {
+    const from = pts[pts.length - 1];
+    for (let t = 0; t < 14; t++) {
+      const a = rng() * Math.PI * 2;
+      const d = 8 + rng() * 14;
+      const to = { x: from.x + Math.cos(a) * d, z: from.z + Math.sin(a) * d };
+      let clear = inside(to.x, to.z);
+      for (let k = 1; clear && k < Math.ceil(d / 1.5); k++) clear = inside(from.x + ((to.x - from.x) * k * 1.5) / d, from.z + ((to.z - from.z) * k * 1.5) / d);
+      if (clear) {
+        pts.push(to);
+        break;
+      }
+    }
+  }
+  return pts.length >= 2 ? pts : null;
+}
 
 /** The promenade round the fountain, inside the ring of stalls (stalls sit at 0.76 of the radius, the fountain fills under 0.25). */
 function plazaRing(layout: Walkable): Point[] {
@@ -61,8 +128,11 @@ function plazaRing(layout: Walkable): Point[] {
 }
 
 /** Creatures walking the town's streets (and the square), at most `count`. Streets are the layout's own road segments. */
-export function planAnimals(layout: Walkable, count: number): Animal[] {
+export function planAnimals(layout: Walkable, count: number, opts: { roam?: boolean } = {}): Animal[] {
   if (count <= 0) return [];
+  // Free roaming needs the town's extent; without it (or in a bare test layout) animals keep to the streets.
+  const roam = opts.roam && layout.bounds ? { blocked: obstacleIndex(layout), halfW: layout.bounds.width / 2 - 6, halfD: layout.bounds.depth / 2 - 6 } : null;
+  const square = layout.landmarks.find((l) => l.kind === "square") ?? null;
   const paths: Point[][] = layout.roads.map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
   const ring = plazaRing(layout);
   if (ring.length) paths.push(ring);
@@ -71,9 +141,17 @@ export function planAnimals(layout: Walkable, count: number): Animal[] {
   for (let i = 0; i < count; i++) {
     const id = `animal:${i}`;
     const rng = mulberry32(hash32(id));
+    const coatPick = COATS[Math.floor(rng() * COATS.length)];
+    // Four in five wander freely over lawns and squares; the rest keep to the streets so the roads are never empty.
+    const wild = roam && i % 5 !== 0 ? roamPath(rng, roam.blocked, roam.halfW, roam.halfD, square) : null;
+    if (wild) {
+      const { cumulative, length } = measure(wild);
+      out.push({ id, path: wild, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: 0, scale: coatPick.scale, color: coatPick.color, species: coatPick.species });
+      continue;
+    }
     // The square gets its share; the rest spread across the streets.
     const path = ring.length && i % 12 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
-    const coat = COATS[Math.floor(rng() * COATS.length)];
+    const coat = coatPick;
     const { cumulative, length } = measure(path);
     out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2 * (path === ring ? 0.2 : 1), scale: coat.scale, color: coat.color, species: coat.species });
   }

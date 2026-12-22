@@ -131,3 +131,29 @@ describe("dependency arcs", () => {
     expect(spread(items, 500)).toEqual(items);
   });
 });
+
+describe("free-roaming animals", () => {
+  const lots = layout.lots;
+  const inLot = (x: number, z: number) =>
+    lots.some((l) => {
+      const dx = x - l.x;
+      const dz = z - l.z;
+      const c = Math.cos(l.rotationY);
+      const s = Math.sin(l.rotationY);
+      return Math.abs(dx * c - dz * s) < l.width / 2 && Math.abs(dx * s + dz * c) < l.length / 2;
+    });
+  it("are deterministic, and most leave the roads", () => {
+    const a = planAnimals(layout, 40, { roam: true });
+    expect(planAnimals(layout, 40, { roam: true })).toEqual(a);
+    expect(a.length).toBe(40);
+    const onRoad = new Set(layout.roads.flatMap((r) => r.points.map((p) => `${p.x},${p.z}`)));
+    const off = a.filter((x) => !x.path.some((p) => onRoad.has(`${p.x},${p.z}`)));
+    expect(off.length).toBeGreaterThan(20);
+  });
+  it("never walk through a house", () => {
+    for (const animal of planAnimals(layout, 40, { roam: true })) for (let t = 0; t < 600; t += 1.3) {
+      const p = animalPose(animal, t);
+      expect(inLot(p.x, p.z)).toBe(false);
+    }
+  });
+});

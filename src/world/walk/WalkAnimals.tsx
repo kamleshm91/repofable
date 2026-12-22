@@ -11,13 +11,13 @@ import { QUALITY_SETTINGS } from "../quality";
 import { loadGeometry } from "./glbKit";
 import { Herd, SPECIES } from "./herd";
 
-/** Sheep, dogs, cats, hens and townspeople on the streets. Routes come from `planAnimals`, so the same repo always has the same creatures. */
+/** Sheep, dogs, cats, hens and townspeople on the streets and anywhere open. Routes come from `planAnimals`, so the same repo always has the same creatures. */
 export function WalkAnimals({ layout }: { layout: LayoutModel }) {
   const count = useWorldStore((s) => QUALITY_SETTINGS[s.quality].animals);
   const reduced = useWorldStore((s) => s.reducedMotion);
   const folk = useWorldStore((s) => QUALITY_SETTINGS[s.quality].villagers);
   // Animals and townspeople share one herd: same routes, same batching.
-  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count), ...planVillagers(layout, populationFor(layout.lots.length, folk))]), [layout, count, folk, reduced]);
+  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...planVillagers(layout, populationFor(layout.lots.length, folk))]), [layout, count, folk, reduced]);
   const [ready, setReady] = useState(false);
   const root = useRef<Group>(null);
   const herd = useMemo(() => new Herd(), []);
