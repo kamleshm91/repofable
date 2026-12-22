@@ -4,7 +4,8 @@ import type { Footprint } from "../stream/collision";
 import type { CollisionWorld } from "../stream/collision";
 import type { DoorSpot } from "./buildingKit";
 import { nearestSeat, type Seat } from "./bench";
-import { dismount, mountTrike, ride, deliver } from "./ride";
+import { dismount, mountVehicle, ride, deliver, type MountPick } from "./ride";
+import { fleetHandle } from "./vehicles/Fleet";
 import { PLAYER_SCALE, walkState } from "./state";
 import type { Stage } from "./walkInterior";
 
@@ -36,14 +37,31 @@ export const SIT_REACH = 2.2 * PLAYER_SCALE;
 /** How close to the parked tricycle the courier must be to climb on. */
 export const MOUNT_REACH = 3.2 * PLAYER_SCALE;
 
-export type Target = { kind: "mount"; label: string } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
+export type Target = { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
+
+const KIND_NAME: Record<string, string> = { "market-trike": "market trike", "donkey-cart": "donkey cart", "horse-wagon": "horse wagon", stagecoach: "stagecoach", handcart: "handcart", bicycle: "bicycle", scooter: "scooter" };
+
+/** The closest rideable vehicle within reach of a point, from the courier's own, the ones left standing and the street's. */
+function nearestMount(x: number, z: number): { d: number; label: string; pick: MountPick } | null {
+  let best: { d: number; label: string; pick: MountPick } | null = null;
+  const consider = (d: number, label: string, pick: MountPick) => {
+    if (!best || d < best.d) best = { d, label, pick };
+  };
+  const name = (kind: string, id: string) => (id === "courier" ? "the delivery trike" : `the ${KIND_NAME[kind] ?? kind}`);
+  consider(Math.hypot(ride.parked.x - x, ride.parked.z - z), `Ride ${name(ride.cur.kind, ride.cur.id)}`, { from: "cur" });
+  ride.stash.forEach((v, index) => consider(Math.hypot(v.x - x, v.z - z), `Ride ${name(v.kind, v.id)}`, { from: "stash", index }));
+  const f = fleetHandle.current?.nearest(x, z, MOUNT_REACH * 1.5);
+  if (f) consider(Math.hypot(f.x - x, f.z - z), `Ride the ${KIND_NAME[f.kind] ?? f.kind}`, { from: "fleet", ...f });
+  const b = best as { d: number; label: string; pick: MountPick } | null;
+  return b && b.d < (b.pick.from === "fleet" ? MOUNT_REACH * 1.5 : MOUNT_REACH) ? b : null;
+}
 
 /** The nearest thing the courier can use right now, or null. */
 export function nearestTarget(): Target | null {
   const { x, z } = walkState;
   const st = useWorldStore.getState().walk;
   if (st.entering) return null;
-  if (ride.on) return { kind: "dismount", label: "Hop off the trike" };
+  if (ride.on) return { kind: "dismount", label: "Hop off" };
   if (world.seated) return { kind: "stand", label: "Stand up" };
   if (st.inside && world.stage) {
     let best: Target | null = null;
@@ -68,9 +86,11 @@ export function nearestTarget(): Target | null {
       best = { kind: "door", fileId: d.fileId, label: `Enter ${world.names.get(d.fileId) ?? "building"}` };
     }
   }
-  // The parked tricycle wins when it is nearer than any door or bench.
-  const dTrike = Math.hypot(ride.parked.x - x, ride.parked.z - z);
-  if (dTrike < MOUNT_REACH && dTrike < bd && !useWorldStore.getState().walk.inside) return { kind: "mount", label: "Ride the delivery trike" };
+  // Any vehicle in reach can be ridden: the courier's own, ones left standing earlier, and traffic or parked set dressing on the street.
+  if (!useWorldStore.getState().walk.inside) {
+    const pick = nearestMount(x, z);
+    if (pick && pick.d < bd) return { kind: "mount", label: pick.label, pick: pick.pick };
+  }
   const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
   if (seat) return { kind: "sit", seat, label: "Sit on the bench" };
   return best;
@@ -88,7 +108,7 @@ export function interact() {
   const t = nearestTarget();
   if (!t) return;
   const s = useWorldStore.getState();
-  if (t.kind === "mount") mountTrike();
+  if (t.kind === "mount") mountVehicle(t.pick, (id) => fleetHandle.current?.claim(id));
   else if (t.kind === "dismount") dismount("manual");
   else if (t.kind === "sit") sitOn(t.seat);
   else if (t.kind === "stand") standUp();

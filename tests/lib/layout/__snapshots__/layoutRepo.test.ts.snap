@@ -1,18 +1,18 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`snapshots > capped repo layout hash 1`] = `"f1c46e432de0e8f2a48d61c4b67b6edc6fabb14b"`;
+exports[`snapshots > capped repo layout hash 1`] = `"173d14a8f987155ba6a6eba46c7a873b40d885bb"`;
 
-exports[`snapshots > large repo layout hash 1`] = `"6377151f7f858a93fa83536cebbc46ad325df85e"`;
+exports[`snapshots > large repo layout hash 1`] = `"8679eafadb68797dd28757a2e8ef67b8c89ae9e5"`;
 
-exports[`snapshots > medium repo layout hash 1`] = `"655d0a1ed79c29c899db42bfa9eb804dea16adf1"`;
+exports[`snapshots > medium repo layout hash 1`] = `"7d1068c5e81e092662b8ec5d504f1ed028722d8b"`;
 
 exports[`snapshots > small repo layout (full JSON) 1`] = `
 "{
   "schemaVersion": 1,
   "repoId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
   "bounds": {
-    "width": 101.97,
-    "depth": 76.478
+    "width": 169.636,
+    "depth": 127.227
   },
   "districts": [
     {
@@ -21,8 +21,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "level": 0,
       "x": 0,
       "z": 0,
-      "width": 101.97,
-      "length": 76.478,
+      "width": 169.636,
+      "length": 127.227,
       "tint": 0.5043428998906165,
       "label": "todo"
     },
@@ -30,10 +30,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
       "path": "src",
       "level": 1,
-      "x": -8.367,
+      "x": -12.619,
       "z": 0,
-      "width": 77.237,
-      "length": 68.478,
+      "width": 130.398,
+      "length": 113.227,
       "tint": 0.8251477351877838,
       "label": "src"
     },
@@ -41,10 +41,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
       "path": "src/lib",
       "level": 2,
-      "x": 20.737,
+      "x": 31.127,
       "z": 0,
-      "width": 13.029,
-      "length": 62.478,
+      "width": 32.905,
+      "length": 103.227,
       "tint": 0.34029249497689307,
       "label": "lib"
     }
@@ -53,10 +53,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:README.md",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:/",
-      "x": 42.619,
-      "z": -16.467,
-      "width": 5.733,
-      "length": 7.061,
+      "x": 72.199,
+      "z": -27.387,
+      "width": 8.238,
+      "length": 10.146,
       "height": 3,
       "rotationY": 3.142,
       "style": {
@@ -72,10 +72,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:package.json",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:/",
-      "x": 42.619,
-      "z": 17.272,
-      "width": 5.733,
-      "length": 6.483,
+      "x": 72.199,
+      "z": 28.726,
+      "width": 8.238,
+      "length": 9.315,
       "height": 3,
       "rotationY": 0,
       "style": {
@@ -91,8 +91,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/App.tsx",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
-      "x": -15.223,
-      "z": 23.642,
+      "x": -30.1,
+      "z": 39.313,
       "width": 10.362,
       "length": 10.126,
       "height": 6,
@@ -110,8 +110,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/app.test.ts",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
-      "x": 0.629,
-      "z": 23.642,
+      "x": -6.421,
+      "z": 39.313,
       "width": 8.819,
       "length": 8.897,
       "height": 3,
@@ -129,10 +129,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/generated.ts",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
-      "x": -17.881,
-      "z": -7.097,
-      "width": 40.221,
-      "length": 38.989,
+      "x": -34.071,
+      "z": -11.801,
+      "width": 38.989,
+      "length": 40.221,
       "height": 18,
       "rotationY": 3.142,
       "style": {
@@ -148,8 +148,8 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/index.ts",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/",
-      "x": -33.733,
-      "z": 23.642,
+      "x": -57.751,
+      "z": 39.313,
       "width": 11.306,
       "length": 10.714,
       "height": 6,
@@ -158,7 +158,7 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
         "archetype": "hall",
         "roofStyle": "dome",
         "wallColor": "#fbe59a",
-        "roofColor": "#2f6fd0",
+        "roofColor": "#1fa39a",
         "accentColor": "#8a3f9e",
         "floors": 2,
         "seed": 3496291609
@@ -167,10 +167,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/Zeta.js",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
-      "x": 20.737,
-      "z": 0.125,
-      "width": 5.529,
-      "length": 5.558,
+      "x": 31.127,
+      "z": 0.206,
+      "width": 8.596,
+      "length": 8.64,
       "height": 3,
       "rotationY": 0,
       "style": {
@@ -186,16 +186,16 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/alpha.js",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
-      "x": 20.737,
-      "z": 19.053,
-      "width": 5.529,
-      "length": 6.046,
+      "x": 31.127,
+      "z": 31.508,
+      "width": 8.204,
+      "length": 8.971,
       "height": 3,
       "rotationY": 0,
       "style": {
         "archetype": "cottage",
         "roofStyle": "gable",
-        "wallColor": "#f8cba8",
+        "wallColor": "#e0cff2",
         "roofColor": "#d2562f",
         "accentColor": "#1fa39a",
         "floors": 1,
@@ -205,10 +205,10 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
     {
       "fileId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/util.py",
       "folderId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/",
-      "x": 20.737,
-      "z": -18.928,
-      "width": 5.529,
-      "length": 6.519,
+      "x": 31.127,
+      "z": -31.302,
+      "width": 7.969,
+      "length": 9.396,
       "height": 3,
       "rotationY": 3.142,
       "style": {
@@ -228,44 +228,44 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "kind": "street",
       "points": [
         {
-          "x": 34.252,
-          "z": -38.239
+          "x": 59.58,
+          "z": -63.613
         },
         {
-          "x": 34.252,
-          "z": 38.239
+          "x": 59.58,
+          "z": 63.613
         }
       ],
-      "width": 8
+      "width": 14
     },
     {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/lib/#street-west",
       "kind": "street",
       "points": [
         {
-          "x": 11.223,
-          "z": -34.239
+          "x": 9.675,
+          "z": -56.613
         },
         {
-          "x": 11.223,
-          "z": 34.239
+          "x": 9.675,
+          "z": 56.613
         }
       ],
-      "width": 6
+      "width": 10
     }
   ],
   "landmarks": [
     {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:square",
       "kind": "square",
-      "x": 10,
+      "x": 4,
       "z": 0
     },
     {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:town_hall",
       "kind": "town_hall",
-      "x": -33.733,
-      "z": 23.642,
+      "x": -57.751,
+      "z": 39.313,
       "refId": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/index.ts"
     }
   ],
@@ -273,4 +273,4 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
 }"
 `;
 
-exports[`snapshots > tiny repo layout hash 1`] = `"85799af93795c9ead6ee80b8892f9b448016d498"`;
+exports[`snapshots > tiny repo layout hash 1`] = `"7034691da9dde6089512b536633d64c1d2884ec2"`;

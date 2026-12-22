@@ -10,7 +10,7 @@ import { dustQueue } from "./Dust";
 import { MOUSE_SENS, PITCH_DEFAULT, clampPitch, clampZoom, rigHeights } from "./cameraRig";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
 import { playBell, playCreak, playStep } from "./sound";
-import { TRIKE, autoDismount, stepRide } from "@/lib/vehicles";
+import { autoDismount, rideSpecFor, stepRide } from "@/lib/vehicles";
 import { isOnIsland } from "../island";
 import { ride, dismount } from "./ride";
 import { cutaway } from "./glbKit";
@@ -193,8 +193,9 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     if (riding) {
       // Tricycle: W and S pedal and brake, A and D steer a real arc, Shift pushes to the top speed (sections V2 of the brief).
       const s0 = ride.state;
-      const next = stepRide(s0, { throttle: intent.iz, turn: intent.ix, boost: intent.run }, dt);
-      const moved = resolveMove(world, island, s0.x, s0.z, next.x - s0.x, next.z - s0.z, TRIKE.radius);
+      const spec = rideSpecFor(ride.cur.kind);
+      const next = stepRide(s0, { throttle: intent.iz, turn: intent.ix, boost: intent.run }, dt, spec);
+      const moved = resolveMove(world, island, s0.x, s0.z, next.x - s0.x, next.z - s0.z, spec.radius);
       // A wall or hedge takes most of the speed (a bump), and the tricycle slides along it.
       if (moved.blocked) next.v *= 0.35;
       next.x = moved.x;
@@ -212,12 +213,12 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       rideDust.current += Math.abs(next.v) * dt;
       if (rideDust.current > 3 && Math.abs(next.v) > 3) {
         rideDust.current = 0;
-        dustQueue.push({ x: next.x - Math.sin(next.heading) * 2.4, z: next.z - Math.cos(next.heading) * 2.4, big: Math.abs(next.v) > TRIKE.cruise });
+        dustQueue.push({ x: next.x - Math.sin(next.heading) * 2.4, z: next.z - Math.cos(next.heading) * 2.4, big: Math.abs(next.v) > spec.cruise });
       }
       creakT.current += dt;
       if (creakT.current > 0.9 && Math.abs(next.v) > 5) {
         creakT.current = 0;
-        playCreak(Math.abs(next.v) / TRIKE.boost);
+        playCreak(Math.abs(next.v) / spec.boost);
       }
       // Doors, stairs and water edges stop the ride. A door only counts when approached slowly or head on into a wall.
       let nearDoor = false;
@@ -281,7 +282,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     const aerial = useWorldStore.getState().walk.aerial && !scene.stage;
     // Camera: behind and above, pulled in by walls, a small FOV kick and a gentle sway while running.
     // Riding: the camera swings in behind the tricycle (unless the mouse was just used) and pulls back a little with speed.
-    rideCam.current += ((riding ? 1.2 + Math.min(0.35, walkState.speed / TRIKE.boost) * 0.5 : 1) - rideCam.current) * (1 - Math.exp(-3 * dt));
+    rideCam.current += ((riding ? 1.2 + Math.min(0.35, walkState.speed / rideSpecFor(ride.cur.kind).boost) * 0.5 : 1) - rideCam.current) * (1 - Math.exp(-3 * dt));
     if (riding && performance.now() / 1000 - mouseT.current > 1.4) walkState.yaw = turnToward(walkState.yaw, ride.state.heading + Math.PI, 2.4 * dt);
     const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE * (scene.stage ? 1 : zoom.current) * rideCam.current;
     const fx = -Math.sin(walkState.yaw);
@@ -321,7 +322,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
     // No cutaway hole: it carved a visible sphere out of walls. The camera is pulled in by walls instead (cameraClearance).
     cutaway.radius.value = 0;
-    const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0) + (riding ? Math.min(1, walkState.speed / TRIKE.boost) * 10 : 0);
+    const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0) + (riding ? Math.min(1, walkState.speed / rideSpecFor(ride.cur.kind).boost) * 10 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
       camera.updateProjectionMatrix();

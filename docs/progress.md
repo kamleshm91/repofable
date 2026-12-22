@@ -182,3 +182,4 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 | S2 | Painterly ground, soil verges, smooth foliage, plot fences with gates (D-067) | done; review round 1 + garden fill pending |
 | S3 | Facade shader, far-LOD windows, hall clock, island grass (D-068) | done except curtains/glass reflection (Blender) |
 | S4 | Chibi villagers, butterflies/birds/petals, white smoke, plaza string lights (D-069) | done; new animals not added |
+| D-070 | User feedback: roomy streets, one lawn, orderly market, ride any vehicle | done |

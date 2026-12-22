@@ -50,7 +50,8 @@ function slabGeometry(): BufferGeometry {
   const normals = geometry.getAttribute("normal");
   const colors = new Float32Array(normals.count * 3);
   for (let i = 0; i < normals.count; i++) {
-    const shade = normals.getY(i) > 0.5 ? 1 : 0.85;
+    // Sides are not darkened: nested folders stack tiles on tiles, and dark side walls drew thin outlines across the lawns.
+    const shade = normals.getY(i) > 0.5 ? 1 : 0.97;
     colors.set([shade, shade, shade], i * 3);
   }
   geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
@@ -166,13 +167,14 @@ export function Districts({ districts, interactive = true }: { districts: Layout
       dummy.scale.set(d.width, SLAB_THICKNESS, d.length);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      color.set(districtColor(d, parents.has(d.path)));
+      // Walk mode: one continuous lawn. Per-folder tints made nested folders read as overlapping patches (the painted shader supplies the variation).
+      color.set(interactive ? districtColor(d, parents.has(d.path)) : GROUND_COLOR);
       if (nav && !isDistrictInFocus(nav, focus, d.folderId)) color.lerp(FADE, 0.75);
       mesh.setColorAt(i, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [sorted, parents, nav, focus]);
+  }, [sorted, parents, nav, focus, interactive]);
 
   // Clicks on bare ground pick a district by position, because tiles overlap (a parent's rectangle holds its children).
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -203,9 +205,9 @@ export function Plaza({ layout }: { layout: LayoutModel }) {
   const radius = useMemo(() => plazaRadius(layout), [layout]);
   if (!square) return null;
   return (
-    <mesh position={[square.x, 0.02, square.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={DISTRICT_ORDER + 50}>
+    <mesh position={[square.x, 0.02, square.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={DISTRICT_ORDER + 65}>
       <circleGeometry args={[radius, 48]} />
-      <meshToonMaterial gradientMap={toonGradient()} color={PLAZA_COLOR} depthWrite={false} />
+      <meshToonMaterial gradientMap={toonGradient()} color={PLAZA_COLOR} depthWrite={false} transparent opacity={1} />
     </mesh>
   );
 }

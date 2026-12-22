@@ -26,6 +26,18 @@ export const vehicleDebug = {
   disposed: 0,
 };
 
+/** The running town's fleet, so the courier's interaction code can find a vehicle to ride (set by the layer). */
+export const fleetHandle: { current: Fleet | null } = { current: null };
+
+export interface Mountable {
+  id: string;
+  kind: VehicleSpec["kind"];
+  colorway: number;
+  x: number;
+  z: number;
+  heading: number;
+}
+
 interface View {
   rig: Rig;
   live: Live | null;
@@ -48,6 +60,8 @@ export class Fleet {
   private pool = new Map<string, Rig[]>();
   private lastScan = -1;
   private walkers: Pt[] = [];
+  /** Ids the courier has taken: never drawn or simulated again. */
+  private claimed = new Set<string>();
 
   constructor(private plan: VehiclePlan, public cfg: FleetConfig) {
     this.root.name = "vehicles";
@@ -110,6 +124,7 @@ export class Fleet {
     // Moving vehicles: where would each be now? Keep the nearest `maxActive` inside the ring (and a little more once active, so the edge does not flicker).
     const cands: Array<{ spec: VehicleSpec; d: number; l: Live }> = [];
     for (const spec of specs) {
+      if (this.claimed.has(spec.id)) continue;
       const view = this.views.get(spec.id);
       const l = view?.live ?? activate(spec, world, t, this.saved.get(spec.id));
       const d = Math.hypot(l.x - player.x, l.z - player.z);
@@ -132,7 +147,7 @@ export class Fleet {
     }
 
     // Parked set dressing: the nearest ones, drawn static.
-    const near = parked.map((p) => ({ p, d: Math.hypot(p.x - player.x, p.z - player.z) })).filter((c) => c.d < R).sort((a, b) => a.d - b.d).slice(0, this.cfg.maxParked);
+    const near = parked.filter((p) => !this.claimed.has(p.id)).map((p) => ({ p, d: Math.hypot(p.x - player.x, p.z - player.z) })).filter((c) => c.d < R).sort((a, b) => a.d - b.d).slice(0, this.cfg.maxParked);
     const want = new Set(near.map((c) => c.p.id));
     for (const [id, view] of this.views) {
       if (view.parked && !want.has(id)) {
@@ -174,6 +189,33 @@ export class Fleet {
     vehicleDebug.perChunk = per;
     vehicleDebug.list = list.sort((x, y) => x.d - y.d);
     vehicleDebug.pooled = [...this.pool.values()].reduce((s, l) => s + l.length, 0);
+  }
+
+  /** The nearest vehicle on the street (moving or parked) within `reach` of a point, for the courier to climb onto. */
+  nearest(x: number, z: number, reach: number): Mountable | null {
+    let best: Mountable | null = null;
+    let bd = reach;
+    for (const [id, v] of this.views) {
+      const px = v.live?.x ?? v.parked?.x ?? 0;
+      const pz = v.live?.z ?? v.parked?.z ?? 0;
+      const d = Math.hypot(px - x, pz - z);
+      if (d >= bd) continue;
+      const spec = v.live?.spec ?? v.parked;
+      if (!spec) continue;
+      bd = d;
+      best = { id, kind: spec.kind, colorway: spec.colorway % 6, x: px, z: pz, heading: v.live?.heading ?? v.parked?.rotationY ?? 0 };
+    }
+    return best;
+  }
+
+  /** Takes a vehicle off the street: its rig goes back to the pool and the scan skips it from now on. */
+  claim(id: string) {
+    this.claimed.add(id);
+    const view = this.views.get(id);
+    if (!view) return;
+    if (view.live) this.release(view.rig, rigKey(view.live.spec.kind, view.live.spec.colorway % 6, false));
+    else if (view.parked) this.release(view.rig, rigKey(view.parked.kind, view.parked.colorway % 6, true));
+    this.views.delete(id);
   }
 
   /** Positions of live moving vehicles (for the minimap, tests and audits). */

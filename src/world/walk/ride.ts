@@ -1,9 +1,29 @@
-import type { RideState } from "@/lib/vehicles";
+import type { RideState, VehicleKind } from "@/lib/vehicles";
 import { walkState } from "./state";
 
 /** The courier's tricycle: where it stands, whether it is being ridden, and the parcels in its basket. Plain data, written outside React's render. */
+/** A vehicle the courier owns right now: the delivery trike, or anything claimed from the street. */
+export interface OwnedVehicle {
+  /** "courier" for the delivery trike, else the ambient vehicle's id. */
+  id: string;
+  kind: VehicleKind;
+  colorway: number;
+}
+export interface StashedVehicle extends OwnedVehicle {
+  x: number;
+  z: number;
+  heading: number;
+}
+
 export const ride = {
   on: false,
+  /** The vehicle being ridden, or the one waiting at `parked`. Starts as the delivery trike. */
+  cur: { id: "courier", kind: "market-trike", colorway: 0 } as OwnedVehicle,
+  /** Vehicles the courier rode before and left standing where they stopped. */
+  stash: [] as StashedVehicle[],
+  stashVersion: 0,
+  /** Bumped when `cur` changes so the layer rebuilds its rig. */
+  curVersion: 0,
   /** Where the tricycle stands when parked (and the pose it was left in). */
   parked: { x: 0, z: 0, heading: 0 },
   /** Live physics state while riding. */
@@ -19,6 +39,33 @@ export const ride = {
   /** Bumped when parcels change so the basket redraws. */
   parcelVersion: 0,
 };
+
+/** What can be ridden from where the courier stands. */
+export type MountPick =
+  | { from: "cur" }
+  | { from: "stash"; index: number }
+  | { from: "fleet"; id: string; kind: VehicleKind; colorway: number; x: number; z: number; heading: number };
+
+/** Gets on a vehicle: the current one, one left standing earlier, or one claimed from the street (the previous one is left where it stands). */
+export function mountVehicle(pick: MountPick, claim: (id: string) => void = () => undefined): void {
+  if (!ride.on && pick.from !== "cur") {
+    // Leave the vehicle we were with exactly where it stands.
+    ride.stash.push({ ...ride.cur, x: ride.parked.x, z: ride.parked.z, heading: ride.parked.heading });
+    if (pick.from === "stash") {
+      const [v] = ride.stash.splice(pick.index, 1);
+      ride.cur = { id: v.id, kind: v.kind, colorway: v.colorway };
+      ride.parked = { x: v.x, z: v.z, heading: v.heading };
+    } else {
+      claim(pick.id);
+      ride.cur = { id: pick.id, kind: pick.kind, colorway: pick.colorway };
+      ride.parked = { x: pick.x, z: pick.z, heading: pick.heading };
+    }
+    ride.stash = ride.stash.slice(-8);
+    ride.stashVersion++;
+    ride.curVersion++;
+  }
+  mountTrike();
+}
 
 export function mountTrike(): void {
   ride.on = true;

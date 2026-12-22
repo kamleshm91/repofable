@@ -22,7 +22,8 @@ export interface LayoutOptions {
 }
 
 /** Street width by folder depth of the folder whose children it separates. */
-const STREET_WIDTHS = [8, 6, 4.5, 3.5];
+// Roomy streets (was 8/6/4.5/3.5): the courier is 2.4x scale, so old streets left no room for carts, walkers and the trike side by side.
+const STREET_WIDTHS = [14, 10, 8, 6.5];
 export const streetWidth = (depth: number): number => STREET_WIDTHS[Math.min(depth, STREET_WIDTHS.length - 1)];
 
 const ITEM_GAP = 2; // block gap (1) plus a lot margin on both sides (2 x 0.5) around each building
@@ -40,7 +41,7 @@ const BOOST_STEP = 1.5;
 const MAX_BOOST = 16;
 const MIN_LOT_SIDE = 0.05;
 /** Share of its tile a building's footprint covers. The rest is yard, so houses do not touch. */
-export const LOT_FILL = 0.7;
+export const LOT_FILL = 0.62;
 /** No house is drawn smaller than this on a side while its tile can hold it (the smallest footprint side is 4.5). */
 export const MIN_FOOTPRINT_SIDE = 4.5;
 /** A building may grow to fill a roomy tile, but not past this multiple of its intended side. */

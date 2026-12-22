@@ -10,7 +10,7 @@ import { QUALITY_SETTINGS } from "../../quality";
 import { world as scene } from "../interactions";
 import { walkState } from "../state";
 import type { VehiclePlan } from "../vehiclePlan";
-import { Fleet, vehicleDebug } from "./Fleet";
+import { Fleet, fleetHandle, vehicleDebug } from "./Fleet";
 import { disposeVehicleAssets } from "./models";
 
 /** Ambient traffic and parked set dressing. Reads the plan, owns a Fleet, steps it every frame. */
@@ -33,7 +33,11 @@ export function VehicleLayer({ layout, plan, debug }: { layout: LayoutModel; pla
 
   useEffect(() => {
     if (debug) (window as unknown as { __vehicles: unknown }).__vehicles = { debug: vehicleDebug, plan, positions: () => fleet.positions() };
-    return () => fleet.dispose();
+    fleetHandle.current = fleet;
+    return () => {
+      if (fleetHandle.current === fleet) fleetHandle.current = null;
+      fleet.dispose();
+    };
   }, [fleet, plan, debug]);
   useEffect(() => () => disposeVehicleAssets(), []);
 

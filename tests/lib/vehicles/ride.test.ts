@@ -78,3 +78,19 @@ describe("streaming at speed", () => {
     expect(21.6 * fast.lookAhead).toBeLessThan(fast.far);
   });
 });
+
+describe("every vehicle kind is rideable (D-070)", () => {
+  it("has handling for each kind, and lighter vehicles are quicker than carts", async () => {
+    const { KIND_LIST, RIDE_SPECS, stepRide } = await import("@/lib/vehicles");
+    for (const k of KIND_LIST) {
+      const spec = RIDE_SPECS[k];
+      expect(spec.cruise).toBeGreaterThan(0);
+      let s = { x: 0, z: 0, heading: 0, v: 0, steer: 0 };
+      for (let i = 0; i < 400; i++) s = stepRide(s, { throttle: 1, turn: 0, boost: false }, 1 / 60, spec);
+      expect(s.v).toBeCloseTo(spec.cruise, 0);
+      expect(s.z).toBeGreaterThan(10);
+    }
+    expect(RIDE_SPECS.bicycle.cruise).toBeGreaterThan(RIDE_SPECS.handcart.cruise);
+    expect(RIDE_SPECS["horse-wagon"].wheelbase).toBeGreaterThan(RIDE_SPECS.bicycle.wheelbase);
+  });
+});

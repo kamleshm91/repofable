@@ -97,13 +97,13 @@ describe("lot fill", () => {
       const belowMin = sides.filter((s) => s < MIN_FOOTPRINT_SIDE - 1e-6).length;
       expect(belowMin / sides.length).toBeLessThan(0.05);
       const footprint = layout.lots.reduce((sum, l) => sum + l.width * l.length, 0);
-      // Phase 3 measured about 10%. Streets and block margins take the rest.
-      expect(footprint / (layout.bounds.width * layout.bounds.depth)).toBeGreaterThan(0.2);
+      // Roomy streets (D-070) leave roughly 10% of the ground under roofs; the rest is street, lawn and garden.
+      expect(footprint / (layout.bounds.width * layout.bounds.depth)).toBeGreaterThan(0.08);
     }
   });
 
   it("covers about LOT_FILL of the town's lots on average, and stays deterministic", () => {
-    expect(LOT_FILL).toBe(0.7);
+    expect(LOT_FILL).toBe(0.62);
     const a = json(mediumRepo());
     expect(json(mediumRepo())).toBe(a);
   });

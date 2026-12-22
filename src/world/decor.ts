@@ -50,7 +50,7 @@ class Grid<T> {
   }
 }
 
-export const PLAZA_MAX_RADIUS = 16;
+export const PLAZA_MAX_RADIUS = 22;
 
 /**
  * The market square's radius: the clear ground the layout left around the square (it guarantees at least
@@ -107,17 +107,21 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
       props.push({ piece: "lamp", x: plaza.x + Math.cos(a) * (r - 0.3), z: plaza.z + Math.sin(a) * (r - 0.3), rotationY: 0, scale: [3, 3.2, 3], color: WHITE });
     }
     if (r >= 8) {
-      const size = clamp(r * 0.2, 2.2, 3.4);
-      // One stall on each diagonal; a big square gets a pair per diagonal.
-      const offsets = r >= 12 ? [-0.3, 0.3] : [0];
-      for (let q = 0; q < 4; q++) {
-        for (const off of offsets) {
-          const a = (q + 0.5) * (Math.PI / 2) + off;
-          const x = plaza.x + Math.cos(a) * r * 0.76;
-          const z = plaza.z + Math.sin(a) * r * 0.76;
-          // A stall's front (+z) faces the middle of the square.
-          props.push({ piece: "stall", x, z, rotationY: Math.atan2(plaza.x - x, plaza.z - z), scale: [size, size * 0.8, size], color: WHITE });
-        }
+      // An orderly market: stalls evenly spaced on one ring, all facing the fountain, with a clear gap on each street axis so the roads run
+      // straight in. Spacing follows the stall width, so a bigger square just gets more stalls, never crowded ones.
+      const size = clamp(r * 0.17, 2.2, 3.6);
+      const ringR = r * 0.8;
+      const n = Math.max(6, Math.floor((2 * Math.PI * ringR) / (size * 2.2)));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + Math.PI / n;
+        // Skip the street mouths (the four axes), about 3.5 units either side.
+        const axis = Math.abs(((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2));
+        const off = Math.min(axis, Math.PI / 2 - axis) * ringR;
+        if (off < 3.5 + size * 0.5) continue;
+        const x = plaza.x + Math.cos(a) * ringR;
+        const z = plaza.z + Math.sin(a) * ringR;
+        // A stall's front (+z) faces the middle of the square.
+        props.push({ piece: "stall", x, z, rotationY: Math.atan2(plaza.x - x, plaza.z - z), scale: [size, size * 0.8, size], color: WHITE });
       }
     }
   }

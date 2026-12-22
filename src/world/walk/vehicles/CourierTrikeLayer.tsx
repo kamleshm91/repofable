@@ -3,14 +3,14 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry } from "three";
+import { Group, InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry } from "three";
 import { TRIKE } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { pushOut, type CollisionWorld } from "../../stream/collision";
-import { ride } from "../ride";
+import { ride, type OwnedVehicle } from "../ride";
 import { PLAYER_SCALE, walkState } from "../state";
 import { buildCourierTrike, fillBasket } from "./courierTrike";
-import { poseRig } from "./models";
+import { buildRig, poseRig, type Rig } from "./models";
 
 const TRACKS = 160;
 const TRACK_LIFE = 9;
@@ -47,7 +47,25 @@ function parkSpot(collision: CollisionWorld, x: number, z: number): { x: number;
 
 /** The delivery tricycle: parked near the start until ridden, draws the basket with the active parcels, the rider, and tire tracks on the ground. */
 export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; collision: CollisionWorld }) {
-  const rig = useMemo(() => buildCourierTrike(), []);
+  const courierRig = useMemo(() => buildCourierTrike(), []);
+  const holder = useMemo(() => new Group(), []);
+  // Every vehicle the courier owns: the delivery trike plus anything claimed from the street (built once, kept for the session).
+  const rigs = useRef(new Map<string, Rig>());
+  const rigFor = (v: OwnedVehicle, parked: boolean): Rig => {
+    if (v.id === "courier") return courierRig;
+    const key = `${v.id}:${parked ? "p" : "d"}`;
+    let r = rigs.current.get(key);
+    if (!r) {
+      r = buildRig(v.kind, v.colorway, parked);
+      r.root.traverse((o) => {
+        if ("castShadow" in o) o.castShadow = true;
+      });
+      rigs.current.set(key, r);
+      holder.add(r.root);
+    }
+    return r;
+  };
+  const rig = courierRig;
   const mesh = useRef<InstancedMesh>(null);
   const o = useMemo(() => new Object3D(), []);
   const geo = useMemo(() => new PlaneGeometry(0.34, 1.1), []);
@@ -67,27 +85,44 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
     ride.parcels = [...layout.lots].sort((a, b) => Math.hypot(a.x - ox, a.z - oz) - Math.hypot(b.x - ox, b.z - oz) || (a.fileId < b.fileId ? -1 : 1)).slice(0, 3).map((l) => l.fileId);
     ride.parcelVersion++;
     ride.on = false;
+    ride.cur = { id: "courier", kind: "market-trike", colorway: 0 };
+    ride.stash = [];
+    ride.curVersion++;
   }, [layout, collision]);
 
   useEffect(() => () => void geo.dispose(), [geo]);
 
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime;
-    if (shown.current !== ride.parcelVersion && rig.sockets.basket) {
+    if (shown.current !== ride.parcelVersion && courierRig.sockets.basket) {
       shown.current = ride.parcelVersion;
       const colors = ride.parcels.map((id) => layout.lots.find((l) => l.fileId === id)?.style.wallColor ?? "#F6E3C4");
-      fillBasket(rig.sockets.basket, colors);
+      fillBasket(courierRig.sockets.basket, colors);
     }
-    const pose = ride.on ? ride.state : { x: ride.parked.x, z: ride.parked.z, heading: ride.parked.heading, v: 0, steer: 0 };
-    rig.root.position.set(pose.x, 0, pose.z);
-    rig.root.rotation.y = pose.heading;
+    // Hide every rig, then show the ones in use: the current vehicle and those left standing.
+    courierRig.root.visible = false;
+    for (const r of rigs.current.values()) r.root.visible = false;
+    const poseOf = ride.on ? ride.state : { x: ride.parked.x, z: ride.parked.z, heading: ride.parked.heading, v: 0, steer: 0 };
+    const curRig = rigFor(ride.cur, false);
+    curRig.root.visible = true;
+    curRig.root.position.set(poseOf.x, 0, poseOf.z);
+    curRig.root.rotation.y = poseOf.heading;
     // Rider only while riding (the walking courier is drawn by the player).
-    rig.sockets.seat.visible = ride.on;
-    poseRig(rig, ride.on ? ride.odo : 0, ride.on ? pose.v : 0, t, pose.steer, 0);
+    curRig.sockets.seat.visible = ride.on;
+    poseRig(curRig, ride.on ? ride.odo : 0, ride.on ? poseOf.v : 0, t, poseOf.steer, 0);
     // Rolls a little on the turn, and the bell nods when rung.
-    rig.body.rotation.z = ride.on ? -pose.steer * Math.min(1, Math.abs(pose.v) / 10) * 0.25 : 0;
+    curRig.body.rotation.z = ride.on ? -poseOf.steer * Math.min(1, Math.abs(poseOf.v) / 10) * 0.25 : 0;
     const bellAge = performance.now() / 1000 - ride.bell;
-    rig.body.rotation.x = bellAge < 0.25 ? Math.sin(bellAge * 40) * 0.02 * (1 - bellAge / 0.25) : 0;
+    curRig.body.rotation.x = bellAge < 0.25 ? Math.sin(bellAge * 40) * 0.02 * (1 - bellAge / 0.25) : 0;
+    for (const v of ride.stash) {
+      const r = rigFor(v, true);
+      r.root.visible = true;
+      r.sockets.seat.visible = false;
+      r.root.position.set(v.x, 0, v.z);
+      r.root.rotation.y = v.heading;
+      poseRig(r, 0, 0, 0, 0, 0);
+    }
+    const pose = poseOf;
 
     // Tire tracks: two stripes behind the rear wheels, one pair every 1.1 units, fading over TRACK_LIFE seconds.
     const m = mesh.current;
@@ -118,6 +153,7 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
   return (
     <>
       <primitive object={rig.root} />
+      <primitive object={holder} />
       <instancedMesh ref={mesh} args={[geo, mat, TRACKS]} frustumCulled={false} />
     </>
   );
