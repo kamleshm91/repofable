@@ -251,3 +251,6 @@ Output of `planVillage(repo)` in `src/lib/village`. Plain JSON, deterministic. U
 
 ## Town plan (G1)
 `TownPlan`, `RoadEdge`, `TownBlock`, `TownBuilding`, `TownProp`, `Coast` live in `src/lib/town/types.ts` (render-side plan, not part of `RepoModel`). World frame: x east, z south (sea at +z), y up; a door faces (sin rotationY, cos rotationY).
+
+## Town plan additions (P1, D-056 to D-058)
+`TownPlan` (`src/lib/town/types.ts`) now also holds `plazaRow`, `plots: TownPlot[]`, `gardens: GardenItem[]` (kind, zone, rotated rectangle) and `fences: Fence[]` (one chain per plot, gate between the first and last point). `buildTerrainField(plan)` (`heightfield.ts`) returns the stamped heights and the 8-channel splat map. These are plan-side types; the repo model is unchanged.

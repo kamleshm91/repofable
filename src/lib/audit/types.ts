@@ -15,6 +15,8 @@ export interface AuditRoad {
   points: Pt[];
   /** Carriageway width. */
   width: number;
+  /** Drawn as stairs: exempt from the 12 percent slope limit. */
+  stairs?: boolean;
   /** Extra paved width on each side. */
   sidewalk: number;
 }
@@ -63,6 +65,11 @@ export interface AuditWorld {
   aprons?: Array<Obb & { buildingId: string }>;
   /** Sea: z of the waterline at x; nothing but the pier may stand at or beyond it. */
   coast?: { shoreZ: (x: number) => number; margin: number };
+  /** Lots (house + yards), garden pieces, boundary chains and the stamped terrain (P1 checks). */
+  plots?: Array<Obb & { id: string; buildingId: string }>;
+  garden?: Array<Obb & { id: string; kind: string; buildingId: string; plotId: string }>;
+  fences?: Array<{ id: string; plotId: string; thickness: number; pts: Pt[]; gate: { x: number; z: number; width: number } }>;
+  terrain?: { heightAt: (x: number, z: number) => number; dominantAt: (x: number, z: number) => string };
   /** Why a check cannot be run on this world (a legacy world has no water, for instance). */
   notes: string[];
 }
@@ -78,7 +85,12 @@ export type CheckId =
   | "model-scale"
   | "district-buffer"
   | "road-graph"
-  | "door-apron";
+  | "door-apron"
+  | "plot-fit"
+  | "roof-overlap"
+  | "garden"
+  | "fence"
+  | "terrain";
 
 export interface Violation {
   check: CheckId;
@@ -93,5 +105,5 @@ export interface AuditReport {
   counts: Record<CheckId, number>;
   violations: Violation[];
   pass: boolean;
-  stats: { buildings: number; roads: number; props: number; lamps: number; roadMeters: number; maxLampGap: number };
+  stats: { buildings: number; roads: number; props: number; lamps: number; roadMeters: number; maxLampGap: number; plots?: number; garden?: number; fences?: number; stairEdges?: number };
 }

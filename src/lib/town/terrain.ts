@@ -10,8 +10,15 @@ export const SEA_LEVEL = 0;
 export const SLOPE = 0.032; // average rise over run up the hill: about 1.8 degrees, no stairs needed on the boulevard
 export const STAIRS_ABOVE = 0.12; // a road steeper than this becomes stairs
 
+// memoized: the splat painter asks for the same few thousand lattice points millions of times
+const latticeCache = new Map<number, Map<number, number>>();
 function lattice(seed: number, ix: number, iz: number): number {
-  return (hash32(`${seed}:${ix}:${iz}`) % 100_000) / 100_000;
+  let m = latticeCache.get(seed);
+  if (!m) latticeCache.set(seed, (m = new Map()));
+  const k = (ix + 32768) * 65536 + (iz + 32768);
+  let v = m.get(k);
+  if (v === undefined) m.set(k, (v = (hash32(`${seed}:${ix}:${iz}`) % 100_000) / 100_000));
+  return v;
 }
 const fade = (t: number) => t * t * (3 - 2 * t);
 
@@ -34,12 +41,23 @@ export function makeShoreZ(promenadeZ: number, seed: number): (x: number) => num
 }
 
 /** Terrain height in meters. Towns sit on terraces: the height under a block is the average slope plus very low, wide hills. */
-export function makeHeightAt(promenadeZ: number, seed: number): (x: number, z: number) => number {
+export const HILL_SLOPE = 0.17; // extra slope far above the plaza: steeper than STAIRS_ABOVE, so the streets there become stairs
+const HILL_RAMP = 45; // meters over which the slope grows from the base slope to the hill slope
+
+/** Rise (m) of the hill above the plaza line, `d` meters north of it. Slope starts at 0 and grows quadratically, then stays constant. */
+export function hillRise(d: number): number {
+  if (d <= 0) return 0;
+  const k = HILL_SLOPE - SLOPE;
+  return d < HILL_RAMP ? (k * d * d * d) / (3 * HILL_RAMP * HILL_RAMP) : (k * HILL_RAMP) / 3 + k * (d - HILL_RAMP);
+}
+
+/** `plazaZ` is where the hill starts (the market square's center line). */
+export function makeHeightAt(promenadeZ: number, seed: number, plazaZ = -1e9): (x: number, z: number) => number {
   const shoreZ = makeShoreZ(promenadeZ, seed);
   return (x: number, z: number) => {
     const rise = (promenadeZ - z) * SLOPE;
     const hills = (noise2(seed + 3, x / 160, z / 160) - 0.5) * 4;
-    const land = 1.1 + Math.max(0, rise) + hills * Math.min(1, Math.max(0, rise) / 6);
+    const land = 1.1 + Math.max(0, rise) + hillRise(plazaZ - z) + hills * Math.min(1, Math.max(0, rise) / 6);
     // beach: from the promenade level down to the water in a smooth profile, below sea level beyond the waterline
     if (z > promenadeZ) {
       const t = (z - promenadeZ) / Math.max(1, shoreZ(x) - promenadeZ);

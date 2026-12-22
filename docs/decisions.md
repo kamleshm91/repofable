@@ -238,3 +238,17 @@ Consequences: R1 limits (below) are known and logged in docs/progress.md.
 
 **D-050 — River valley carved on lookup; bridges span the banks** · Accepted
 Decision: the baked heightfield (5 m) holds meadow and hills only. `groundHeight` cuts the river valley (3 m steep bank) from the distance to the river center line, so banks stay sharp at any mesh resolution and houses and roads ask the same function the renderer uses. Bridges are 20 m long (`BRIDGE_HALF` 10) so decks start beyond the bank crest; main-street bridges carry the sidewalks.
+
+**D-055 — Creative direction locked; reference board empty** · Accepted
+Decision: sun-warm coastal hillside town, Pixar-grade believable look, golden-hour default (`docs/creative-direction.md`). `docs/reference/` held no images when P0 started, so nothing was compared against pictures; scoring against them waits for the images. `devIndicators: false` hides the Next dev badge (applies after a dev-server restart).
+
+**D-056 — Plots and garden grammar (`src/lib/town/garden.ts`)** · Accepted
+Decision: plot = house + 2 m side yards (`SIDE_GAP` 4) + 4 m setback + 4.5 m back yard (`BACK`); plots are disjoint by construction. Per plot one boundary chain (picket, hedge or stone wall, inset by half its thickness) with a 2 m gate on the door path; zones door / front / side / back; pieces come from Poisson-disk samples and must clear the footprint (+0.15; trees +0.5 roof overhang), the apron + 0.8 m, the path strip, the boundary + 0.6 m and each other. Seeded by building id.
+Consequences: lots are about 40 percent deeper than in G1, so more blocks are needed; block interiors are still empty (below).
+
+**D-057 — One stamped heightfield and splat map (`src/lib/town/heightfield.ts`)** · Accepted
+Decision: 1 m height grid; streets stamp their profile (corridor flat across, 3 m shoulder), plots stamp a terrace (level within -0.5 / +0.9 m of the street in front), plaza flat. 8-channel splat map (road, cobble, grass, dirt, sand, wetSand, rock, moss) at 1 m (coarser above 2.5 M cells), painted from the plan: plaza and sidewalks cobble, carriageways road or cobble, door paths and aprons cobble, beds dirt. No road mesh exists, so no z-fighting or double strips by construction.
+
+**D-058 — Hill: the plaza is a row, not the top; stairs from the steepest 8 m** · Accepted
+Decision: `plazaRow` (about 30 percent of the rows, 1 to 3) leaves rows above it as hillside (slope grows to 17 percent). A street is stairs when ANY 8 m stretch exceeds 12 percent. Fill order runs outward from the plaza row. Audit: every non-stair street stays under 15 percent over 8 m on the STAMPED field; every house pad varies under 0.3 m.
+Consequences: switchbacks, alleys and shared courtyards are NOT built (stairs only); see progress.md.

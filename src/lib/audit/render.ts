@@ -1,5 +1,5 @@
 import { corridor } from "./checks";
-import { obbCorners, pointObbDistance, pointSegment, type Pt } from "./geometry";
+import { obbCorners, pointObbDistance, pointSegment, type Obb, type Pt } from "./geometry";
 import type { AuditReport, AuditWorld } from "./types";
 
 export const CHUNK = 32;
@@ -18,7 +18,7 @@ export function renderDebug(world: AuditWorld, report: AuditReport, maxSide = 24
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const wm = maxX - minX + pad * 2;
   const hm = maxZ - minZ + pad * 2;
-  const px = Math.min(2, maxSide / Math.max(wm, hm)); // pixels per meter
+  const px = Math.min(world.garden ? 6 : 2, maxSide / Math.max(wm, hm)); // pixels per meter
   const width = Math.ceil(wm * px);
   const height = Math.ceil(hm * px);
   const rgba = new Uint8Array(width * height * 4);
@@ -78,6 +78,21 @@ export function renderDebug(world: AuditWorld, report: AuditReport, maxSide = 24
     const co = Math.cos(b.rotationY);
     line({ x: b.x, z: b.z }, { x: b.x + s * (b.l / 2 + 1), z: b.z + co * (b.l / 2 + 1) }, [255, 255, 255]); // door direction
   }
+  const fill = (o: Obb, c: Color) => {
+    const cs = obbCorners(o);
+    const xs = cs.map((p) => toPx(p).x);
+    const ys = cs.map((p) => toPx(p).y);
+    for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) if (pointObbDistance(o, toWorld(x + 0.5, y + 0.5)) === 0) put(x, y, c);
+  };
+  const outline = (o: Obb, c: Color) => {
+    const cs = obbCorners(o);
+    for (let i = 0; i < 4; i++) line(cs[i], cs[(i + 1) % 4], c);
+  };
+  for (const p of world.plots ?? []) outline(p, [255, 255, 255, 70]);
+  const GARDEN_COLOR: Record<string, Color> = { flowerbed: [235, 90, 160], pot: [235, 90, 160], bush: [20, 110, 40], tree: [10, 80, 30, 200], "veg-patch": [140, 100, 50], woodpile: [110, 70, 30], "laundry-line": [240, 240, 240], doormat: [90, 60, 30] };
+  for (const g of world.garden ?? []) fill(g, GARDEN_COLOR[g.kind] ?? [200, 200, 0]);
+  for (const f of world.fences ?? []) for (let i = 1; i < f.pts.length; i++) line(f.pts[i - 1], f.pts[i], [250, 235, 190]);
+  for (const f of world.fences ?? []) disc({ x: f.gate.x, z: f.gate.z }, 0.5, [255, 140, 0]);
   for (const p of world.props) disc(p, p.r, [30, 160, 60]);
   for (const l of world.lamps) disc(l, 0.4, [255, 230, 60]);
   for (const path of world.nav ?? world.roads.map((r) => r.points)) for (let i = 1; i < path.length; i++) line(path[i - 1], path[i], [60, 230, 230]);

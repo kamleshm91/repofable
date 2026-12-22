@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "audit:world": "tsx --tsconfig tsconfig.json scripts/audit-world.ts",
+    "audit:real": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --real",
     "audit:legacy": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --legacy"
   },
   "dependencies": {

@@ -11,11 +11,11 @@ import type { Side, TownBlock } from "./types";
  */
 
 export const SETBACK = 4;
-export const SIDE_GAP = 3;
+export const SIDE_GAP = 4; // 2 m of side yard each side (PLOT.sideYard)
 export const CORNER = 3;
 export const BUFFER = 7;
 export const COURT_MIN = 2; // clear courtyard left in the middle of a block
-const BACK = 3;
+export const BACK = 4.5; // PLOT.backYard
 
 export interface QueueItem {
   id: string; // file id

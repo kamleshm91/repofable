@@ -62,6 +62,35 @@ export interface TownBuilding extends Obb {
   apron: Obb;
 }
 
+/** One lot: the house, 2 m of side yard on each side, the street frontage, the back yard. Plots of one town never overlap. */
+export interface TownPlot extends Obb {
+  id: string;
+  buildingId: string;
+  blockId: string;
+}
+
+export type GardenKind = "flowerbed" | "pot" | "bush" | "tree" | "veg-patch" | "woodpile" | "laundry-line" | "doormat";
+export type GardenZone = "front" | "side" | "back" | "door";
+/** A garden piece; footprint is a rotated rectangle in world space (rotation follows its house). Everything is a socket-free ground prop. */
+export interface GardenItem extends Obb {
+  id: string;
+  kind: GardenKind;
+  zone: GardenZone;
+  buildingId: string;
+  plotId: string;
+}
+
+export type FenceStyle = "picket" | "hedge" | "stone-wall";
+/** The boundary of one plot as one chain: it starts at the left gate post, runs round the plot, ends at the right gate post. The gate sits between the posts, on the door path. */
+export interface Fence {
+  id: string;
+  plotId: string;
+  style: FenceStyle;
+  thickness: number;
+  pts: Pt[];
+  gate: { x: number; z: number; width: number; rotationY: number };
+}
+
 export interface TownProp {
   id: string;
   kind: "lamp" | "signpost" | "gate-arch" | "hedge";
@@ -98,6 +127,8 @@ export interface TownPlan {
   seed: number;
   cols: number;
   rows: number;
+  /** Row of blocks that holds the market square; the rows above it are the hill. */
+  plazaRow: number;
   nodes: RoadNode[];
   edges: RoadEdge[];
   /** Door paths: kept apart from the street graph, each ends on a street. */
@@ -105,6 +136,9 @@ export interface TownPlan {
   blocks: TownBlock[];
   plaza: { x0: number; z0: number; x1: number; z1: number; cx: number; cz: number };
   buildings: TownBuilding[];
+  plots: TownPlot[];
+  gardens: GardenItem[];
+  fences: Fence[];
   props: TownProp[];
   districts: TownDistrict[];
   coast: Coast;

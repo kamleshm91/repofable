@@ -2,10 +2,11 @@ import { hash32, round3 } from "../layout/random";
 import { pickEntryPoint } from "../layout/entry";
 import { compareStrings } from "../layout/sort";
 import { classifyFile } from "../village/classify";
-import { APRON, newFill, placeBlock, tryPlace, type BlockFill, type QueueItem } from "./fill";
+import { makeGarden } from "./garden";
+import { APRON, BACK, SETBACK, newFill, placeBlock, tryPlace, type BlockFill, type QueueItem } from "./fill";
 import { BLOCK_H, BLOCK_W, buildSkeleton, corridorHalf, type Skeleton } from "./skeleton";
 import { BEACH_DEPTH, makeHeightAt, makeShoreZ } from "./terrain";
-import type { Side, TownBuilding, TownDistrict, TownPlan, TownProp } from "./types";
+import type { Fence, GardenItem, Side, TownBuilding, TownDistrict, TownPlan, TownPlot, TownProp } from "./types";
 import type { FileNode, FolderNode, RepoModel } from "@/types";
 
 /*
@@ -18,7 +19,7 @@ import type { FileNode, FolderNode, RepoModel } from "@/types";
 export const ROOT = "(root)";
 const DOC_EXT = new Set(["md", "mdx", "txt", "rst"]);
 const BIG_DISTRICT = 12; // a district this big starts on a fresh block instead of sharing one
-const LAMP_SPACING = 13.5;
+const LAMP_SPACING = 12.5;
 const LAMP_MARGIN = 8;
 export const DOOR_PATH_WIDTH = 1.5;
 
@@ -40,6 +41,9 @@ function walk(folder: FolderNode, district: string | null, out: Raw[], entryId: 
 
 const isDoc = (r: Raw) => r.district === ROOT && r.node.kind === "file" && DOC_EXT.has(r.node.ext);
 
+/** About a third of the rows lie above the plaza: the hill. */
+export const plazaRowFor = (rows: number): number => Math.min(3, Math.max(1, Math.round(rows * 0.3)));
+
 function sizeFor(count: number): { cols: number; rows: number } {
   const cells = Math.ceil(count / 30) + 1;
   const rows = Math.max(2, Math.ceil(Math.sqrt(cells / 1.3)));
@@ -54,8 +58,8 @@ interface Attempt {
   dropped: string[];
 }
 
-function attempt(items: QueueItem[], docs: QueueItem[], cols: number, rows: number, heightAt: (x: number, z: number) => number): Attempt {
-  const sk = buildSkeleton(cols, rows, heightAt);
+function attempt(items: QueueItem[], docs: QueueItem[], cols: number, rows: number, heightAt: (x: number, z: number) => number, plazaRow: number): Attempt {
+  const sk = buildSkeleton(cols, rows, heightAt, plazaRow);
   const half = cols / 2;
   const fills = new Map<string, BlockFill>();
   for (const b of sk.blocks) if (b.kind === "plots") fills.set(b.id, newFill(b));
@@ -74,10 +78,12 @@ function attempt(items: QueueItem[], docs: QueueItem[], cols: number, rows: numb
   // two halves of the town, each filled in a serpentine: consecutive blocks are always neighbours
   const seq = (west: boolean) => {
     const out: string[] = [];
-    for (let r = 0; r < rows; r++) {
+    // rows are visited by distance from the plaza (south first on ties), so the town grows outward from the square
+    const order = Array.from({ length: rows }, (_, r) => r).sort((a, b) => Math.abs(a - plazaRow) - Math.abs(b - plazaRow) || b - a);
+    for (const [k, r] of order.entries()) {
       const cs: number[] = [];
       for (let k = 0; k < half; k++) cs.push(west ? -1 - k : k);
-      if (r % 2 === 1) cs.reverse();
+      if (k % 2 === 1) cs.reverse();
       for (const c of cs) {
         const b = sk.blocks.find((x) => x.col === c && x.row === r)!;
         if (b.kind === "plots") out.push(b.id);
@@ -144,15 +150,24 @@ export function planTown(repo: RepoModel): TownPlan {
   rest.sort((a, b) => (a.district === ROOT ? 0 : 1) - (b.district === ROOT ? 0 : 1));
 
   let { cols, rows } = sizeFor(rest.length + docs.length);
-  let promenadeZ = buildSkeleton(cols, rows, () => 0).zs[rows];
-  let result = attempt(rest, docs, cols, rows, makeHeightAt(promenadeZ, seed));
+  rows = Math.max(3, rows);
+  // the terrain depends on where the plaza row and the promenade fall, so a trial skeleton (flat) gives those two lines first
+  const terrainFor = (c: number, r: number) => {
+    const plazaRow = plazaRowFor(r);
+    const trial = buildSkeleton(c, r, () => 0, plazaRow);
+    const promenadeZ = trial.zs[r];
+    const plazaZ = (trial.zs[plazaRow] + trial.zs[plazaRow + 1]) / 2;
+    return { plazaRow, promenadeZ, plazaZ, heightAt: makeHeightAt(promenadeZ, seed, plazaZ) };
+  };
+  let t = terrainFor(cols, rows);
+  let result = attempt(rest, docs, cols, rows, t.heightAt, t.plazaRow);
   for (let guard = 0; result.leftover.length && guard < 40; guard++) {
     if (guard % 2 === 0) cols += 2;
     else rows += 1;
-    promenadeZ = buildSkeleton(cols, rows, () => 0).zs[rows];
-    result = attempt(rest, docs, cols, rows, makeHeightAt(promenadeZ, seed));
+    t = terrainFor(cols, rows);
+    result = attempt(rest, docs, cols, rows, t.heightAt, t.plazaRow);
   }
-  const heightAt = makeHeightAt(promenadeZ, seed);
+  const { promenadeZ, heightAt, plazaRow } = t;
   const shoreZ = makeShoreZ(promenadeZ, seed);
   const { sk, fills } = result;
 
@@ -165,6 +180,9 @@ export function planTown(repo: RepoModel): TownPlan {
     buildings.push({ ...b, door, apron });
     doorPaths.push({ id: `path:${b.id}`, buildingId: b.id, from: door, to: { x: roadX, z: roadZ }, width: DOOR_PATH_WIDTH });
   };
+  const plots: TownPlot[] = [];
+  const gardens: GardenItem[] = [];
+  const fences: Fence[] = [];
   const districtBlocks = new Map<string, string[]>();
   for (const b of sk.blocks) {
     const f = fills.get(b.id);
@@ -177,6 +195,23 @@ export function planTown(repo: RepoModel): TownPlan {
         { id: p.slot.item.id, fileId: p.slot.item.id, folderId: p.slot.item.folderId, district: p.slot.item.district, blockId: b.id, side: p.slot.side, cls: s.cls, height: s.height, storeys: s.storeys, seed: s.seed, x: p.x, z: p.z, w: s.w, l: s.l, rotationY: p.rotationY },
         p.frontX, p.frontZ, p.outX, p.outZ, p.roadX, p.roadZ,
       );
+      // the plot: frontage and depth come from the slot; its center lies between the street edge and the back fence
+      const house = buildings[buildings.length - 1];
+      const vc = (SETBACK - BACK) / 2;
+      const plot: TownPlot = {
+        id: `plot:${house.id}`,
+        buildingId: house.id,
+        blockId: b.id,
+        x: round3(house.x + Math.sin(house.rotationY) * vc),
+        z: round3(house.z + Math.cos(house.rotationY) * vc),
+        w: p.slot.frontage,
+        l: p.slot.depth,
+        rotationY: house.rotationY,
+      };
+      plots.push(plot);
+      const g = makeGarden(house, plot);
+      gardens.push(...g.items);
+      fences.push(g.fence);
     }
   }
 
@@ -251,12 +286,16 @@ export function planTown(repo: RepoModel): TownPlan {
     seed,
     cols,
     rows,
+    plazaRow,
     nodes: sk.nodes,
     edges: sk.edges,
     doorPaths,
     blocks: sk.blocks,
     plaza: sk.plaza,
     buildings,
+    plots,
+    gardens,
+    fences,
     props,
     districts,
     coast,

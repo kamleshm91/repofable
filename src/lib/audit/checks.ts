@@ -1,5 +1,6 @@
 import { BUILDING_CLASSES, LAMP, PLOT, inRange, type BuildingClass } from "../scale/bible";
 import { modelViolations } from "./modelScale";
+import { p1Violations } from "./p1checks";
 import {
   SpatialHash,
   obbOverlap,
@@ -27,6 +28,11 @@ const CHECKS: CheckId[] = [
   "district-buffer",
   "road-graph",
   "door-apron",
+  "plot-fit",
+  "roof-overlap",
+  "garden",
+  "fence",
+  "terrain",
 ];
 /** The root district (the plaza ring) has no neighbour buffer to audit. */
 export const ROOT_DISTRICT = "(root)";
@@ -297,6 +303,8 @@ export function runAudit(world: AuditWorld): AuditReport {
     for (const road of world.roads) for (const p of road.points) if (wet(p.x, p.z)) add({ check: "in-water", a: road.id, x: p.x, z: p.z, detail: `${road.kind} runs into the sea` });
   }
 
+  for (const v of p1Violations(world)) add(v);
+
   const counts = Object.fromEntries(CHECKS.map((c) => [c, 0])) as Record<CheckId, number>;
   for (const v of violations) counts[v.check]++;
   return {
@@ -304,12 +312,12 @@ export function runAudit(world: AuditWorld): AuditReport {
     counts,
     violations,
     pass: violations.length === 0,
-    stats: { buildings: world.buildings.length, roads: world.roads.length, props: world.props.length, lamps: world.lamps.length, roadMeters: Math.round(roadMeters), maxLampGap: Math.round(maxLampGap * 10) / 10 },
+    stats: { buildings: world.buildings.length, roads: world.roads.length, props: world.props.length, lamps: world.lamps.length, roadMeters: Math.round(roadMeters), maxLampGap: Math.round(maxLampGap * 10) / 10, plots: world.plots?.length, garden: world.garden?.length, fences: world.fences?.length, stairEdges: world.roads.filter((r) => r.stairs).length },
   };
 }
 
 export function formatReport(r: AuditReport, show = 3): string {
-  const lines = [`${r.pass ? "PASS" : "FAIL"}  ${r.label}  (${r.stats.buildings} buildings, ${r.stats.roads} roads, ${r.stats.roadMeters} m of road, ${r.stats.lamps} lamps, max lamp gap ${r.stats.maxLampGap} m)`];
+  const lines = [`${r.pass ? "PASS" : "FAIL"}  ${r.label}  (${r.stats.buildings} buildings, ${r.stats.roads} roads, ${r.stats.roadMeters} m of road, ${r.stats.lamps} lamps, max lamp gap ${r.stats.maxLampGap} m${r.stats.plots !== undefined ? `, ${r.stats.plots} plots, ${r.stats.garden} garden pieces, ${r.stats.fences} boundaries, ${r.stats.stairEdges} stair streets` : ""})`];
   for (const c of CHECKS) {
     lines.push(`  ${r.counts[c] === 0 ? "ok  " : "FAIL"} ${c.padEnd(18)} ${r.counts[c]}`);
     for (const v of r.violations.filter((x) => x.check === c).slice(0, show)) lines.push(`         ${v.a}${v.b ? " / " + v.b : ""}: ${v.detail}`);

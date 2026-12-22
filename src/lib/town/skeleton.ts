@@ -29,6 +29,7 @@ export const corridorHalf = (s: RoadSpec): number => s.width / 2 + s.sidewalk;
 export interface Skeleton {
   cols: number;
   rows: number;
+  plazaRow: number;
   /** Street center lines: vertical streets by index j = -cols/2 .. cols/2, horizontal streets by i = 0 .. rows. */
   xs: number[];
   zs: number[];
@@ -43,7 +44,8 @@ export interface Skeleton {
 const vClass = (j: number, cols: number): RoadSpec => (j === 0 ? SPEC.boulevard : Math.abs(j) === cols / 2 ? SPEC.ring : Math.abs(j) % 3 === 0 ? SPEC.arterial : SPEC.lane);
 const hClass = (i: number, rows: number): RoadSpec => (i === rows ? SPEC.promenade : i === 0 ? SPEC.ring : i % 3 === 0 ? SPEC.arterial : SPEC.lane);
 
-export function buildSkeleton(cols: number, rows: number, heightAt: (x: number, z: number) => number): Skeleton {
+/** `plazaRow` is the row of blocks that holds the market square; rows above it climb the hill, rows below run down to the beach. */
+export function buildSkeleton(cols: number, rows: number, heightAt: (x: number, z: number) => number, plazaRow = 0): Skeleton {
   const half = cols / 2;
   const vSpec: RoadSpec[] = [];
   for (let j = -half; j <= half; j++) vSpec.push(vClass(j, cols));
@@ -70,13 +72,18 @@ export function buildSkeleton(cols: number, rows: number, heightAt: (x: number, 
     const A = nodeAt.get(a)!;
     const B = nodeAt.get(b)!;
     const len = Math.hypot(B.x - A.x, B.z - A.z);
-    const slope = Math.abs(heightAt(B.x, B.z) - heightAt(A.x, A.z)) / len;
+    // steepest 8 m stretch along the edge: one steep part makes the whole street stairs (D-056)
+    let slope = 0;
+    for (let t = 0; t + 8 <= len + 1e-6; t += 4) {
+      const p = (d: number) => heightAt(A.x + ((B.x - A.x) * d) / len, A.z + ((B.z - A.z) * d) / len);
+      slope = Math.max(slope, Math.abs(p(t + 8) - p(t)) / 8);
+    }
     edges.push({ id, cls, a, b, pa: { x: A.x, z: A.z }, pb: { x: B.x, z: B.z }, width: spec.width, sidewalk: spec.sidewalk, stairs: slope > STAIRS_ABOVE, slope: round3(slope) });
   };
   // vertical streets (north-south); the boulevard skips row 0, the plaza is there
   for (let j = -half; j <= half; j++) {
     for (let i = 0; i < rows; i++) {
-      if (j === 0 && i === 0) continue;
+      if (j === 0 && i === plazaRow) continue;
       addEdge(vSpec[j + half].cls, vSpec[j + half], nodeId(j, i), nodeId(j, i + 1), `v${j}_${i}`);
     }
   }
@@ -99,14 +106,14 @@ export function buildSkeleton(cols: number, rows: number, heightAt: (x: number, 
       const x1 = xj(c + 1) - corridorHalf(vSpec[c + 1 + half]);
       const z0 = zs[r] + corridorHalf(hSpec[r]);
       const z1 = zs[r + 1] - corridorHalf(hSpec[r + 1]);
-      const plaza = r === 0 && (c === -1 || c === 0);
+      const plaza = r === plazaRow && (c === -1 || c === 0);
       blocks.push({ id: `b${c}_${r}`, col: c, row: r, x0: round3(x0), z0: round3(z0), x1: round3(x1), z1: round3(z1), kind: plaza ? "plaza" : "plots", districts: [] });
     }
   }
-  const pw = blocks.find((b) => b.col === -1 && b.row === 0)!;
-  const pe = blocks.find((b) => b.col === 0 && b.row === 0)!;
+  const pw = blocks.find((b) => b.col === -1 && b.row === plazaRow)!;
+  const pe = blocks.find((b) => b.col === 0 && b.row === plazaRow)!;
   const bw = xj(0) - pw.x0; // the boulevard's corridor belongs to the plaza in row 0
   void bw;
   const plaza = { x0: pw.x0, z0: pw.z0, x1: pe.x1, z1: pw.z1, cx: 0, cz: (pw.z0 + pw.z1) / 2 };
-  return { cols, rows, xs, zs, vSpec, hSpec, nodes: nodes.filter((n) => used.has(n.id)), edges, blocks, plaza };
+  return { cols, rows, plazaRow, xs, zs, vSpec, hSpec, nodes: nodes.filter((n) => used.has(n.id)), edges, blocks, plaza };
 }
