@@ -14,6 +14,9 @@ import { Mesher } from "./builder";
 const V = LOOKDEV.vehicles;
 export const COLORWAYS = V.bodies.length;
 
+/** The courier's own look (teal beanie, yellow jacket, brown hair), shared with the rider of the delivery tricycle. */
+export const COURIER_LOOK = { shirt: "#E8B53A", hat: "#1FB5A8", hair: "#6B3A1E" };
+
 export interface Rig {
   root: Group;
   body: Group;
@@ -44,7 +47,7 @@ export function disposeVehicleAssets() {
 
 const cache = new Map<string, BufferGeometry>();
 /** Geometry is built once per key and shared by every instance of a model. */
-function geo(key: string, make: (m: Mesher) => void): BufferGeometry {
+export function geo(key: string, make: (m: Mesher) => void): BufferGeometry {
   let g = cache.get(key);
   if (!g) {
     const m = new Mesher();
@@ -55,13 +58,13 @@ function geo(key: string, make: (m: Mesher) => void): BufferGeometry {
   return g;
 }
 
-function mesh(g: BufferGeometry): Mesh {
+export function mesh(g: BufferGeometry): Mesh {
   const m = new Mesh(g, vehicleMaterial());
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
 }
-function group(name: string, x = 0, y = 0, z = 0): Group {
+export function group(name: string, x = 0, y = 0, z = 0): Group {
   const g = new Group();
   g.name = name;
   g.position.set(x, y, z);
@@ -69,7 +72,7 @@ function group(name: string, x = 0, y = 0, z = 0): Group {
 }
 
 /** A pair of spoked wheels on an axle; the group's origin is the axle centre. */
-function wheelPair(name: string, key: string, r: number, track: number, x = 0, y = r, z = 0, w = 0.07): Group {
+export function wheelPair(name: string, key: string, r: number, track: number, x = 0, y = r, z = 0, w = 0.07): Group {
   const g = group(name, x, y, z);
   g.add(
     mesh(
@@ -87,10 +90,10 @@ function wheelPair(name: string, key: string, r: number, track: number, x = 0, y
 }
 
 /** A chibi person (big head, chunky body, beanie) like the courier. `pose` shapes the arms and legs; legs are separate groups so they can swing. */
-function person(name: string, cw: number, pose: "sit" | "ride" | "stand" | "push", shirt?: string): { g: Group; legs: Group[] } {
-  const clothes = shirt ?? V.clothes[(cw * 3 + 1) % V.clothes.length];
-  const hat = V.hats[cw % V.hats.length];
-  const hair = V.hair[(cw + 2) % V.hair.length];
+export function person(name: string, cw: number, pose: "sit" | "ride" | "stand" | "push", look?: { shirt: string; hat: string; hair: string }): { g: Group; legs: Group[] } {
+  const clothes = look?.shirt ?? V.clothes[(cw * 3 + 1) % V.clothes.length];
+  const hat = look?.hat ?? V.hats[cw % V.hats.length];
+  const hair = look?.hair ?? V.hair[(cw + 2) % V.hair.length];
   const g = group(name);
   const sitting = pose === "sit";
   const hipY = sitting ? 0 : 0.44;
@@ -166,7 +169,7 @@ function animal(name: string, big: boolean, coat: string, mane: string): { g: Gr
   return { g, legsA, legsB };
 }
 
-const newRig = (kind: VehicleKind, parked: boolean): Rig => {
+export const newRig = (kind: VehicleKind, parked: boolean): Rig => {
   const root = group("root");
   const body = group("body");
   root.add(body);

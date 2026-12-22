@@ -33,6 +33,7 @@ import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
 import { VehicleLayer } from "./vehicles/VehicleLayer";
+import { CourierTrikeLayer } from "./vehicles/CourierTrikeLayer";
 import { planVehiclePlan } from "./vehiclePlan";
 import { WalkAnimals } from "./WalkAnimals";
 import type { Mesh } from "three";
@@ -47,6 +48,7 @@ import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
 import { Player } from "./Player";
 import { Skyline } from "./Skyline";
+import { ride } from "./ride";
 import { PLAYER_SCALE, walkState, walkStats } from "./state";
 import { Water } from "./Water";
 
@@ -141,7 +143,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, signs: planDistrictSigns(layout, PLAYER_SCALE) };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE) };
     return () => window.clearInterval(id);
   }, [debug, island, layout]);
 
@@ -191,6 +193,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
+        {glb && <CourierTrikeLayer layout={layout} collision={collision} />}
         {glb && !noVehicles && <VehicleLayer layout={layout} plan={vplan} debug={debug} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
       </Suspense>

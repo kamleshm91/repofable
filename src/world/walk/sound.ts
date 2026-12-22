@@ -33,3 +33,41 @@ export function playStep(running: boolean, variant: number): void {
   src.connect(f).connect(g).connect(ctx.destination);
   src.start();
 }
+
+/** A two-tone bicycle bell (a pair of short sine pings). Silent unless sound is on. */
+export function playBell(): void {
+  if (!sound.enabled || !ctx) return;
+  const now = ctx.currentTime;
+  for (const [freq, at] of [[1568, 0], [2093, 0.09]] as const) {
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now + at);
+    g.gain.exponentialRampToValueAtTime(0.12, now + at + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.5);
+    o.connect(g).connect(ctx.destination);
+    o.start(now + at);
+    o.stop(now + at + 0.55);
+  }
+}
+
+/** A soft wooden creak, for carts and the tricycle's frame under load. Silent unless sound is on. */
+export function playCreak(strength: number): void {
+  if (!sound.enabled || !ctx) return;
+  const now = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(140 + strength * 40, now);
+  o.frequency.linearRampToValueAtTime(95 + strength * 30, now + 0.18);
+  const f = ctx.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.value = 420;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.03 * Math.min(1, strength), now + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+  o.connect(f).connect(g).connect(ctx.destination);
+  o.start(now);
+  o.stop(now + 0.25);
+}

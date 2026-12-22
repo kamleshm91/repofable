@@ -117,3 +117,18 @@ export class StreamPlanner {
 export function scaleRings(base: RingConfig, factor: number): RingConfig {
   return { ...base, near: base.near * factor, mid: base.mid * factor, far: base.far * factor };
 }
+
+/**
+ * Rings for a moving courier: the faster the ride, the further the town is loaded around the player and ahead of them, so streaming
+ * never pops in front of a tricycle at 20 units a second. At walking pace (under 6 units/s) the base rings are used unchanged.
+ */
+export function ringsForSpeed(base: RingConfig, speed: number): RingConfig {
+  const extra = Math.max(0, speed - 6);
+  const grow = 1 + Math.min(0.6, extra / 40);
+  return { ...base, near: base.near * grow, mid: base.mid * grow, far: base.far * grow, lookAhead: base.lookAhead + Math.min(2.4, extra / 8) };
+}
+
+/** Milliseconds of chunk work allowed per frame: 2 ms at walking pace, up to 6 ms at full tricycle speed. */
+export function frameBudgetForSpeed(speed: number): number {
+  return 2 + Math.min(4, Math.max(0, speed - 6) / 4);
+}

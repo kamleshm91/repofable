@@ -9,9 +9,12 @@ import { Courier } from "./Courier";
 import { dustQueue } from "./Dust";
 import { MOUSE_SENS, PITCH_DEFAULT, clampPitch, clampZoom, rigHeights } from "./cameraRig";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
-import { playStep } from "./sound";
+import { playBell, playCreak, playStep } from "./sound";
+import { TRIKE, autoDismount, stepRide } from "@/lib/vehicles";
+import { isOnIsland } from "../island";
+import { ride, dismount } from "./ride";
 import { cutaway } from "./glbKit";
-import { interact, refreshPrompt, standUp, world as scene } from "./interactions";
+import { interact, nearestTarget, refreshPrompt, standUp, world as scene } from "./interactions";
 import { useWorldStore } from "@/store/world";
 import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
 
@@ -36,6 +39,11 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   const steps = useRef(0);
   const time = useRef(0);
   const dragging = useRef(false);
+  /** Seconds of the last mouse look and the camera's extra pull-back while riding. */
+  const mouseT = useRef(-9);
+  const rideCam = useRef(1);
+  const rideDust = useRef(0);
+  const creakT = useRef(0);
   /** Free camera of photo mode: starts where the walk camera was, then flies on its own. */
   const free = useRef({ active: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 50 });
   /** A Space press is remembered until the next frame, so a quick tap on a slow frame is not lost. */
@@ -55,8 +63,14 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
         else walkState.emote = walkState.emote === "sit" ? null : "sit";
       }
       if (e.code === "KeyF" && walkState.jumpT === 0) {
-        walkState.emote = "interact";
+        // Mounting and dismounting the tricycle have no courier gesture; everything else waves a hand at the door or the bench.
+        const kind = nearestTarget()?.kind;
+        if (kind !== "mount" && kind !== "dismount") walkState.emote = "interact";
         interact();
+      }
+      if (e.code === "KeyB" && ride.on) {
+        ride.bell = performance.now() / 1000;
+        playBell();
       }
       if (e.code === "KeyV" && !useWorldStore.getState().walk.inside) useWorldStore.getState().setWalk({ aerial: !useWorldStore.getState().walk.aerial });
       if (["Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
@@ -80,6 +94,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
         return;
       }
       walkState.yaw -= e.movementX * MOUSE_SENS;
+      mouseT.current = performance.now() / 1000;
       pitch.current = clampPitch(pitch.current + e.movementY * MOUSE_SENS);
     };
     const wheel = (e: WheelEvent) => {
@@ -173,6 +188,47 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
 
     walkState.yaw += ((k.has("KeyQ") ? 1 : 0) - (k.has("KeyE") ? 1 : 0)) * 1.8 * dt + gamepadLook(pad) * dt;
     walkState.running = intent.run;
+    const riding = ride.on && !scene.stage;
+    if (ride.on && scene.stage) dismount("door");
+    if (riding) {
+      // Tricycle: W and S pedal and brake, A and D steer a real arc, Shift pushes to the top speed (sections V2 of the brief).
+      const s0 = ride.state;
+      const next = stepRide(s0, { throttle: intent.iz, turn: intent.ix, boost: intent.run }, dt);
+      const moved = resolveMove(world, island, s0.x, s0.z, next.x - s0.x, next.z - s0.z, TRIKE.radius);
+      // A wall or hedge takes most of the speed (a bump), and the tricycle slides along it.
+      if (moved.blocked) next.v *= 0.35;
+      next.x = moved.x;
+      next.z = moved.z;
+      ride.state = next;
+      ride.odo += next.v * dt;
+      walkState.x = next.x;
+      walkState.z = next.z;
+      walkState.facing = next.heading;
+      walkState.vx = Math.sin(next.heading) * next.v;
+      walkState.vz = Math.cos(next.heading) * next.v;
+      walkState.speed = Math.abs(next.v);
+      walkState.running = false;
+      // Dust from the rear wheels, and a creak when the frame is working hard.
+      rideDust.current += Math.abs(next.v) * dt;
+      if (rideDust.current > 3 && Math.abs(next.v) > 3) {
+        rideDust.current = 0;
+        dustQueue.push({ x: next.x - Math.sin(next.heading) * 2.4, z: next.z - Math.cos(next.heading) * 2.4, big: Math.abs(next.v) > TRIKE.cruise });
+      }
+      creakT.current += dt;
+      if (creakT.current > 0.9 && Math.abs(next.v) > 5) {
+        creakT.current = 0;
+        playCreak(Math.abs(next.v) / TRIKE.boost);
+      }
+      // Doors, stairs and water edges stop the ride. A door only counts when approached slowly or head on into a wall.
+      let nearDoor = false;
+      for (const d of scene.doors) if (Math.hypot(d.x - next.x, d.z - next.z) < 3.6 && (Math.abs(next.v) < 4 || moved.blocked)) nearDoor = true;
+      const ahead = { x: next.x + Math.sin(next.heading) * 6, z: next.z + Math.cos(next.heading) * 6 };
+      const reason = autoDismount({ nearDoor, waterAhead: island !== null && next.v > 0.5 && !isOnIsland(island, ahead.x, ahead.z), stairsAhead: false });
+      if (reason) {
+        next.v = 0;
+        dismount(reason);
+      }
+    } else {
     const speed = intent.run ? RUN : WALK;
     const [wx, wz] = inputToWorld(walkState.yaw, intent.ix, intent.iz);
     const a = 1 - Math.exp(-10 * dt);
@@ -186,9 +242,10 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     walkState.z = r.z;
     walkState.speed = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 1e-4);
     if (walkState.speed > 0.3 && Math.hypot(walkState.vx, walkState.vz) > 0.3) walkState.facing = turnToward(walkState.facing, Math.atan2(walkState.vx, walkState.vz), 14 * dt);
+    }
 
     // Jump: a parabola over JUMP_TIME; the animation clip ends it too.
-    if (intent.jump && walkState.jumpT === 0 && walkState.emote !== "sit") walkState.jumpT = 1e-3;
+    if (!riding && intent.jump && walkState.jumpT === 0 && walkState.emote !== "sit") walkState.jumpT = 1e-3;
     if (walkState.jumpT > 0) {
       walkState.jumpT += dt;
       const t = Math.min(1, walkState.jumpT / JUMP_TIME);
@@ -201,7 +258,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     }
 
     // Footfalls: dust and a soft sound each stride on the ground.
-    if (walkState.speed > 0.5 && walkState.jumpT === 0) {
+    if (!riding && walkState.speed > 0.5 && walkState.jumpT === 0) {
       stride.current += walkState.speed * dt;
       if (stride.current >= STRIDE) {
         stride.current -= STRIDE;
@@ -217,11 +274,16 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       rise.current += ((scene.seated ? SEAT_RISE * scene.seated.scale / 2.4 * PLAYER_SCALE : 0) - rise.current) * (1 - Math.exp(-12 * dt));
       body.current.position.set(walkState.x, walkState.y + rise.current, walkState.z);
       body.current.rotation.y = walkState.facing;
+      // The courier is drawn by the tricycle while riding.
+      body.current.visible = !riding;
     }
 
     const aerial = useWorldStore.getState().walk.aerial && !scene.stage;
     // Camera: behind and above, pulled in by walls, a small FOV kick and a gentle sway while running.
-    const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE * (scene.stage ? 1 : zoom.current);
+    // Riding: the camera swings in behind the tricycle (unless the mouse was just used) and pulls back a little with speed.
+    rideCam.current += ((riding ? 1.2 + Math.min(0.35, walkState.speed / TRIKE.boost) * 0.5 : 1) - rideCam.current) * (1 - Math.exp(-3 * dt));
+    if (riding && performance.now() / 1000 - mouseT.current > 1.4) walkState.yaw = turnToward(walkState.yaw, ride.state.heading + Math.PI, 2.4 * dt);
+    const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE * (scene.stage ? 1 : zoom.current) * rideCam.current;
     const fx = -Math.sin(walkState.yaw);
     const fz = -Math.cos(walkState.yaw);
     const clear = cameraClearance(world, walkState.x, walkState.z, -fx, -fz, wantDist, RADIUS * 2.2, (scene.stage ? 0.9 : 2.5) * PLAYER_SCALE);
@@ -259,7 +321,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
     // No cutaway hole: it carved a visible sphere out of walls. The camera is pulled in by walls instead (cameraClearance).
     cutaway.radius.value = 0;
-    const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0);
+    const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0) + (riding ? Math.min(1, walkState.speed / TRIKE.boost) * 10 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
       camera.updateProjectionMatrix();

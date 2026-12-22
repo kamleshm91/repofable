@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { BoxGeometry, Color, Group, InstancedMesh, MeshLambertMaterial, Object3D } from "three";
 import type { LayoutModel, LotLayout } from "@/types";
 import { buildChunkIndex, chunkKey, type Chunk } from "../stream/chunkIndex";
-import { DEFAULT_RINGS, StreamPlanner, scaleRings, type Lod } from "../stream/rings";
+import { DEFAULT_RINGS, StreamPlanner, frameBudgetForSpeed, ringsForSpeed, scaleRings, type Lod } from "../stream/rings";
 import { useWorldStore } from "@/store/world";
 import { QUALITY_SETTINGS } from "../quality";
 import { TimeSlicer } from "../stream/scheduler";
@@ -70,7 +70,11 @@ export function ChunkRenderer({ layout, onLots, glb }: { layout: LayoutModel; on
   const planner = useMemo(() => new StreamPlanner(index), [index]);
   const slicer = useMemo(() => new TimeSlicer(), []);
   const ringFactor = useWorldStore((s) => QUALITY_SETTINGS[s.quality].rings);
-  useEffect(() => planner.setConfig(scaleRings(DEFAULT_RINGS, ringFactor)), [planner, ringFactor]);
+  const speedBucket = useRef(0);
+  useEffect(() => {
+    speedBucket.current = 0;
+    planner.setConfig(scaleRings(DEFAULT_RINGS, ringFactor));
+  }, [planner, ringFactor]);
   const live = useRef(new Map<number, Live>());
   const retire = useRef<Group[]>([]);
   const dirty = useRef(false);
@@ -91,6 +95,13 @@ export function ChunkRenderer({ layout, onLots, glb }: { layout: LayoutModel; on
     const t0 = performance.now();
     // Inside a building the courier stands far from the town: keep it streamed around the door, so leaving shows no pop-in.
     const inside = world.stage !== null;
+    // Faster than walking (the courier's tricycle): load further and spend more of the frame on loading.
+    const speed = Math.hypot(walkState.vx, walkState.vz);
+    const bucket = Math.round(speed / 3);
+    if (bucket !== speedBucket.current) {
+      speedBucket.current = bucket;
+      planner.setConfig(ringsForSpeed(scaleRings(DEFAULT_RINGS, ringFactor), bucket * 3));
+    }
     const changes = inside ? planner.update(world.outside.x, world.outside.z, 0, 0) : planner.update(walkState.x, walkState.z, walkState.vx, walkState.vz);
     walkStats.planMs = performance.now() - t0;
     for (const ch of changes) {
@@ -122,7 +133,7 @@ export function ChunkRenderer({ layout, onLots, glb }: { layout: LayoutModel; on
         },
       });
     }
-    slicer.runFrame(FRAME_BUDGET_MS);
+    slicer.runFrame(Math.max(FRAME_BUDGET_MS, frameBudgetForSpeed(speed)));
     walkStats.pending = slicer.pending;
     walkStats.chunks = live.current.size;
 

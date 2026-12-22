@@ -4,6 +4,7 @@ import type { Footprint } from "../stream/collision";
 import type { CollisionWorld } from "../stream/collision";
 import type { DoorSpot } from "./buildingKit";
 import { nearestSeat, type Seat } from "./bench";
+import { dismount, mountTrike, ride, deliver } from "./ride";
 import { PLAYER_SCALE, walkState } from "./state";
 import type { Stage } from "./walkInterior";
 
@@ -32,13 +33,17 @@ export const REACH = 3.6 * PLAYER_SCALE;
 /** How close to a bench's centre the courier must be to sit. */
 export const SIT_REACH = 2.2 * PLAYER_SCALE;
 
-export type Target = { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
+/** How close to the parked tricycle the courier must be to climb on. */
+export const MOUNT_REACH = 3.2 * PLAYER_SCALE;
+
+export type Target = { kind: "mount"; label: string } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
 
 /** The nearest thing the courier can use right now, or null. */
 export function nearestTarget(): Target | null {
   const { x, z } = walkState;
   const st = useWorldStore.getState().walk;
   if (st.entering) return null;
+  if (ride.on) return { kind: "dismount", label: "Hop off the trike" };
   if (world.seated) return { kind: "stand", label: "Stand up" };
   if (st.inside && world.stage) {
     let best: Target | null = null;
@@ -63,6 +68,9 @@ export function nearestTarget(): Target | null {
       best = { kind: "door", fileId: d.fileId, label: `Enter ${world.names.get(d.fileId) ?? "building"}` };
     }
   }
+  // The parked tricycle wins when it is nearer than any door or bench.
+  const dTrike = Math.hypot(ride.parked.x - x, ride.parked.z - z);
+  if (dTrike < MOUNT_REACH && dTrike < bd && !useWorldStore.getState().walk.inside) return { kind: "mount", label: "Ride the delivery trike" };
   const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
   if (seat) return { kind: "sit", seat, label: "Sit on the bench" };
   return best;
@@ -80,9 +88,14 @@ export function interact() {
   const t = nearestTarget();
   if (!t) return;
   const s = useWorldStore.getState();
-  if (t.kind === "sit") sitOn(t.seat);
+  if (t.kind === "mount") mountTrike();
+  else if (t.kind === "dismount") dismount("manual");
+  else if (t.kind === "sit") sitOn(t.seat);
   else if (t.kind === "stand") standUp();
-  else if (t.kind === "door") s.setWalk({ entering: t.fileId, prompt: "Opening…" });
+  else if (t.kind === "door") {
+    deliver(t.fileId);
+    s.setWalk({ entering: t.fileId, prompt: "Opening…" });
+  }
   else if (t.kind === "book") s.focusOn({ kind: "room", id: t.roomId, fileId: t.fileId });
   else leaveBuilding();
 }
