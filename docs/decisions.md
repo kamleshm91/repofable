@@ -335,3 +335,11 @@ The square is the repo's root, so its market is where the neighbourhoods trade. 
 - Layout from the rim in: stalls with their backs to the rim, facing the middle, in arcs between the street entrances (entrances are found from the streets, overlapping ones merged, and kept as wide as the street). Then a clear aisle, which the strolling townspeople follow. Then four benches facing the fountain with planters, and lamps. Festoon posts stand either side of each entrance, so the strings arch over the way in. Empty slots get crates and barrels.
 - Drawn by `MarketLayer`: cobbled paving with a kerb and a lighter seating circle, all stalls, crates and planters in one geometry and one draw call, and all signs in one texture atlas and one draw call. Models (`marketModels.ts`) are built from the vehicles' primitive mesher in the town's style.
 - The walk decor drops the old ring of stalls and the square lamps (`walkDecor`). Street furniture skips the square. Vehicle routes and parked vehicles keep out of it, so a street through the square is cut at its edge. Animals keep out too (a town without streets still uses the square's ring). The delivery trike waits just outside an entrance. Stalls, benches, planters, crates and shoppers are solid. The orbit view's decor is unchanged.
+
+## D-087 — Street vendors in every neighbourhood
+Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pure, cached per budget) gives each folder with files a vendor on its own street: a kiosk of its trade, and for bigger folders an ice-cream cart or a flower barrow.
+- Placement: on the verge just beyond the footpath on the folder's side, facing the street, and never near a street end. Each spot is clear of lots, every scenery prop (with a unit to spare), the market, paddocks and other vendors (16 apart).
+- Order: big folders' second and third vendors are interleaved with small folders' first, so a tight cap still mixes kinds.
+- Caps: 48 / 30 / 10 by tier.
+- Drawn by `VendorLayer`: stands, sellers and shoppers in one geometry, and all name boards in one atlas (`signAtlas`, now shared with the market).
+- Stands and shoppers are solid, and parked vehicles keep clear of them.

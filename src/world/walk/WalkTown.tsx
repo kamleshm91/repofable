@@ -33,6 +33,8 @@ import { Fireflies } from "./Fireflies";
 import { AirLife } from "./AirLife";
 import { StringLights } from "./StringLights";
 import { MarketLayer } from "./MarketLayer";
+import { VendorLayer } from "./VendorLayer";
+import { planVendors, vendorFootprints, vendorKeepOut } from "./vendorPlan";
 import { marketFootprints, marketKeepOut, planMarket } from "../marketPlan";
 import { HarborLayer, harborDebug } from "./HarborLayer";
 import { planHarbor } from "./harborPlan";
@@ -100,12 +102,14 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const glb = useWorldStore((s) => s.buildingModels) !== "box";
   const quality = useWorldStore((s) => s.quality);
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
-  const { collision, vplan } = useMemo(() => {
+  const { collision, vplan, vendors } = useMemo(() => {
     const decor = QUALITY_SETTINGS[quality].decor;
     const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
     const extra = decorFootprints(walkDecor(layout, decor));
     // The market: stalls, benches, planters and crates are solid; shoppers waiting at a counter too.
     extra.push(...marketFootprints(planMarket(layout)));
+    const vendors = glb ? planVendors(layout, decor) : [];
+    extra.push(...vendorFootprints(vendors));
     // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
     if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
     if (glb && decor > 0) for (const sp of planDistrictSigns(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: DISTRICT_SIGN_BLOCK.hw * sp.scale, hd: DISTRICT_SIGN_BLOCK.hd * sp.scale, rotationY: sp.rotationY, kind: "tree" });
@@ -119,8 +123,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     if (glb && decor > 0) extra.push(...yardFootprints(yardPropsFor(layout, decor)));
     // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself.
     const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
-    const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout)]));
-    return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints], houses), vplan };
+    const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout), ...vendorKeepOut(vendors)]));
+    return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints], houses), vplan, vendors };
   }, [layout, quality, glb, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
@@ -159,7 +163,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout, harbor]);
 
@@ -187,6 +191,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       {/* Walk mode: ground clicks must not change the focus, which would teleport the courier to that folder. */}
       <Districts districts={layout.districts} interactive={false} />
       <MarketLayer layout={layout} />
+      <VendorLayer vendors={vendors} />
       <Roads roads={townStreets(layout)} />
       <Skyline layout={layout} />
       <HallClock layout={layout} />

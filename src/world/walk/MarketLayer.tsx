@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { BufferAttribute, BufferGeometry, CanvasTexture, Matrix4, MeshToonMaterial, RingGeometry, CircleGeometry, SRGBColorSpace } from "three";
+import { BufferGeometry, Matrix4, MeshToonMaterial, RingGeometry, CircleGeometry } from "three";
+import { signAtlas } from "./signAtlas";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { LayoutModel } from "@/types";
 import { planMarket, STALL, type MarketPlan } from "../marketPlan";
@@ -32,58 +33,8 @@ function marketGeometry(plan: MarketPlan): BufferGeometry | null {
   return merged;
 }
 
-const ROW = 64;
-/** The folder names, one row each in a canvas, and a quad per stall's sign board that shows its row: one texture, one draw call. */
-function signs(plan: MarketPlan): { geometry: BufferGeometry; texture: CanvasTexture } | null {
-  const n = plan.stalls.length;
-  if (n === 0 || typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round((ROW * SIGN.w) / SIGN.h);
-  canvas.height = ROW * n;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    plan.stalls.forEach((s, i) => {
-      ctx.font = `800 ${ROW * 0.62}px system-ui, sans-serif`;
-      ctx.fillStyle = "#5A3418";
-      ctx.fillText(s.label, canvas.width / 2, ROW * (i + 0.54), canvas.width * 0.92);
-    });
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const nrm: number[] = [];
-  const idx: number[] = [];
-  const m = new Matrix4();
-  plan.stalls.forEach((s, i) => {
-    m.makeRotationY(s.rotationY).setPosition(s.x, 0, s.z);
-    const e = m.elements;
-    const v0 = 1 - (i + 1) / n;
-    const v1 = 1 - i / n;
-    const corners: Array<[number, number, number, number]> = [
-      [-SIGN.w / 2, SIGN.y - SIGN.h / 2, 0, v0],
-      [SIGN.w / 2, SIGN.y - SIGN.h / 2, 1, v0],
-      [SIGN.w / 2, SIGN.y + SIGN.h / 2, 1, v1],
-      [-SIGN.w / 2, SIGN.y + SIGN.h / 2, 0, v1],
-    ];
-    const base = pos.length / 3;
-    for (const [lx, ly, u, v] of corners) {
-      const lz = SIGN.z + 0.012;
-      pos.push(e[0] * lx + e[8] * lz + e[12], ly, e[2] * lx + e[10] * lz + e[14]);
-      uv.push(u, v);
-      nrm.push(e[8], 0, e[10]);
-    }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  });
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
-  geometry.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
-  geometry.setAttribute("normal", new BufferAttribute(new Float32Array(nrm), 3));
-  geometry.setIndex(idx);
-  return { geometry, texture };
+function signs(plan: MarketPlan) {
+  return signAtlas(plan.stalls.map((s) => ({ label: s.label, x: s.x, z: s.z, rotationY: s.rotationY, rect: SIGN })));
 }
 
 /**

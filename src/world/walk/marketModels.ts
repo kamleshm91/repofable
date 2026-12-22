@@ -27,7 +27,7 @@ type V3 = [number, number, number];
 export const SIGN = { w: 3.4, h: 0.7, y: STALL.h - 0.75 + 0.66, z: STALL.d / 2 + 0.28 } as const;
 
 /** Lighter / darker shade of a hex colour (k > 0 lighter). */
-function shade(hex: string, k: number): string {
+export function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
   const ch = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
   const r = ch((n >> 16) & 255);
@@ -66,8 +66,7 @@ export function addPerson(m: Mesher, x: number, z: number, face: 1 | -1, look: L
 }
 
 /** Goods of a trade in a row along x, standing on a surface at height y, centred at depth z, filling width w. */
-function goodsRow(m: Mesher, trade: Trade, y: number, z: number, w: number, seed: number): void {
-  const n = 5;
+export function goodsRow(m: Mesher, trade: Trade, y: number, z: number, w: number, seed: number, n = 5): void {
   const step = w / n;
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + step * (i + 0.5);
@@ -218,5 +217,111 @@ export function planterGeometry(): BufferGeometry {
   m.bead(0.6, "#3FAE4A", [0, 0.78, 0], [1, 0.55, 1]);
   const blooms = ["#FF8FB5", "#FFD23A", "#FFFFFF", "#B48CF0", "#FF6B5A"];
   for (let k = 0; k < 9; k++) m.bead(0.12, blooms[k % blooms.length], [Math.cos(k * 0.7) * 0.42 * (k % 2 ? 1 : 0.6), 0.98, Math.sin(k * 0.7) * 0.42 * (k % 2 ? 1 : 0.6)]);
+  return m.build();
+}
+
+/** Where each street vendor's name board sits, in its local frame. */
+export const VENDOR_SIGN: Record<"kiosk" | "icecream" | "flowercart", { w: number; h: number; y: number; z: number }> = {
+  kiosk: { w: 2.5, h: 0.56, y: 3.3 + 0.58, z: 1.0 + 0.2 },
+  icecream: { w: 1.7, h: 0.42, y: 0.98, z: 0.15 + 0.58 },
+  flowercart: { w: 1.6, h: 0.42, y: 2.15, z: 1.0 + 0.02 },
+};
+
+/** A street vendor's stand with its seller, in its local frame (front +z faces the street). */
+export function vendorGeometry(v: { kind: "kiosk" | "icecream" | "flowercart"; trade: Trade; color: string; seller: Look; folderId: string }): BufferGeometry {
+  const m = new Mesher();
+  const seed = hash32(v.folderId + v.kind);
+  if (v.kind === "kiosk") {
+    const w = 3.4;
+    const d = 2.0;
+    const h = 3.9;
+    const frontTop = 3.3;
+    for (const x of [-w / 2 + 0.12, w / 2 - 0.12]) {
+      m.box(0.18, frontTop, 0.18, WOOD_DARK, [x, frontTop / 2, d / 2 - 0.12], [0, 0, 0], 0.04);
+      m.box(0.18, h, 0.18, WOOD_DARK, [x, h / 2, -d / 2 + 0.12], [0, 0, 0], 0.04);
+    }
+    const panel = shade(v.color, 0.2);
+    m.box(w - 0.3, 1.3, 0.14, panel, [0, 0.67, d / 2 - 0.16], [0, 0, 0], 0.04);
+    for (let k = 0; k < 3; k++) m.block(w - 0.4, 0.04, 0.02, shade(panel, -0.15), [0, 0.32 + k * 0.33, d / 2 - 0.08]);
+    m.box(w - 0.2, 0.1, 0.84, WOOD, [0, 1.36, d / 2 - 0.45], [0, 0, 0], 0.03);
+    const slope = Math.atan2(h - frontTop, d);
+    const run = Math.hypot(d + 0.4, h - frontTop);
+    for (let k = 0; k < 5; k++) {
+      const x = -w / 2 - 0.1 + ((w + 0.2) / 5) * (k + 0.5);
+      m.block((w + 0.2) / 5 + 0.005, 0.07, run, k % 2 === 0 ? v.color : CREAM, [x, (h + frontTop) / 2 + 0.05, 0.2], [slope, 0, 0]);
+    }
+    for (let k = 0; k < 10; k++) m.bead(0.16, Math.floor(k / 2) % 2 === 0 ? v.color : CREAM, [-w / 2 - 0.1 + ((w + 0.2) / 10) * (k + 0.5), frontTop - 0.06, d / 2 + 0.36], [1, 0.75, 0.35]);
+    const sg = VENDOR_SIGN.kiosk;
+    for (const x of [-sg.w / 2 + 0.25, sg.w / 2 - 0.25]) m.block(0.07, 0.45, 0.07, WOOD_DARK, [x, sg.y - sg.h / 2 - 0.08, sg.z - 0.1]);
+    m.box(sg.w + 0.2, sg.h + 0.18, 0.09, WOOD_DARK, [0, sg.y, sg.z - 0.07], [0, 0, 0], 0.03);
+    m.block(sg.w + 0.04, sg.h + 0.02, 0.04, CREAM, [0, sg.y, sg.z - 0.02]);
+    goodsRow(m, v.trade, 1.41, d / 2 - 0.45, w - 0.6, seed, 4);
+    addPerson(m, 0, -0.45, 1, v.seller, { apron: true, lean: true });
+  } else if (v.kind === "icecream") {
+    const bodyZ = 0.15;
+    // A pastel cart on two wheels with a cream band, tubs of ice cream and cones on its lid, and a big striped umbrella.
+    m.box(2.0, 1.0, 1.1, v.color, [0, 0.95, bodyZ], [0, 0, 0], 0.12);
+    m.block(2.04, 0.18, 1.14, CREAM, [0, 1.25, bodyZ]);
+    m.box(2.1, 0.1, 1.2, shade(v.color, -0.2), [0, 1.48, bodyZ], [0, 0, 0], 0.04);
+    for (const x of [-1.08, 1.08]) {
+      m.ring(0.42, 0.06, WOOD_DARK, [x, 0.45, bodyZ]);
+      m.cyl(0.08, 0.08, 0.14, "#9AA0A8", [x, 0.45, bodyZ], [0, 0, Math.PI / 2], 8);
+    }
+    m.cyl(0.04, 0.04, 1.3, "#9AA0A8", [0, 1.35, bodyZ - 0.62], [0, 0, Math.PI / 2], 6);
+    const scoops = ["#FFC8DD", "#FFF3C4", "#B9F0C8", "#8A5A3A", "#C9A8FF"];
+    for (let k = 0; k < 3; k++) {
+      const x = -0.55 + k * 0.55;
+      m.cyl(0.2, 0.18, 0.18, "#F2F2F2", [x, 1.62, bodyZ + 0.1], [0, 0, 0], 10);
+      m.bead(0.17, scoops[(seed + k) % scoops.length], [x, 1.74, bodyZ + 0.1], [1, 0.7, 1]);
+    }
+    for (let k = 0; k < 2; k++) {
+      const x = -0.3 + k * 0.6;
+      m.cyl(0.09, 0.0, 0.3, "#D9A65A", [x, 1.72, bodyZ - 0.32], [0, 0, 0], 8);
+      m.bead(0.11, scoops[(seed + k + 3) % scoops.length], [x, 1.92, bodyZ - 0.32]);
+    }
+    m.cyl(0.05, 0.05, 2.6, "#9AA0A8", [0.75, 2.75, bodyZ - 0.35], [0, 0, 0], 6);
+    m.cyl(0.08, 1.7, 0.6, v.color, [0.75, 4.1, bodyZ - 0.35], [0, 0, 0], 16);
+    m.cyl(0.08, 1.2, 0.46, CREAM, [0.75, 4.18, bodyZ - 0.35], [0, 0, 0], 16);
+    m.bead(0.12, CREAM, [0.75, 4.45, bodyZ - 0.35]);
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      m.bead(0.15, k % 2 ? v.color : CREAM, [0.75 + Math.cos(a) * 1.66, 3.76, bodyZ - 0.35 + Math.sin(a) * 1.66], [1, 0.7, 1]);
+    }
+    addPerson(m, -0.2, -0.65, 1, v.seller, { apron: true });
+  } else {
+    // A wooden flower barrow: a tray of zinc buckets heaped with blooms, two big wheels, handles at the back, a name board on a stick.
+    const trayZ = 0.25;
+    m.box(2.3, 0.45, 1.3, WOOD, [0, 1.0, trayZ], [-0.08, 0, 0], 0.05);
+    m.block(2.36, 0.08, 1.36, WOOD_DARK, [0, 1.22, trayZ], [-0.08, 0, 0]);
+    for (const x of [-1.3, 1.3]) {
+      m.ring(0.52, 0.06, WOOD_DARK, [x, 0.55, trayZ + 0.1]);
+      for (let k = 0; k < 3; k++) m.block(0.05, 0.98, 0.05, WOOD_DARK, [x, 0.55, trayZ + 0.1], [(k * Math.PI) / 3, 0, 0]);
+    }
+    for (const x of [-0.8, 0.8]) {
+      m.block(0.07, 0.07, 0.9, WOOD_DARK, [x, 1.0, trayZ - 1.0]);
+      m.block(0.08, 0.75, 0.08, WOOD_DARK, [x, 0.4, trayZ - 0.55]);
+    }
+    const blooms = ["#FF8FB5", "#FFD23A", "#B48CF0", "#FF6B5A", "#FFFFFF", "#FF9A1F"];
+    for (let k = 0; k < 6; k++) {
+      const x = -0.72 + (k % 3) * 0.72;
+      const z = trayZ - 0.28 + Math.floor(k / 3) * 0.56;
+      const y = 1.3 + (k < 3 ? 0.05 : -0.04);
+      m.cyl(0.24, 0.2, 0.42, "#A9B3BC", [x, y + 0.2, z], [0, 0, 0], 10);
+      m.bead(0.26, "#3FAE4A", [x, y + 0.48, z], [1, 0.6, 1]);
+      for (let b = 0; b < 5; b++) m.bead(0.1, blooms[(seed + k) % blooms.length], [x + Math.cos(b * 1.26) * 0.15, y + 0.6 + (b % 2) * 0.05, z + Math.sin(b * 1.26) * 0.15]);
+    }
+    const sg = VENDOR_SIGN.flowercart;
+    m.block(0.07, sg.y, 0.07, WOOD_DARK, [sg.w / 2 + 0.05, sg.y / 2, sg.z - 0.1]);
+    m.box(sg.w + 0.18, sg.h + 0.16, 0.08, WOOD_DARK, [0, sg.y, sg.z - 0.06], [0, 0, 0], 0.03);
+    m.block(sg.w + 0.04, sg.h + 0.02, 0.04, CREAM, [0, sg.y, sg.z - 0.02]);
+    addPerson(m, 0, -0.95, 1, v.seller, { apron: true });
+  }
+  return m.build();
+}
+
+/** A shopper on their own, facing +z (the layer turns them to face the stand). */
+export function shopperGeometry(look: Look): BufferGeometry {
+  const m = new Mesher();
+  addPerson(m, 0, 0, 1, look, { lean: false });
   return m.build();
 }
