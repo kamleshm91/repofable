@@ -1,4 +1,5 @@
 import { hash32, mulberry32 } from "../layout/random";
+import { roadProfile } from "./profile";
 import { pointAt, type Blocker } from "./routes";
 import { KINDS, KIND_LIST, UNITS_PER_M, type ParkedSpec, type Route, type VehicleKind, type VehicleSpec } from "./types";
 
@@ -27,6 +28,8 @@ export function planVehicles(routes: readonly Route[], seed: number): VehicleSpe
   const widest = Math.max(...routes.map((r) => r.width));
   const total = routes.reduce((s, r) => s + r.length, 0);
   const want = Math.min(MAX_VEHICLES, Math.max(4, Math.round(total / ROAD_PER_VEHICLE)));
+  // A single-lane street carries one vehicle at a time (two meeting head-on would have nowhere to pass); a two-lane street takes as many as its length suits.
+  const cap = routes.map((r) => (roadProfile(r.width).lanes === 1 ? 1 : Infinity));
   const counts: number[] = routes.map((r) => (r.length >= 40 ? 1 : 0));
   let used = counts.reduce((a, b) => a + b, 0);
   const rng = mulberry32(hash32(`vehicles:${seed}`));
@@ -36,8 +39,10 @@ export function planVehicles(routes: readonly Route[], seed: number): VehicleSpe
     for (let i = 0; i < routes.length; i++) {
       r -= routes[i].length;
       if (r <= 0) {
-        counts[i]++;
-        used++;
+        if (counts[i] < cap[i]) {
+          counts[i]++;
+          used++;
+        }
         break;
       }
     }
@@ -49,8 +54,11 @@ export function planVehicles(routes: readonly Route[], seed: number): VehicleSpe
     for (let k = 0; k < counts[ri]; k++) {
       const id = `veh:${route.id}:${k}`;
       const g = mulberry32(hash32(`${id}:${seed}`));
-      const allowed = KIND_LIST.filter((kind) => kind !== "stagecoach" || (route.width >= widest - 0.01 && route.length >= 60));
-      let kind = ri === mainRoute && k === 0 && route.length >= 40 ? "stagecoach" : pickKind(g, allowed);
+      // A vehicle must fit inside its lane, so the broad wagons stay on the main streets and the narrow lanes get bikes, scooters and small carts.
+      const lane = roadProfile(route.width).laneWidth;
+      const fits = KIND_LIST.filter((kind) => KINDS[kind].halfWidth * 2 + 0.2 <= lane);
+      const allowed = (fits.length ? fits : (["bicycle"] as const)).filter((kind) => kind !== "stagecoach" || (route.width >= widest - 0.01 && route.length >= 60));
+      let kind = ri === mainRoute && k === 0 && route.length >= 40 && allowed.includes("stagecoach") ? "stagecoach" : pickKind(g, allowed);
       // The stagecoach is an occasional sight: keep at most one per route.
       if (kind === "stagecoach" && out.some((v) => v.kind === "stagecoach" && v.route === ri)) kind = "horse-wagon";
       const [lo, hi] = KINDS[kind].speed;

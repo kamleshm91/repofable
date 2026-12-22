@@ -1,6 +1,7 @@
 import { CHUNK } from "./chunks";
 import { findJunctions, pointAt, routeRank } from "./routes";
-import { KINDS, LANE_OFFSET, type Junction, type Live, type Pt, type Route, type VehicleSpec, type VehicleState } from "./types";
+import { roadProfile } from "./profile";
+import { KINDS, type Junction, type Live, type Pt, type Route, type VehicleSpec, type VehicleState } from "./types";
 
 /** Everything the simulator needs about the roads, built once per layout. */
 export interface VehicleWorld {
@@ -62,7 +63,8 @@ export function activate(spec: VehicleSpec, world: VehicleWorld, t: number, save
   const f = pingPong(base.s, base.dir, spec.speed * 0.85 * Math.max(0, t - base.t), route.length);
   const p = pointAt(route, f.s);
   const heading = Math.atan2(p.tx * f.dir, p.tz * f.dir);
-  const lane = f.dir > 0 ? LANE_OFFSET : -LANE_OFFSET;
+  const off = roadProfile(route.width).laneOffset;
+  const lane = f.dir > 0 ? off : -off;
   const live: Live = { spec, s: f.s, dir: f.dir, v: spec.speed, x: 0, z: 0, heading, state: "drive", lane, waited: 0, odo: saved?.odo ?? 0, tSaved: t };
   place(live, route);
   return live;
@@ -117,7 +119,7 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
     const dz = w.z - l.z;
     const along = dx * hx + dz * hz;
     if (along <= 0 || along > 24) continue;
-    if (Math.abs(dx * hz - dz * hx) < kind.halfWidth + 1.5) brake(along, "pedestrian", kind.length / 2 + 1.5);
+    if (Math.abs(dx * hz - dz * hx) < kind.halfWidth + 1.0) brake(along, "pedestrian", kind.length / 2 + 1.5);
   }
 
   // Vehicle ahead on the same route in the same direction.
@@ -161,7 +163,8 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
     l.dir = (l.dir * -1) as 1 | -1;
     l.v *= 0.4;
   }
-  const laneTarget = l.dir > 0 ? LANE_OFFSET : -LANE_OFFSET;
+  const off = roadProfile(route.width).laneOffset;
+  const laneTarget = l.dir > 0 ? off : -off;
   l.lane += (laneTarget - l.lane) * Math.min(1, LANE_EASE * dt);
   if (Math.abs(l.lane - laneTarget) > 0.15 && state === "drive") l.state = "turn";
   place(l, route);

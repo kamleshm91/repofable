@@ -33,8 +33,7 @@ export const KIND_LIST = Object.keys(KINDS) as VehicleKind[];
 
 /** Largest half width of any kind: routes are cleared for this, so every kind fits every route. */
 export const ROUTE_HALF_WIDTH = Math.max(...Object.values(KINDS).map((k) => k.halfWidth)) + 0.9;
-/** Lane offset from the road center (right-hand traffic). */
-export const LANE_OFFSET = 0.9;
+
 
 export interface Route {
   id: string;

@@ -5,3 +5,4 @@ export * from "./sim";
 export * from "./audit";
 export { CHUNK } from "./chunks";
 export * from "./ride";
+export * from "./profile";

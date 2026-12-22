@@ -1,5 +1,6 @@
 import { hash32, mulberry32 } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
+import { footpathOffset } from "@/lib/vehicles/profile";
 import { plazaRadius } from "./decor";
 
 /*
@@ -190,6 +191,8 @@ export function populationFor(lots: number, cap: number): number {
 export function planVillagers(layout: Walkable, count: number): Animal[] {
   if (count <= 0) return [];
   const paths: Point[][] = layout.roads.filter((r) => r.kind !== "bridge").map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
+  // Each street's footpath offset, so townspeople walk on the pavement and not down the carriageway.
+  const pavement = new Map<Point[], number>(layout.roads.filter((r) => r.kind !== "bridge").map((r) => [r.points, footpathOffset(r.width)]));
   const ring = plazaRing(layout);
   if (ring.length) paths.push(ring);
   if (paths.length === 0) return [];
@@ -209,7 +212,7 @@ export function planVillagers(layout: Walkable, count: number): Animal[] {
       length,
       speed: 0.9 + rng() * 0.9,
       offset: rng() * length,
-      lane: (rng() - 0.5) * 3 * (path === ring ? 0.2 : 1),
+      lane: path === ring ? (rng() - 0.5) * 0.6 : (rng() < 0.5 ? 1 : -1) * (pavement.get(path) ?? 0) + (rng() - 0.5) * 0.7,
       scale: 1.1,
       color: shirt,
       species: pick(FOLK),

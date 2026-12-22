@@ -3,14 +3,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Color, InstancedMesh, MeshToonMaterial, Object3D, Vector3 } from "three";
 import type { LayoutModel } from "@/types";
-import { PATH_COLOR, PATH_EDGE_COLOR } from "./districtColors";
+import { roadProfile } from "@/lib/vehicles/profile";
+import { PATH_COLOR, PATH_EDGE_COLOR, mixHex } from "./districtColors";
 import { toonGradient } from "./materials";
 import { LOOKDEV } from "./lookdev";
 
 /** Drawn after the district tiles, so a street shows on top of the sandy yard of the folder that holds it. */
 const Y_AXIS = new Vector3(0, 1, 0);
 const ROAD_ORDER = -150;
-const COBBLE = PATH_COLOR;
 const KERB = PATH_EDGE_COLOR;
 
 /**
@@ -58,50 +58,99 @@ function createSoilMaterial(): MeshToonMaterial {
   return m;
 }
 
-/** Cobbled streets along the layout's road segments: a darker kerb stripe under a paved strip. */
+type Strip = { x: number; z: number; length: number; width: number; angle: number; color: string; y: number; layer: "soil" | "walk" | "kerb" | "road" | "mark" };
+
+const WALK_COLOR = mixHex(PATH_COLOR, "#ffffff", 0.38);
+const ROAD_COLOR = mixHex(PATH_COLOR, "#7a6a58", 0.22);
+const MARK_COLOR = "#FFF3D1";
+
+/** Distance from a point to a segment. */
+function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: number; z: number }): number {
+  const ex = b.x - a.x;
+  const ez = b.z - a.z;
+  const t = Math.min(1, Math.max(0, ((px - a.x) * ex + (pz - a.z) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(px - (a.x + ex * t), pz - (a.z + ez * t));
+}
+
+/**
+ * Streets as they are driven and walked (see `roadProfile`): a soil verge, a light footpath on each side, a dark kerb line, the cobbled
+ * carriageway between, and on two-lane streets a dashed centre line. Layers are emitted all footpaths first, then all carriageways, so at a
+ * junction the crossing street's carriageway runs clean through the other's footpath instead of being cut by it.
+ */
+export function planStrips(roads: LayoutModel["roads"]): Strip[] {
+  const out: Strip[] = [];
+  const other = (id: string, x: number, z: number): boolean => {
+    for (const r of roads) {
+      if (r.id === id || r.kind === "path") continue;
+      const reach = r.width / 2 + 1.4;
+      for (let i = 1; i < r.points.length; i++) if (segDist(x, z, r.points[i - 1], r.points[i]) < reach) return true;
+    }
+    return false;
+  };
+  for (const road of roads) {
+    const prof = roadProfile(road.width);
+    for (let i = 1; i < road.points.length; i++) {
+      const a = road.points[i - 1];
+      const b = road.points[i];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (length < 0.5) continue;
+      const x = (a.x + b.x) / 2;
+      const z = (a.z + b.z) / 2;
+      const angle = Math.atan2(b.x - a.x, b.z - a.z);
+      const base = { x, z, length, angle };
+      out.push({ ...base, width: road.width * 1.05, color: "#ffffff", y: 0.026, layer: "soil" });
+      if (road.kind === "path") {
+        // A footpath between districts: a single light strip with a dark edge.
+        out.push({ ...base, width: road.width * 0.9, color: KERB, y: 0.03, layer: "kerb" });
+        out.push({ ...base, width: road.width * 0.72, color: WALK_COLOR, y: 0.035, layer: "road" });
+        continue;
+      }
+      out.push({ ...base, width: road.width, color: WALK_COLOR, y: 0.03, layer: "walk" });
+      out.push({ ...base, width: prof.carriage + 0.7, color: KERB, y: 0.034, layer: "kerb" });
+      out.push({ ...base, width: prof.carriage, color: ROAD_COLOR, y: 0.038, layer: "road" });
+      if (prof.lanes === 2) {
+        // Dashes along the centre line; none where another street crosses.
+        const dx = (b.x - a.x) / length;
+        const dz = (b.z - a.z) / length;
+        for (let d = 1.6; d + 2.4 < length; d += 5) {
+          const mx = a.x + dx * (d + 1.2);
+          const mz = a.z + dz * (d + 1.2);
+          if (other(road.id, mx, mz)) continue;
+          out.push({ x: mx, z: mz, length: 2.4, width: 0.34, angle, color: MARK_COLOR, y: 0.042, layer: "mark" });
+        }
+      }
+    }
+  }
+  const order = { soil: 0, walk: 1, kerb: 2, road: 3, mark: 4 } as const;
+  return out.sort((p, q) => order[p.layer] - order[q.layer]);
+}
+
+/** Cobbled streets along the layout's road segments, with footpaths, kerbs and lane markings. */
 export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
   const ref = useRef<InstancedMesh>(null);
+  const markRef = useRef<InstancedMesh>(null);
   const material = useMemo(() => createCobbleMaterial(), []);
   const soilMaterial = useMemo(() => createSoilMaterial(), []);
+  const markMaterial = useMemo(() => new MeshToonMaterial({ gradientMap: toonGradient(), depthWrite: false }), []);
   const soilRef = useRef<InstancedMesh>(null);
   useEffect(
     () => () => {
       material.dispose();
       soilMaterial.dispose();
+      markMaterial.dispose();
     },
-    [material, soilMaterial],
+    [material, soilMaterial, markMaterial],
   );
-  const strips = useMemo(() => {
-    const out: Array<{ x: number; z: number; length: number; width: number; angle: number; color: string; y: number; soil?: boolean }> = [];
-    for (const road of roads) {
-      for (let i = 1; i < road.points.length; i++) {
-        const a = road.points[i - 1];
-        const b = road.points[i];
-        const length = Math.hypot(b.x - a.x, b.z - a.z);
-        if (length < 0.5) continue;
-        const x = (a.x + b.x) / 2;
-        const z = (a.z + b.z) / 2;
-        const angle = Math.atan2(b.x - a.x, b.z - a.z);
-        out.push({ x, z, length, width: road.width * 1.05, angle, color: "#ffffff", y: 0.026, soil: true });
-        out.push({ x, z, length, width: road.width * 0.74, angle, color: KERB, y: 0.03 });
-        out.push({ x, z, length, width: road.width * 0.6, angle, color: COBBLE, y: 0.035 });
-      }
-    }
-    return out;
-  }, [roads]);
+  const strips = useMemo(() => planStrips(roads), [roads]);
 
   useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
     const dummy = new Object3D();
     const color = new Color();
-    const soilMesh = soilRef.current;
-    let si = 0;
-    let ri = 0;
+    const cursor = { soil: 0, paved: 0, mark: 0 };
     strips.forEach((s) => {
-      const target = s.soil ? soilMesh : mesh;
-      const i = s.soil ? si++ : ri++;
+      const target = s.layer === "soil" ? soilRef.current : s.layer === "mark" ? markRef.current : ref.current;
       if (!target) return;
+      const i = s.layer === "soil" ? cursor.soil++ : s.layer === "mark" ? cursor.mark++ : cursor.paved++;
       dummy.position.set(s.x, s.y, s.z);
       // Plane lies in xy; rotate it flat, then spin about the vertical axis.
       dummy.rotation.set(-Math.PI / 2, 0, 0);
@@ -111,7 +160,7 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
       target.setMatrixAt(i, dummy.matrix);
       target.setColorAt(i, color.set(s.color));
     });
-    for (const t of [mesh, soilMesh]) {
+    for (const t of [ref.current, soilRef.current, markRef.current]) {
       if (!t) continue;
       t.instanceMatrix.needsUpdate = true;
       if (t.instanceColor) t.instanceColor.needsUpdate = true;
@@ -119,16 +168,22 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
   }, [strips]);
 
   if (strips.length === 0) return null;
-  const soilCount = strips.filter((s) => s.soil).length;
+  const soilCount = strips.filter((s) => s.layer === "soil").length;
+  const markCount = strips.filter((s) => s.layer === "mark").length;
+  const pavedCount = strips.length - soilCount - markCount;
   return (
     <>
       <instancedMesh key={`soil${soilCount}`} ref={soilRef} args={[undefined, soilMaterial, soilCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER - 1} raycast={() => null}>
         <planeGeometry args={[1, 1]} />
       </instancedMesh>
-      <instancedMesh key={strips.length - soilCount} ref={ref} args={[undefined, material, strips.length - soilCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER} raycast={() => null}>
+      <instancedMesh key={`paved${pavedCount}`} ref={ref} args={[undefined, material, pavedCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER} raycast={() => null}>
         <planeGeometry args={[1, 1]} />
       </instancedMesh>
+      {markCount > 0 && (
+        <instancedMesh key={`mark${markCount}`} ref={markRef} args={[undefined, markMaterial, markCount]} receiveShadow frustumCulled={false} renderOrder={ROAD_ORDER + 1} raycast={() => null}>
+          <planeGeometry args={[1, 1]} />
+        </instancedMesh>
+      )}
     </>
   );
 }
-
