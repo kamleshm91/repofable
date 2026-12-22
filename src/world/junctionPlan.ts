@@ -77,6 +77,8 @@ function segDistance(x: number, z: number, a: { x: number; z: number }, b: { x: 
 function insideLot(l: { x: number; z: number; width: number; length: number; rotationY: number }, x: number, z: number, pad: number): boolean {
   const dx = x - l.x;
   const dz = z - l.z;
+  const reach = (l.width + l.length) / 2 + pad;
+  if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
   const c = Math.cos(l.rotationY);
   const s = Math.sin(l.rotationY);
   return Math.abs(dx * c - dz * s) < l.width / 2 + pad && Math.abs(dx * s + dz * c) < l.length / 2 + pad;
@@ -149,6 +151,11 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
     const zs = r.points.map((p) => p.z);
     return { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 1, z0: Math.min(...zs) - 1, z1: Math.max(...zs) + 1 };
   });
+  // True when (x, z) is further than `pad` from every point of street ri's extent, so it cannot be within pad of the street.
+  const outside = (ri: number, x: number, z: number, pad: number) => {
+    const b = box[ri];
+    return x < b.x0 + 1 - pad || x > b.x1 - 1 + pad || z < b.z0 + 1 - pad || z > b.z1 - 1 + pad;
+  };
   const hits: Hit[] = [];
   const add = (x: number, z: number, a: number, b: number) => {
     const h = hits.find((o) => Math.hypot(o.x - x, o.z - z) < MERGE);
@@ -216,7 +223,7 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
         const off = (a.width / 2 + 0.55) * side;
         const x = h.x + a.ux * a.stop + a.uz * off;
         const z = h.z + a.uz * a.stop - a.ux * off;
-        return streets.every((r) => r.points.every((p, i) => i === 0 || segDistance(x, z, r.points[i - 1], p) > r.width / 2 + 0.3)) && !layout.lots.some((l) => insideLot(l, x, z, 0.4));
+        return streets.every((r, ri) => outside(ri, x, z, r.width / 2 + 0.3) || r.points.every((p, i) => i === 0 || segDistance(x, z, r.points[i - 1], p) > r.width / 2 + 0.3)) && !layout.lots.some((l) => insideLot(l, x, z, 0.4));
       };
       a.pole = ok(1) ? 1 : ok(-1) ? -1 : 0;
     }

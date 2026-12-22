@@ -63,17 +63,32 @@ type Lot = LayoutModel["lots"][number];
 
 /** True where a disc of radius r touches a house's lot (with half a unit to spare): what a carried-on street must not cross. */
 function lotBlocker(lots: readonly Lot[]): (x: number, z: number, r: number) => boolean {
-  return (x, z, r) =>
-    lots.some((l) => {
-      const pad = r + 0.5;
-      const reach = Math.hypot(l.width, l.length) / 2 + pad;
-      if (Math.abs(x - l.x) > reach || Math.abs(z - l.z) > reach) return false;
-      const dx = x - l.x;
-      const dz = z - l.z;
-      const c = Math.cos(l.rotationY);
-      const s = Math.sin(l.rotationY);
-      return Math.abs(dx * c - dz * s) < l.width / 2 + pad && Math.abs(dx * s + dz * c) < l.length / 2 + pad;
-    });
+  // Bucketed in a grid, so a check near a few houses does not test every house in a big town.
+  const CELL = 24;
+  const grid = new Map<number, Lot[]>();
+  const cell = (i: number, j: number) => i * 73856093 + j * 19349663;
+  for (const l of lots) {
+    const reach = Math.hypot(l.width, l.length) / 2;
+    for (let i = Math.floor((l.x - reach) / CELL); i <= Math.floor((l.x + reach) / CELL); i++)
+      for (let j = Math.floor((l.z - reach) / CELL); j <= Math.floor((l.z + reach) / CELL); j++) {
+        const k = cell(i, j);
+        (grid.get(k) ?? grid.set(k, []).get(k)!).push(l);
+      }
+  }
+  const hits = (l: Lot, x: number, z: number, pad: number) => {
+    const dx = x - l.x;
+    const dz = z - l.z;
+    const c = Math.cos(l.rotationY);
+    const s = Math.sin(l.rotationY);
+    return Math.abs(dx * c - dz * s) < l.width / 2 + pad && Math.abs(dx * s + dz * c) < l.length / 2 + pad;
+  };
+  return (x, z, r) => {
+    const pad = r + 0.5;
+    for (let i = Math.floor((x - pad) / CELL); i <= Math.floor((x + pad) / CELL); i++)
+      for (let j = Math.floor((z - pad) / CELL); j <= Math.floor((z + pad) / CELL); j++)
+        for (const l of grid.get(cell(i, j)) ?? []) if (hits(l, x, z, pad)) return true;
+    return false;
+  };
 }
 
 const segDist = (x: number, z: number, a: { x: number; z: number }, b: { x: number; z: number }) => {

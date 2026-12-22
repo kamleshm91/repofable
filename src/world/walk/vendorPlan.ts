@@ -85,6 +85,8 @@ export const VENDOR_GAP = 11;
 function insideLot(l: LayoutModel["lots"][number], x: number, z: number, pad: number): boolean {
   const dx = x - l.x;
   const dz = z - l.z;
+  const reach = (l.width + l.length) / 2 + pad;
+  if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
   const c = Math.cos(l.rotationY);
   const s = Math.sin(l.rotationY);
   return Math.abs(dx * c - dz * s) < l.width / 2 + pad && Math.abs(dx * s + dz * c) < l.length / 2 + pad;
@@ -124,10 +126,26 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
   // Every folder's wish list, biggest folders first so a tight cap keeps the busiest neighbourhoods.
   const wishes: Array<{ d: LayoutModel["districts"][number]; kinds: VendorKind[]; own: number }> = [];
   // `own` below is the folder's total file count (sorting key).
+  // File ids sorted, so a folder's files are one run of them (found by binary search) instead of a scan of every lot per folder.
+  const ids = layout.lots.map((l) => l.fileId).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const firstAtLeast = (key: string) => {
+    let lo = 0;
+    let hi = ids.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ids[mid] < key) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
   for (const d of layout.districts) {
     if (d.level < 1) continue;
-    const own = layout.lots.filter((l) => l.fileId.startsWith(d.folderId) && !l.fileId.slice(d.folderId.length).includes("/")).length;
-    const total = layout.lots.filter((l) => l.fileId.startsWith(d.folderId)).length;
+    let own = 0;
+    let total = 0;
+    for (let i = firstAtLeast(d.folderId); i < ids.length && ids[i].startsWith(d.folderId); i++) {
+      total++;
+      if (!ids[i].slice(d.folderId.length).includes("/")) own++;
+    }
     const trade = tradeFor(d.path);
     if (total === 0) continue;
     const kinds: VendorKind[] = [];
@@ -144,13 +162,15 @@ function buildVendors(layout: LayoutModel, budget: number): Vendor[] {
 
   // Every colony gets its first vendor before any gets a second, except that the top-level folders' extras (their treat carts) interleave
   // with the first round, so a capped town still has carts as well as kiosks. The other extras follow, interleaved the same way.
+  // What each folder's vendors are measured against, worked out once per folder rather than once per vendor tried.
+  const scope = new Map<string, FolderScope>();
   const queue = wishes.flatMap(({ d, kinds }, rank) =>
     kinds.map((kind, round) => ({ d, kind, round, p: round === 0 || d.level === 1 ? rank + round * 5 : wishes.length + rank + round * 5 })),
   );
   queue.sort((x, y) => x.p - y.p || x.round - y.round);
   for (const { d, kind, round } of queue) {
     if (out.length >= cap) break;
-    const v = place(layout, d, kind, round, streets, walked, props, market, meadows, out);
+    const v = place(layout, d, kind, round, streets, walked, props, market, meadows, out, scope);
     if (v) out.push(v);
   }
   out.push(...ringVendors(layout, budget, props, meadows, out));
@@ -260,18 +280,14 @@ export function crowdSpots(v: Vendor): Array<{ x: number; z: number }> {
   });
 }
 
-function place(
-  layout: LayoutModel,
-  d: LayoutModel["districts"][number],
-  kind: VendorKind,
-  round: number,
-  streets: LayoutModel["roads"],
-  walked: LayoutModel["roads"],
-  props: (x: number, z: number, r: number) => boolean,
-  market: ReturnType<typeof planMarket>,
-  meadows: ReturnType<typeof meadowsFor>,
-  taken: readonly Vendor[],
-): Vendor | null {
+interface FolderScope {
+  mine: LayoutModel["roads"];
+  own: LayoutModel["roads"];
+  lots: LayoutModel["lots"];
+  others: LayoutModel["roads"];
+}
+
+function folderScope(layout: LayoutModel, d: LayoutModel["districts"][number], streets: LayoutModel["roads"], walked: LayoutModel["roads"]): FolderScope {
   // Its own streets first; a small folder without one uses the streets along its edge.
   const mine = streets.filter((r) => r.id.startsWith(d.folderId + "#street-"));
   const hw = d.width / 2;
@@ -297,6 +313,25 @@ function place(
     const q = r.points[i - 1];
     return Math.min(p.x, q.x) < d.x + hw + 30 && Math.max(p.x, q.x) > d.x - hw - 30 && Math.min(p.z, q.z) < d.z + hl + 30 && Math.max(p.z, q.z) > d.z - hl - 30;
   }));
+  return { mine, own, lots, others };
+}
+
+function place(
+  layout: LayoutModel,
+  d: LayoutModel["districts"][number],
+  kind: VendorKind,
+  round: number,
+  streets: LayoutModel["roads"],
+  walked: LayoutModel["roads"],
+  props: (x: number, z: number, r: number) => boolean,
+  market: ReturnType<typeof planMarket>,
+  meadows: ReturnType<typeof meadowsFor>,
+  taken: readonly Vendor[],
+  scope: Map<string, FolderScope>,
+): Vendor | null {
+  const hw = d.width / 2;
+  const hl = d.length / 2;
+  const { mine, own, lots, others } = scope.get(d.folderId) ?? scope.set(d.folderId, folderScope(layout, d, streets, walked)).get(d.folderId)!;
   const inside = (x: number, z: number) => Math.abs(x - d.x) < hw + 1 && Math.abs(z - d.z) < hl + 1;
   const size = VENDOR_SIZE[kind];
   const reach = Math.hypot(size.w, size.d) / 2;

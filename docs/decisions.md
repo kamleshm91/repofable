@@ -426,3 +426,13 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
 - **Pause:** at each end the errand-runner stands 3–8 s (`Animal.dwell`, through the same event cursor as the zebra waits, D-092), then walks back. Zebra waits apply to errands too.
 - **Population unchanged:** about one street walker in three becomes an errand-runner, so totals stay what `populationFor` gives (D-091). `townsfolk()` caches one shared list per layout, cap, links and decor budget, so the herd and the traffic see the same walkers.
 - **Not done:** the courier quest still uses its own routing. Vendor planning on a 5000-file repo takes about 23 s; that cost predates this change and is noted for a later fix.
+
+## D-094 — Big repos plan their streets and stalls about 5x faster (2026-12-22)
+- **Why:** a 5000-file town (django) spent 22.4 s in Node planning streets, junctions and vendors, and the browser pays the same on every walk-mode visit.
+- **Fixes:**
+  - `lotBlocker` buckets lots in a 24-unit grid.
+  - `joinStreets` skips streets whose extent (plus `JOIN_REACH`) is not near the end it is joining.
+  - Junction poles skip streets by extent, and `insideLot` rejects far lots before the trigonometry (in junctionPlan and vendorPlan).
+  - Vendor placement works out each folder's nearby streets and lots once per folder, not once per vendor tried.
+  - Folder file counts use a binary search over sorted file ids.
+- **Results:** the output is byte-identical (hashes of streets, junctions, monuments and vendors match on flask, kamleshm91/repofable and django). django went from 22.4 s to 4.6 s, kamleshm91/repofable from 199 to 173 ms, and flask stayed in the noise (131 vs 121 ms).
