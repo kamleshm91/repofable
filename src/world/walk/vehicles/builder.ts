@@ -1,0 +1,53 @@
+import { BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+
+type V3 = [number, number, number];
+
+/** Collects colored, rounded primitives and merges them into one vertex-colored geometry (one draw call per part). */
+export class Mesher {
+  private parts: BufferGeometry[] = [];
+  private m = new Matrix4();
+  private q = new Quaternion();
+
+  private push(geometry: BufferGeometry, color: string, pos: V3, rot: V3, scale: V3) {
+    // Primitives differ in whether they are indexed; merging needs them alike.
+    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (g !== geometry) geometry.dispose();
+    this.q.setFromEuler(new Euler(rot[0], rot[1], rot[2], "YXZ"));
+    this.m.compose(new Vector3(...pos), this.q, new Vector3(...scale));
+    g.applyMatrix4(this.m);
+    const c = new Color(color);
+    const n = g.getAttribute("position").count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      arr[i * 3] = c.r;
+      arr[i * 3 + 1] = c.g;
+      arr[i * 3 + 2] = c.b;
+    }
+    g.setAttribute("color", new Float32BufferAttribute(arr, 3));
+    this.parts.push(g);
+    return this;
+  }
+
+  /** Chunky rounded box, centred at pos. */
+  box(w: number, h: number, d: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], r = Math.min(w, h, d) * 0.22) {
+    return this.push(new RoundedBoxGeometry(w, h, d, 2, r), color, pos, rot, [1, 1, 1]);
+  }
+  /** Cylinder along y by default. */
+  cyl(rTop: number, rBottom: number, h: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], seg = 10) {
+    return this.push(new CylinderGeometry(rTop, rBottom, h, seg, 1), color, pos, rot, [1, 1, 1]);
+  }
+  ball(r: number, color: string, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) {
+    return this.push(new SphereGeometry(r, 14, 10), color, pos, [0, 0, 0], scale);
+  }
+  ring(r: number, tube: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, Math.PI / 2, 0]) {
+    return this.push(new TorusGeometry(r, tube, 6, 16), color, pos, rot, [1, 1, 1]);
+  }
+  build(): BufferGeometry {
+    const geo = mergeGeometries(this.parts, false);
+    this.parts.forEach((p) => p.dispose());
+    this.parts = [];
+    return geo;
+  }
+}

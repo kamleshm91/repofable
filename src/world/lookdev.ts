@@ -21,6 +21,24 @@ export const LOOKDEV = {
     sun: "#FFE6B3",
     windowGlow: "#FFF4DC",
   },
+  /** Vehicles: saturated hand-painted bodies (one per colorway), trim and creature coats. All chosen to pass the palette scan. */
+  vehicles: {
+    bodies: ["#E0402C", "#2F78E0", "#FF9A1F", "#9A4FBF", "#1FB5A8", "#F2B632"],
+    trims: ["#FFF1D0", "#FFE6A8", "#FFF7E6", "#FFD9E4", "#D9F2FF", "#FFF1D0"],
+    wood: "#B9835A",
+    darkWood: "#8F5E3C",
+    wheel: "#6B4226",
+    metal: "#8A93A8",
+    canopy: ["#FFFFFF", "#E0402C"],
+    donkey: "#A99A9D",
+    horses: ["#A8582E", "#F4EFE4", "#5A3A28", "#D9A05B"],
+    skin: "#F6C79A",
+    hair: ["#6B3A1E", "#2B1B14", "#D9A05B", "#B8442C"],
+    hats: ["#1FB5A8", "#E0402C", "#F2B632", "#2F78E0"],
+    clothes: ["#E0402C", "#2F78E0", "#FF9A1F", "#9A4FBF", "#1FB5A8", "#F2D14A", "#E87AA6", "#5FB04A"],
+    eye: "#2B1B14",
+    lamp: "#FFD36B",
+  },
   /** Light rig: hemisphere sky/ground fill plus one directional key (day and night ends; the clock blends between them). */
   light: {
     hemiIntensity: { day: 1.5, night: 1.35 },

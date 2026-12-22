@@ -129,9 +129,16 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 - M1 gaps (logged, not hidden): no fade-in, no skyline ring, flat ground, walk collision covers buildings and the island edge only (decor is generated in the world layer, so trees, fences and wells are not footprints yet), orbit HUD buttons still show in walk mode, minimap has no full-screen toggle or teleport yet, quality tiers do not change ring sizes yet.
 - Test tooling: Playwright is installed in a scratch dir, not the repo; launch chromium_headless_shell-1234 by `executablePath`.
 
+## Style + vehicles program (resume here)
+- Brief: polish the walk world toward a Pixar feel without changing its identity (target `docs/reference/style-lock.png`, tag `style-lock-v1`), add vehicles. Milestones S0, V1, V2, S1 to S6 in order.
+- Done: **S0** (lookdev.ts, baseline `docs/baseline/style`, `npm run audit:palette`, D-063) and **V1** (traffic, D-064). Next: **V2** rideable tricycle and streaming at speed.
+- Tools: `npx tsx scripts/shots.ts <dir>` (8 fixed shots), `scripts/style_stats.py`, `scripts/vshot.ts` (one shot plus vehicle debug numbers), `scripts/gallery.ts` (`/dev/vehicles` model gallery), F3 in walk mode (vehicle overlay), `npm run audit:palette`, `npm run audit:world` (now with vehicle routes).
+- Software GL only: no fps numbers exist. Every fps claim is "needs manual check".
+
 ## Session log
 | Date | Phase | Summary |
 |---|---|---|
+| 2026-12-22 | S0, V1 | Style lock tag, `lookdev.ts` single source, baseline shots and stats, palette scanner (623 banned colors found at baseline). Vehicles: none existed; built routes, planner, simulator, 7 rounded vehicle models, pooling fleet, F3 overlay, audit check, unit and e2e tests. 517 tests + 4 e2e. (D-063, D-064) |
 | 2026-12-21 | M3 | Walk world assembled: sky, light, N8AO and bloom, island, animated water with shore foam, hills and pine forest ring, skyline tower, roads, plaza, decor, life, kit buildings streamed by chunk rings; scenery collision; gait tuned to stride; PLAYER_SCALE 3.2. 389 tests. (D-031) |
 | 2026-12-21 | M2 | Courier character (Blender, 11 bones, 8 clips, 4,008 tris, 295 KB), animation controller, keyboard, gamepad, touch stick, click-to-walk, jump, emotes, camera collision, FOV kick, dust puffs, synthesized footsteps (off by default). 383 tests. (D-030) |
 | 2026-12-21 | M1 | Streaming engine on grey boxes: chunk index, rings with hysteresis, time-sliced loading, sliding collision, `?walk=1` scene with player, third-person camera, minimap and URL pose. 376 tests. (D-028, D-029) |

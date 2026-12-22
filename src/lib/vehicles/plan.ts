@@ -1,0 +1,134 @@
+import { hash32, mulberry32 } from "../layout/random";
+import { pointAt, type Blocker } from "./routes";
+import { KINDS, KIND_LIST, UNITS_PER_M, type ParkedSpec, type Route, type VehicleKind, type VehicleSpec } from "./types";
+
+export const COLORWAYS = 6;
+
+/** One ambient vehicle per about this much road, never fewer than one on every route of 40 units or more. */
+const ROAD_PER_VEHICLE = 55;
+const MAX_VEHICLES = 160;
+
+function pickKind(rng: () => number, allowed: readonly VehicleKind[]): VehicleKind {
+  const total = allowed.reduce((s, k) => s + KINDS[k].weight, 0);
+  let r = rng() * total;
+  for (const k of allowed) {
+    r -= KINDS[k].weight;
+    if (r <= 0) return k;
+  }
+  return allowed[0];
+}
+
+/**
+ * The ambient fleet: deterministic from the route list and the repo seed. Longer routes carry more vehicles; the stagecoach
+ * only runs on the widest road. No randomness beyond the seeded generator keyed on ids.
+ */
+export function planVehicles(routes: readonly Route[], seed: number): VehicleSpec[] {
+  if (routes.length === 0) return [];
+  const widest = Math.max(...routes.map((r) => r.width));
+  const total = routes.reduce((s, r) => s + r.length, 0);
+  const want = Math.min(MAX_VEHICLES, Math.max(4, Math.round(total / ROAD_PER_VEHICLE)));
+  const counts: number[] = routes.map((r) => (r.length >= 40 ? 1 : 0));
+  let used = counts.reduce((a, b) => a + b, 0);
+  const rng = mulberry32(hash32(`vehicles:${seed}`));
+  // The rest go to routes in proportion to their length.
+  for (let guard = 0; used < want && guard < want * 8; guard++) {
+    let r = rng() * total;
+    for (let i = 0; i < routes.length; i++) {
+      r -= routes[i].length;
+      if (r <= 0) {
+        counts[i]++;
+        used++;
+        break;
+      }
+    }
+  }
+  const out: VehicleSpec[] = [];
+  // One stagecoach always runs on the longest of the widest roads: the main street.
+  const mainRoute = routes.reduce((best, r, i) => (r.width >= widest - 0.01 && r.length > (routes[best].width >= widest - 0.01 ? routes[best].length : 0) ? i : best), 0);
+  routes.forEach((route, ri) => {
+    for (let k = 0; k < counts[ri]; k++) {
+      const id = `veh:${route.id}:${k}`;
+      const g = mulberry32(hash32(`${id}:${seed}`));
+      const allowed = KIND_LIST.filter((kind) => kind !== "stagecoach" || (route.width >= widest - 0.01 && route.length >= 60));
+      let kind = ri === mainRoute && k === 0 && route.length >= 40 ? "stagecoach" : pickKind(g, allowed);
+      // The stagecoach is an occasional sight: keep at most one per route.
+      if (kind === "stagecoach" && out.some((v) => v.kind === "stagecoach" && v.route === ri)) kind = "horse-wagon";
+      const [lo, hi] = KINDS[kind].speed;
+      out.push({
+        id,
+        kind,
+        route: ri,
+        s0: g() * route.length,
+        dir: g() < 0.5 ? 1 : -1,
+        speed: (lo + g() * (hi - lo)) * UNITS_PER_M,
+        colorway: Math.floor(g() * COLORWAYS),
+        seed: Math.floor(g() * 1e9),
+      });
+    }
+  });
+  return out;
+}
+
+export interface LotRef {
+  x: number;
+  z: number;
+  archetype: string;
+}
+
+/** Which kinds suit a neighbour: wagons by barns, handcarts and trikes by shops and the plaza, bikes and scooters by homes. */
+const BY_NEIGHBOUR: Record<string, readonly VehicleKind[]> = {
+  barn: ["horse-wagon", "donkey-cart"],
+  workshop: ["donkey-cart", "handcart"],
+  shop: ["handcart", "market-trike"],
+  plaza: ["handcart", "market-trike"],
+  library: ["bicycle", "scooter"],
+};
+const HOME: readonly VehicleKind[] = ["bicycle", "scooter", "bicycle"];
+
+/**
+ * Set dressing that is always there, so some vehicles are visible even when no ambient one is near: parked on the verge
+ * beside streets, in front of barns, shops and homes, and on the square. Only on clear ground.
+ */
+export function planParked(routes: readonly Route[], lots: readonly LotRef[], plaza: { x: number; z: number; r: number } | null, blocked: Blocker, seed: number): ParkedSpec[] {
+  const out: ParkedSpec[] = [];
+  const clearOf = (x: number, z: number) => !blocked(x, z, 2.4) && out.every((o) => Math.hypot(o.x - x, o.z - z) > 11);
+  const nearest = (x: number, z: number): { lot: LotRef | null; d: number } => {
+    let best: LotRef | null = null;
+    let bd = Infinity;
+    for (const l of lots) {
+      const d = Math.hypot(l.x - x, l.z - z);
+      if (d < bd) {
+        bd = d;
+        best = l;
+      }
+    }
+    return { lot: best, d: bd };
+  };
+  routes.forEach((route, ri) => {
+    for (let s = 10 + (hash32(`${route.id}:${seed}`) % 17); s < route.length - 8; s += 26) {
+      const g = mulberry32(hash32(`parked:${route.id}:${Math.round(s)}:${seed}`));
+      const p = pointAt(route, s);
+      const side = g() < 0.5 ? 1 : -1;
+      const off = route.width / 2 + 1.6;
+      const x = p.x + -p.tz * off * side;
+      const z = p.z + p.tx * off * side;
+      if (!clearOf(x, z)) continue;
+      const { lot, d } = nearest(x, z);
+      if (!lot || d > 26) continue;
+      const kinds = BY_NEIGHBOUR[lot.archetype] ?? HOME;
+      const kind = kinds[Math.floor(g() * kinds.length)];
+      out.push({ id: `parked:${ri}:${Math.round(s)}`, kind, x, z, rotationY: Math.atan2(p.tx, p.tz) + (g() < 0.5 ? 0 : Math.PI), colorway: Math.floor(g() * COLORWAYS), near: lot.archetype });
+    }
+  });
+  if (plaza) {
+    // A market handcart and a trike at the plaza rim.
+    for (let i = 0; i < 3; i++) {
+      const a = (hash32(`plaza:${seed}`) % 100) / 100 * Math.PI * 2 + (i * Math.PI * 2) / 3 + 0.5;
+      const x = plaza.x + Math.cos(a) * (plaza.r + 6);
+      const z = plaza.z + Math.sin(a) * (plaza.r + 6);
+      if (!clearOf(x, z)) continue;
+      out.push({ id: `parked:plaza:${i}`, kind: i === 1 ? "market-trike" : "handcart", x, z, rotationY: -a + Math.PI / 2, colorway: i * 2, near: "plaza" });
+    }
+  }
+  return out;
+}

@@ -12,6 +12,8 @@ import { largeRepo, mediumRepo, tinyRepo } from "../tests/fixtures/repos";
 import { legacyWorld } from "./legacyWorld";
 import { villageWorld } from "./villageWorld";
 import { townWorld } from "./townWorld";
+import { checkVehicleRoutes, planRoutes } from "@/lib/vehicles";
+import { pointObbDistance } from "@/lib/audit/geometry";
 
 const args = process.argv.slice(2);
 const legacy = args.includes("--legacy");
@@ -46,6 +48,14 @@ async function main() {
     console.log(formatReport(report));
     console.log(`  plan ${Math.round(t1 - t0)} ms, audit ${Math.round(t2 - t1)} ms`);
     for (const n of world.notes) console.log(`  note: ${n}`);
+    // Vehicle paths: routes on clear street stretches must clear every building by the widest vehicle's half width (zero violations required).
+    const vroutes = planRoutes(
+      world.roads.filter((r) => (r.kind === "main" || r.kind === "lane") && !r.stairs).map((r) => ({ id: r.id, points: r.points, width: r.width })),
+      (x, z, r) => world.buildings.some((o) => pointObbDistance(o, { x, z }) < r) || world.props.some((p) => Math.hypot(p.x - x, p.z - z) < r + p.r),
+    );
+    const vviol = checkVehicleRoutes(vroutes, world.buildings);
+    console.log(`  vehicle routes: ${vroutes.length} routes, ${Math.round(vroutes.reduce((a, r) => a + r.length, 0))} units, ${vviol.length} building violations`);
+    if (vviol.length) failed = true;
     const img = renderDebug(world, report);
     const file = join(outDir, `${legacy ? "legacy" : river ? "village" : "town"}-${name}.png`);
     await sharp(Buffer.from(img.rgba), { raw: { width: img.width, height: img.height, channels: 4 } }).png().toFile(file);

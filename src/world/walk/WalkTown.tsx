@@ -32,6 +32,8 @@ import { Fireflies } from "./Fireflies";
 import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
+import { VehicleLayer } from "./vehicles/VehicleLayer";
+import { planVehiclePlan } from "./vehiclePlan";
 import { WalkAnimals } from "./WalkAnimals";
 import type { Mesh } from "three";
 import { hour } from "../daynight";
@@ -85,7 +87,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const glb = useWorldStore((s) => s.buildingModels) !== "box";
   const quality = useWorldStore((s) => s.quality);
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
-  const collision = useMemo(() => {
+  const { collision, vplan } = useMemo(() => {
     const decor = QUALITY_SETTINGS[quality].decor;
     const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
     const extra = decorFootprints(planDecor(layout, decor));
@@ -98,7 +100,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         if (b) extra.push({ x: it.x, z: it.z, hw: b.hw * it.scale, hd: b.hd * it.scale, rotationY: it.rotationY, kind: "tree" });
       }
     }
-    return buildCollision(layout, extra);
+    // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself.
+    const vplan = planVehiclePlan(layout, buildCollision(layout, extra));
+    return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints]), vplan };
   }, [layout, quality, glb, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
@@ -142,6 +146,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   }, [debug, island, layout]);
 
   const settings = QUALITY_SETTINGS[quality];
+  // ?vehicles=0 switches traffic off (A/B for draw-call and frame-time measurements).
+  const noVehicles = new URLSearchParams(window.location.search).get("vehicles") === "0";
   return (
     <Canvas
       key={layout.repoId}
@@ -185,6 +191,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
+        {glb && !noVehicles && <VehicleLayer layout={layout} plan={vplan} debug={debug} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
       </Suspense>
       <Stars />

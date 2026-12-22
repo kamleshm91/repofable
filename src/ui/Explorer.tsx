@@ -1,5 +1,6 @@
 "use client";
 
+import { VehicleDebug } from "./hud/VehicleDebug";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { RepoLoadFailure, describeFailure, fetchRepo, fetchScan } from "@/lib/client/fetchRepo";
 import { applyScan, buildDependencyGraph } from "@/lib/model/applyScan";
@@ -267,6 +268,7 @@ export function Explorer() {
       )}
       <Hud repo={state.repo} showStats={flags.stats} />
       <GameHud walk={flags.walk} />
+      <VehicleDebug walk={flags.walk} />
       <PauseMenu repo={state.repo} cached={state.cached} onBack={back} onSwitchBranch={(ref) => submit(state.url, ref)} scan={scanUi} onScan={() => void scan(state.repo)} walk={flags.walk} />
       <CommandPalette entries={entries!} />
       <PhotoMode repo={state.repo} />

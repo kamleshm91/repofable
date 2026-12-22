@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry } from "three";
 
-const MAX = 24;
+const MAX = 56;
 const LIFE = 0.7;
 /** Spawn queue written by the player (position of a footfall), read by the puff pool. */
 export const dustQueue: Array<{ x: number; z: number; big: boolean }> = [];
