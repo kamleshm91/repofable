@@ -18,8 +18,8 @@ const KERB = PATH_EDGE_COLOR;
  * Cobblestones from the world position, so the pattern runs on across segments: rows of stones with every other row shifted half a stone,
  * each stone a little lighter or darker, dark mortar between them. It fades to flat colour when the stones are smaller than a pixel or two.
  */
-function createCobbleMaterial(): MeshToonMaterial {
-  const m = new MeshToonMaterial({ gradientMap: toonGradient(), depthWrite: false });
+export function createCobbleMaterial(color?: string): MeshToonMaterial {
+  const m = new MeshToonMaterial({ gradientMap: toonGradient(), depthWrite: false, ...(color ? { color } : {}) });
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vRoadXZ;")

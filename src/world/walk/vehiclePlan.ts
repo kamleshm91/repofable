@@ -18,12 +18,14 @@ export interface VehiclePlan {
 export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, keepOut: (x: number, z: number, r: number) => boolean = () => false): VehiclePlan {
   const blocked = (x: number, z: number, r: number) => collision.near(x, z, r).some((f) => pushOut(f, x, z, r) !== null);
   const streets = townStreets(layout).filter((r) => r.kind === "street").map((r) => ({ id: r.id, points: r.points, width: r.width }));
-  const routes = planRoutes(streets, blocked);
+  const square = layout.landmarks.find((l) => l.kind === "square");
+  const plaza = square ? { x: square.x, z: square.z, r: plazaRadius({ lots: layout.lots, landmarks: layout.landmarks }) } : null;
+  // The market square is for people (D-086): no route runs through it; a street that crosses it is cut at its edge.
+  const inPlaza = (x: number, z: number, r: number) => !!plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + 1.5 + r;
+  const routes = planRoutes(streets, (x, z, r) => blocked(x, z, r) || inPlaza(x, z, r));
   const seed = hash32(layout.repoId);
   const world = buildWorld(routes);
   const specs = planVehicles(routes, seed);
-  const square = layout.landmarks.find((l) => l.kind === "square");
-  const plaza = square ? { x: square.x, z: square.z, r: plazaRadius({ lots: layout.lots, landmarks: layout.landmarks }) } : null;
   const parked = planParked(routes, layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })), plaza, (x, z, r) => blocked(x, z, r) || keepOut(x, z, r), seed);
   const parkedFootprints: Footprint[] = parked.map((p) => ({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth * 0.8, hd: KINDS[p.kind].length / 2 * 0.8, rotationY: p.rotationY, kind: "fence" }));
   return { routes, world, specs, parked, parkedFootprints };

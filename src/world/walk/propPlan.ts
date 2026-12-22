@@ -1,5 +1,6 @@
 import { hash32 } from "@/lib/layout/random";
 import { RING_WIDTH, ringRoad, townStreets } from "../streetNetwork";
+import { planMarket } from "../marketPlan";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { PALETTE } from "../palette";
@@ -93,16 +94,7 @@ const HAY = "#ffffff";
  */
 export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
   const out: PropItem[] = [];
-  const square = layout.landmarks.find((l) => l.kind === "square");
-  if (square) {
-    const r = plazaRadius(layout) * 0.62;
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const x = square.x + Math.cos(a) * r;
-      const z = square.z + Math.sin(a) * r;
-      out.push({ asset: "bench", x, z, rotationY: Math.atan2(square.x - x, square.z - z) + Math.PI, scale, wall: WHITE, roof: WHITE, accent: WHITE });
-    }
-  }
+  // The square's benches and lamps belong to the market plan (`marketProps`).
   for (const lot of layout.lots) {
     const arche = lot.style.archetype;
     if (arche !== "shop" && arche !== "barn" && arche !== "workshop") continue;
@@ -144,6 +136,10 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
   if (max <= 0) return out;
   const spacing = 9 * scale;
   const roads = townStreets(layout).filter((r) => r.kind !== "bridge");
+  // The market square has its own furniture: no street furniture inside it.
+  const landmarks = (layout as Partial<LayoutModel>).landmarks;
+  const sq = landmarks?.find((l) => l.kind === "square");
+  const plaza = sq && landmarks ? { x: sq.x, z: sq.z, r: plazaRadius({ lots: layout.lots, landmarks }) + 1.5 } : null;
   const segs = roads.flatMap((r) => r.points.slice(1).map((p, i) => ({ id: r.id, a: r.points[i], b: p, half: r.width * 0.5 })));
   /** Is (x, z) on the carriageway of some street other than `id` (a crossing street)? */
   const onOtherRoad = (x: number, z: number, id: string) =>
@@ -183,6 +179,7 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
         for (const [asset, k, sd] of kinds) {
           const x = cx + -dz * sd * verge;
           const z = cz + dx * sd * verge;
+          if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r) continue;
           if (layout.lots.some((l) => insideLot(l, x, z, 0.4 * scale)) || onOtherRoad(x, z, road.id) || tooClose(x, z, (asset === "lamp" ? 0.8 * spacing : 1.4 * scale))) continue;
           // Faces the street: the model's front is +Z.
           const rotationY = Math.atan2(cx - x, cz - z);
@@ -408,7 +405,7 @@ export function meadowsFor(layout: LayoutModel, budget: number): Meadow[] {
   const per = meadowCache.get(layout) ?? meadowCache.set(layout, new Map()).get(layout)!;
   const hit = per.get(budget);
   if (hit) return hit;
-  const extra = planDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 }));
+  const extra = walkDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 }));
   const out = planMeadows(layout, Math.round(budget / 120), extra);
   per.set(budget, out);
   return out;
@@ -418,10 +415,29 @@ const allPropsCache = new WeakMap<object, Map<number, PropItem[]>>();
 const yardCache = new WeakMap<object, Map<number, PropItem[]>>();
 
 /** The scenery that is not yard planting: decor groves, extras, signs, street furniture, plot fences and paddocks. */
+/**
+ * The walk world's decor: the town's scenery plan without its market stalls and square lamps, which the market plan replaces (D-086).
+ */
+export function walkDecor(layout: LayoutModel, budget: number): ReturnType<typeof planDecor> {
+  const m = planMarket(layout);
+  return planDecor(layout, budget).filter((i) => i.piece !== "stall" && !(m && i.piece === "lamp" && Math.hypot(i.x - m.x, i.z - m.z) < m.radius + 1));
+}
+
+/** The market's benches (facing the fountain) and aisle lamps, as props from the shared kit. */
+export function marketProps(layout: LayoutModel): PropItem[] {
+  const m = planMarket(layout);
+  if (!m) return [];
+  const lampScale = (3.2 * 1.6) / size("lamp").height;
+  return [
+    ...m.benches.map((b) => ({ asset: "bench", x: b.x, z: b.z, rotationY: b.rotationY, scale: PLAYER_SCALE, wall: WHITE, roof: WHITE, accent: WHITE })),
+    ...m.lamps.map((l) => ({ asset: "lamp", x: l.x, z: l.z, rotationY: 0, scale: lampScale, wall: WHITE, roof: WHITE, accent: WHITE })),
+  ];
+}
+
 function baseProps(layout: LayoutModel, budget: number): PropItem[] {
   return [
-    ...decorToProps(planDecor(layout, budget)),
-    ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE)] : []),
+    ...decorToProps(walkDecor(layout, budget)),
+    ...(budget > 0 ? [...marketProps(layout), ...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE)] : []),
   ];
 }
 

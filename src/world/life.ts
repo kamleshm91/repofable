@@ -1,5 +1,6 @@
 import { hash32, mulberry32 } from "@/lib/layout";
 import { townStreets } from "./streetNetwork";
+import { planMarket } from "./marketPlan";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
 import { buildRoadGraph, walkGraph } from "./roadGraph";
@@ -141,7 +142,10 @@ function roamPath(rng: () => number, blocked: (x: number, z: number) => boolean,
 function plazaRing(layout: Walkable): Point[] {
   const square = layout.landmarks.find((l) => l.kind === "square");
   if (!square) return [];
-  const r = Math.max(2.5, plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) * 0.46);
+  // The market's aisle, between the counters and the seating round the fountain (a full layout has a market plan).
+  const full = layout as Partial<LayoutModel>;
+  const market = full.districts && full.roads && full.bounds && full.lots ? planMarket(layout as LayoutModel) : null;
+  const r = market && market.stalls.length ? market.aisleR : Math.max(2.5, plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) * 0.46);
   return Array.from({ length: 17 }, (_, i) => ({ x: square.x + Math.cos((i / 16) * Math.PI * 2) * r, z: square.z + Math.sin((i / 16) * Math.PI * 2) * r }));
 }
 
@@ -149,11 +153,19 @@ function plazaRing(layout: Walkable): Point[] {
 export function planAnimals(layout: Walkable, count: number, opts: { roam?: boolean } = {}): Animal[] {
   if (count <= 0) return [];
   // Free roaming needs the town's extent; without it (or in a bare test layout) animals keep to the streets.
-  const roam = opts.roam && layout.bounds ? { blocked: obstacleIndex(layout), halfW: layout.bounds.width / 2 - 6, halfD: layout.bounds.depth / 2 - 6 } : null;
+  const sq0 = layout.landmarks.find((l) => l.kind === "square");
+  const plazaR = sq0 ? plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) + 2 : 0;
+  const base = opts.roam && layout.bounds ? obstacleIndex(layout) : null;
+  // Animals keep out of the market square (it is for people).
+  const blocked = base ? (x: number, z: number) => base(x, z) || (!!sq0 && Math.hypot(x - sq0.x, z - sq0.z) < plazaR) : null;
+  const roam = blocked && layout.bounds ? { blocked, halfW: layout.bounds.width / 2 - 6, halfD: layout.bounds.depth / 2 - 6 } : null;
   const square = layout.landmarks.find((l) => l.kind === "square") ?? null;
   const paths: Point[][] = layout.roads.map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
-  const ring = plazaRing(layout);
-  if (ring.length) paths.push(ring);
+  // A town with no streets: they stroll round the square instead (otherwise the square is left to the townspeople).
+  if (paths.length === 0) {
+    const ring = plazaRing(layout);
+    if (ring.length) paths.push(ring);
+  }
   if (paths.length === 0) return [];
   const out: Animal[] = [];
   for (let i = 0; i < count; i++) {
@@ -167,11 +179,11 @@ export function planAnimals(layout: Walkable, count: number, opts: { roam?: bool
       out.push({ id, path: wild, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: 0, scale: coatPick.scale, color: coatPick.color, species: coatPick.species });
       continue;
     }
-    // The square gets its share; the rest spread across the streets.
-    const path = ring.length && i % 12 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
+    // Street walkers spread across the streets (the market square is left to the townspeople).
+    const path = paths[Math.floor(rng() * paths.length)];
     const coat = coatPick;
     const { cumulative, length } = measure(path);
-    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2 * (path === ring ? 0.2 : 1), scale: coat.scale, color: coat.color, species: coat.species });
+    out.push({ id, path, cumulative, length, speed: 0.8 + rng() * 1.2, offset: rng() * length, lane: (rng() - 0.5) * 2, scale: coat.scale, color: coat.color, species: coat.species });
   }
   return out;
 }

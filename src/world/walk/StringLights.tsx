@@ -18,9 +18,15 @@ const COLORS = ["#FFD36B", "#FF8FB5", "#8FD3FF", "#FFF2C2", "#B9F08A"];
  * Festoon lights over the market square (S4): a ring of slim posts joined by sagging strings of coloured bulbs. By day they are soft pastel
  * beads; as night falls the bulbs brighten and swell, so the square is the warm heart of the town after dark. One draw call for bulbs, one for posts.
  */
-export function StringLights({ layout }: { layout: LayoutModel }) {
+export function StringLights({ layout, posts }: { layout: LayoutModel; posts?: ReadonlyArray<{ x: number; z: number }> }) {
   const square = layout.landmarks.find((l) => l.kind === "square");
   const radius = useMemo(() => plazaRadius(layout) * 0.97, [layout]);
+  // The market plan's posts (either side of each entrance, so strings arch over the way in); else an even ring.
+  const ringPts = useMemo(
+    () => (posts && posts.length >= 2 ? [...posts] : square ? Array.from({ length: POLES }, (_, i) => ({ x: square.x + Math.cos((i / POLES) * Math.PI * 2) * radius, z: square.z + Math.sin((i / POLES) * Math.PI * 2) * radius })) : []),
+    [posts, square, radius],
+  );
+  const count = ringPts.length;
   const bulbs = useRef<InstancedMesh>(null);
   const poles = useRef<InstancedMesh>(null);
   const bulbGeo = useMemo(() => new SphereGeometry(0.13, 8, 6), []);
@@ -31,22 +37,22 @@ export function StringLights({ layout }: { layout: LayoutModel }) {
   const tmp = useMemo(() => ({ m: new Matrix4(), q: new Quaternion(), p: new Vector3(), s: new Vector3(), c: new Color() }), []);
   const written = useRef(false);
   const seen = useRef(-1);
-  useEffect(() => { written.current = false; }, [square]);
+  useEffect(() => { written.current = false; }, [square, ringPts]);
   useFrame(() => {
     const b = bulbs.current;
     const pl = poles.current;
     if (!b || !pl || !square) return;
     if (!written.current) {
       written.current = true;
-      const ring = (i: number) => ({ x: square.x + Math.cos((i / POLES) * Math.PI * 2) * radius, z: square.z + Math.sin((i / POLES) * Math.PI * 2) * radius });
-      for (let i = 0; i < POLES; i++) {
+      const ring = (i: number) => ringPts[i % count];
+      for (let i = 0; i < count; i++) {
         const a = ring(i);
         pl.setMatrixAt(i, tmp.m.compose(tmp.p.set(a.x, POLE_H / 2, a.z), tmp.q.identity(), tmp.s.set(1, 1, 1)));
       }
       let n = 0;
-      for (let i = 0; i < POLES; i++) {
+      for (let i = 0; i < count; i++) {
         const a = ring(i);
-        const c = ring((i + 1) % POLES);
+        const c = ring((i + 1) % count);
         for (let k = 0; k < BULBS_PER_SPAN; k++) {
           const t = (k + 0.5) / BULBS_PER_SPAN;
           const sag = Math.sin(Math.PI * t) * SAG;
@@ -66,11 +72,11 @@ export function StringLights({ layout }: { layout: LayoutModel }) {
       b.scale.setScalar(1);
     }
   });
-  if (!square) return null;
+  if (!square || count < 2) return null;
   return (
     <>
-      <instancedMesh ref={poles} args={[poleGeo, poleMat, POLES]} frustumCulled={false} castShadow />
-      <instancedMesh ref={bulbs} args={[bulbGeo, bulbMat, POLES * BULBS_PER_SPAN]} frustumCulled={false} raycast={() => null} />
+      <instancedMesh ref={poles} key={`p${count}`} args={[poleGeo, poleMat, count]} frustumCulled={false} castShadow />
+      <instancedMesh ref={bulbs} key={`b${count}`} args={[bulbGeo, bulbMat, count * BULBS_PER_SPAN]} frustumCulled={false} raycast={() => null} />
     </>
   );
 }

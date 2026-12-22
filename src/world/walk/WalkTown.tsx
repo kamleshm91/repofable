@@ -10,9 +10,8 @@ import type { LayoutModel, LotLayout, RepoModel } from "@/types";
 import { Buildings } from "../Buildings";
 import { planCamera, mainDistrict } from "../camera";
 import { DecorLayer } from "../DecorLayer";
-import { planDecor } from "../decor";
 import { SKY_COLOR } from "../districtColors";
-import { Districts, GroundPlane, Plaza } from "../Ground";
+import { Districts, GroundPlane } from "../Ground";
 import { planIsland } from "../island";
 import { LifeLayer } from "../LifeLayer";
 import { QUALITY_SETTINGS } from "../quality";
@@ -33,6 +32,8 @@ import { useFocusTeleport } from "./teleport";
 import { Fireflies } from "./Fireflies";
 import { AirLife } from "./AirLife";
 import { StringLights } from "./StringLights";
+import { MarketLayer } from "./MarketLayer";
+import { marketFootprints, marketKeepOut, planMarket } from "../marketPlan";
 import { HarborLayer, harborDebug } from "./HarborLayer";
 import { planHarbor } from "./harborPlan";
 import { parseWalkLink, writeWalkLink } from "./shareLink";
@@ -47,7 +48,7 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { allProps, propKeepOut, yardFootprints, yardPropsFor, DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
+import { allProps, marketProps, propKeepOut, walkDecor, yardFootprints, yardPropsFor, DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
 import { buildingFootprints, decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { benchSeats } from "./bench";
@@ -102,7 +103,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const { collision, vplan } = useMemo(() => {
     const decor = QUALITY_SETTINGS[quality].decor;
     const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
-    const extra = decorFootprints(planDecor(layout, decor));
+    const extra = decorFootprints(walkDecor(layout, decor));
+    // The market: stalls, benches, planters and crates are solid; shoppers waiting at a counter too.
+    extra.push(...marketFootprints(planMarket(layout)));
     // The windmill's base is one unit wide in the model; scaled it blocks like a small building.
     if (mill) extra.push({ x: mill.x, z: mill.z, hw: mill.scale, hd: mill.scale, rotationY: 0, kind: "building" });
     if (glb && decor > 0) for (const sp of planDistrictSigns(layout, PLAYER_SCALE)) extra.push({ x: sp.x, z: sp.z, hw: DISTRICT_SIGN_BLOCK.hw * sp.scale, hd: DISTRICT_SIGN_BLOCK.hd * sp.scale, rotationY: sp.rotationY, kind: "tree" });
@@ -116,7 +119,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     if (glb && decor > 0) extra.push(...yardFootprints(yardPropsFor(layout, decor)));
     // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself.
     const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
-    const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []));
+    const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout)]));
     return { collision: buildCollision(layout, [...extra, ...vplan.parkedFootprints], houses), vplan };
   }, [layout, quality, glb, island]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
@@ -142,7 +145,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   // Benches the courier can sit on: the same plan the PropLayer draws.
   useEffect(() => {
     const decor = QUALITY_SETTINGS[quality].decor;
-    scene.seats = glb && decor > 0 ? benchSeats([...planExtras(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))]) : [];
+    scene.seats = glb && decor > 0 ? benchSeats([...marketProps(layout), ...planExtras(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))]) : [];
     scene.seated = null;
   }, [layout, quality, glb]);
   useFocusTeleport(layout);
@@ -183,7 +186,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Hills plan={island} seed={seed} />
       {/* Walk mode: ground clicks must not change the focus, which would teleport the courier to that folder. */}
       <Districts districts={layout.districts} interactive={false} />
-      <Plaza layout={layout} />
+      <MarketLayer layout={layout} />
       <Roads roads={townStreets(layout)} />
       <Skyline layout={layout} />
       <HallClock layout={layout} />
@@ -216,7 +219,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <SunSky onSun={setSun} />
       <Fireflies />
       <AirLife />
-      <StringLights layout={layout} />
+      <StringLights layout={layout} posts={planMarket(layout)?.poles} />
       <HarborLayer plan={harbor} />
       <Dust />
       <MarkerBeacon />

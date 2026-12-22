@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/immutability -- the rig is an imperative three.js object posed every frame, which this rule cannot model */
 "use client";
 
+import { planMarket } from "../../marketPlan";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { Group, InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry } from "three";
@@ -78,7 +79,11 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
   // Where it waits, and which three buildings nearest the square are waiting for a parcel (real files, nearest first).
   useEffect(() => {
     const sq = layout.landmarks.find((l) => l.kind === "square");
-    const p = parkSpot(collision, walkState.x, walkState.z);
+    // It waits just outside the market (vehicles stay out of the square), on the street at its first entrance.
+    const market = planMarket(layout);
+    const gate = market && market.entrances.length ? market.entrances[0] : null;
+    const want = market ? (gate ? { x: market.x + Math.cos(gate.angle) * (market.radius + 5), z: market.z + Math.sin(gate.angle) * (market.radius + 5) } : { x: market.x, z: market.z + market.radius + 5 }) : { x: walkState.x, z: walkState.z };
+    const p = parkSpot(collision, want.x, want.z);
     ride.parked = { x: p.x, z: p.z, heading: openHeading(collision, p.x, p.z, Math.atan2((sq?.x ?? 0) - p.x, (sq?.z ?? 0) - p.z)) };
     const ox = sq?.x ?? 0;
     const oz = sq?.z ?? 0;

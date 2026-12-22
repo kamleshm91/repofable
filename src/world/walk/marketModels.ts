@@ -1,0 +1,222 @@
+import { type BufferGeometry } from "three";
+import { hash32 } from "@/lib/layout/random";
+import { STALL, type MarketStall, type Trade } from "../marketPlan";
+import { PLAYER_SCALE } from "./state";
+import { Mesher } from "./vehicles/builder";
+
+/*
+ * Market stalls in the town's chunky, rounded, hand-painted style, built from primitives in world units. A stall's front (the counter)
+ * is local +z; the back is -z. Every stall is a sturdy frame with a sloped striped awning and a scalloped valance, a painted counter, a
+ * back shelf, the goods of its trade on both, a sign board under the awning (the folder name is drawn on it by the layer), and a seller
+ * standing behind the counter. A shopper may wait in front of it.
+ */
+
+const WOOD = "#B9824F";
+const WOOD_DARK = "#7A4E2D";
+const WOOD_LIGHT = "#D8A86E";
+const CREAM = "#FFF3D6";
+const SKIN = "#F0C9A0";
+const EYE = "#2B2018";
+const TROUSERS = "#3a4a7a";
+const SHOE = "#4A3322";
+
+type Look = { shirt: string; hat: string; hair: string };
+type V3 = [number, number, number];
+
+/** The sign's text area in stall-local coordinates (the layer lays the name texture here): a board standing on the awning's front edge, so it never hides the seller. */
+export const SIGN = { w: 3.4, h: 0.7, y: STALL.h - 0.75 + 0.66, z: STALL.d / 2 + 0.28 } as const;
+
+/** Lighter / darker shade of a hex colour (k > 0 lighter). */
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
+  const r = ch((n >> 16) & 255);
+  const g = ch((n >> 8) & 255);
+  const b = ch(n & 255);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+/**
+ * A chibi townsperson (same proportions as the vehicles' riders and the courier), standing at (x, z) and facing +z (`face` 1) or -z (-1).
+ * `apron` adds a market apron; `lean` reaches the arms forward onto a counter.
+ */
+export function addPerson(m: Mesher, x: number, z: number, face: 1 | -1, look: Look, opts: { apron?: boolean; lean?: boolean; y?: number } = {}): void {
+  const S = PLAYER_SCALE;
+  const y0 = opts.y ?? 0;
+  const P = (px: number, py: number, pz: number): V3 => [x + px * S * face, y0 + py * S, z + pz * S * face];
+  const hipY = 0.44;
+  const ty = hipY + 0.2;
+  for (const s of [-1, 1]) {
+    m.box(0.12 * S, 0.4 * S, 0.14 * S, TROUSERS, P(s * 0.09, hipY - 0.2, 0), [0, 0, 0], 0.05 * S);
+    m.box(0.13 * S, 0.08 * S, 0.2 * S, SHOE, P(s * 0.09, hipY - 0.42, 0.04), [0, 0, 0], 0.03 * S);
+  }
+  m.box(0.34 * S, 0.36 * S, 0.26 * S, look.shirt, P(0, ty, 0), [0, 0, 0], 0.1 * S);
+  if (opts.apron) m.block(0.3 * S, 0.34 * S, 0.02 * S, CREAM, P(0, ty - 0.06, 0.135));
+  m.ball(0.27 * S, SKIN, P(0, ty + 0.5, 0.02), [1, 0.95, 0.95]);
+  m.ball(0.285 * S, look.hair, P(0, ty + 0.55, -0.04), [1, 0.8, 0.95]);
+  m.ball(0.29 * S, look.hat, P(0, ty + 0.66, 0), [1, 0.62, 1]);
+  m.bead(0.055 * S, shade(look.hat, -0.3), P(0, ty + 0.84, 0));
+  m.bead(0.032 * S, EYE, P(-0.095, ty + 0.5, 0.25));
+  m.bead(0.032 * S, EYE, P(0.095, ty + 0.5, 0.25));
+  const reach = opts.lean ? 0.36 : 0.14;
+  for (const s of [-1, 1]) {
+    m.box(0.1 * S, 0.1 * S, reach * S, look.shirt, P(s * 0.23, ty + 0.03, 0.06 + reach / 2), [opts.lean ? 0.25 * face : 0, 0, 0], 0.04 * S);
+    m.bead(0.05 * S, SKIN, P(s * 0.23, ty - 0.02, 0.08 + reach));
+  }
+}
+
+/** Goods of a trade in a row along x, standing on a surface at height y, centred at depth z, filling width w. */
+function goodsRow(m: Mesher, trade: Trade, y: number, z: number, w: number, seed: number): void {
+  const n = 5;
+  const step = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + step * (i + 0.5);
+    const h = hash32(`${seed}:${i}`);
+    switch (trade) {
+      case "fruit": {
+        // A low crate heaped with one kind of fruit.
+        const fruit = ["#E0402C", "#FF9A1F", "#8BD14A", "#FFD23A", "#9A4FBF"][h % 5];
+        m.block(step * 0.86, 0.32, 0.72, WOOD, [x, y + 0.16, z]);
+        m.block(step * 0.78, 0.04, 0.64, WOOD_DARK, [x, y + 0.3, z]);
+        for (let k = 0; k < 6; k++) m.bead(0.17, fruit, [x + ((k % 3) - 1) * step * 0.24, y + 0.42 + (k >= 3 ? 0.1 : 0), z + (k >= 3 ? 0.06 : -0.12) + ((k % 2) - 0.5) * 0.08]);
+        break;
+      }
+      case "bakery": {
+        // Loaves on a board, a round cob, and a pie in turn.
+        m.block(step * 0.84, 0.06, 0.66, WOOD_LIGHT, [x, y + 0.03, z]);
+        if (i % 3 === 0) for (const dz of [-0.16, 0.16]) m.bead(0.16, "#C98A3A", [x, y + 0.2, z + dz], [2.2, 1, 1]);
+        else if (i % 3 === 1) {
+          m.bead(0.28, "#B8743A", [x, y + 0.24, z], [1, 0.75, 1]);
+          m.block(0.3, 0.03, 0.04, "#E8C48A", [x, y + 0.44, z + 0.12]);
+        } else {
+          m.cyl(0.3, 0.27, 0.16, "#D9A65A", [x, y + 0.14, z], [0, 0, 0], 12);
+          m.cyl(0.24, 0.24, 0.04, "#A8322C", [x, y + 0.23, z], [0, 0, 0], 12);
+        }
+        break;
+      }
+      case "books": {
+        // Stacks of bound books in mixed colours, one open on a stand.
+        const covers = ["#2F78E0", "#E0402C", "#3FAE4A", "#9A4FBF", "#FF9A1F", "#1FB5A8"];
+        if (i === 2) {
+          m.block(0.5, 0.05, 0.36, CREAM, [x - 0.24, y + 0.12, z], [0, 0, 0.18]);
+          m.block(0.5, 0.05, 0.36, CREAM, [x + 0.24, y + 0.12, z], [0, 0, -0.18]);
+        } else {
+          const tall = 2 + (h % 3);
+          for (let k = 0; k < tall; k++) m.block(step * 0.66, 0.13, 0.5, covers[(h + k) % covers.length], [x + ((k % 2) - 0.5) * 0.06, y + 0.07 + k * 0.14, z], [0, ((h >> k) % 5) * 0.06 - 0.12, 0]);
+        }
+        break;
+      }
+      case "remedies": {
+        // Coloured glass bottles and stoppered jars.
+        const glass = ["#6AD07A", "#8FD3FF", "#E85A9B", "#FFD36B", "#B48CF0"];
+        for (let k = 0; k < 3; k++) {
+          const c = glass[(h + k) % glass.length];
+          const bx = x + (k - 1) * step * 0.28;
+          const tall = 0.34 + ((h >> (k * 2)) % 3) * 0.08;
+          m.cyl(0.11, 0.12, tall, c, [bx, y + tall / 2, z + ((k % 2) - 0.5) * 0.2], [0, 0, 0], 8);
+          m.cyl(0.04, 0.05, 0.12, c, [bx, y + tall + 0.06, z + ((k % 2) - 0.5) * 0.2], [0, 0, 0], 6);
+          m.bead(0.05, WOOD_DARK, [bx, y + tall + 0.14, z + ((k % 2) - 0.5) * 0.2]);
+        }
+        break;
+      }
+      case "flowers": {
+        // Terracotta pots with a bunch of blooms each.
+        const bloom = ["#FF8FB5", "#FFD23A", "#B48CF0", "#FF6B5A", "#FFFFFF"][h % 5];
+        m.cyl(0.2, 0.15, 0.34, "#C8643A", [x, y + 0.17, z], [0, 0, 0], 10);
+        m.bead(0.2, "#3FAE4A", [x, y + 0.42, z], [1.2, 0.7, 1.2]);
+        for (let k = 0; k < 5; k++) m.bead(0.09, bloom, [x + Math.cos(k * 1.26) * 0.15, y + 0.52 + (k % 2) * 0.06, z + Math.sin(k * 1.26) * 0.15]);
+        break;
+      }
+      case "pottery": {
+        // Jugs, vases and a stack of plates.
+        const glaze = ["#2F78E0", "#E8E0C8", "#C8643A", "#1FB5A8"][h % 4];
+        if (i % 2 === 0) {
+          m.bead(0.24, glaze, [x, y + 0.24, z], [1, 1.1, 1]);
+          m.cyl(0.09, 0.13, 0.2, glaze, [x, y + 0.52, z], [0, 0, 0], 10);
+        } else for (let k = 0; k < 4; k++) m.cyl(0.26, 0.22, 0.05, k % 2 ? glaze : CREAM, [x, y + 0.03 + k * 0.06, z], [0, 0, 0], 12);
+        break;
+      }
+      case "cloth": {
+        // Rolled bolts of fabric lying across the counter, and folded stacks.
+        const cloth = ["#E85A9B", "#2F78E0", "#FFD23A", "#3FAE4A", "#9A4FBF", "#FF6B5A"];
+        if (i % 2 === 0) for (let k = 0; k < 2; k++) m.cyl(0.13, 0.13, 0.66, cloth[(h + k) % cloth.length], [x, y + 0.14 + k * 0.24, z + (k ? 0.02 : -0.06)], [Math.PI / 2, 0, 0], 10);
+        else for (let k = 0; k < 3; k++) m.block(step * 0.7, 0.1, 0.48, cloth[(h + k * 2) % cloth.length], [x, y + 0.05 + k * 0.11, z]);
+        break;
+      }
+    }
+  }
+}
+
+/** One stall's geometry in its local frame, seller included (and the waiting shopper, in front of the counter). */
+export function stallGeometry(s: MarketStall): BufferGeometry {
+  const m = new Mesher();
+  const { w, d, h } = STALL;
+  const seed = hash32(s.folderId);
+  const front = d / 2;
+  const back = -d / 2;
+  const frontTop = h - 0.75;
+
+  // Frame: four posts, the back ones taller so the awning slopes towards the shoppers.
+  for (const x of [-w / 2 + 0.15, w / 2 - 0.15]) {
+    m.box(0.22, frontTop, 0.22, WOOD_DARK, [x, frontTop / 2, front - 0.15], [0, 0, 0], 0.05);
+    m.box(0.22, h, 0.22, WOOD_DARK, [x, h / 2, back + 0.15], [0, 0, 0], 0.05);
+  }
+  // Counter: a painted front panel with planks, a wooden top that overhangs a little.
+  const panel = shade(s.awning, 0.35);
+  m.box(w - 0.4, 1.4, 0.16, panel, [0, 0.72, front - 0.2], [0, 0, 0], 0.05);
+  for (let k = 0; k < 4; k++) m.block(w - 0.5, 0.04, 0.02, shade(panel, -0.15), [0, 0.32 + k * 0.3, front - 0.11]);
+  m.box(w - 0.3, 0.12, 1.0, WOOD, [0, 1.48, front - 0.55], [0, 0, 0], 0.04);
+  // Back shelf: two boards on a frame.
+  m.box(w - 0.4, 2.6, 0.12, WOOD, [0, 1.3, back + 0.2], [0, 0, 0], 0.04);
+  for (const y of [1.25, 2.2]) m.box(w - 0.5, 0.08, 0.5, WOOD_LIGHT, [0, y, back + 0.5], [0, 0, 0], 0.03);
+  // Awning: alternating stripes on a slope from the back top to the front, and a scalloped valance along its front edge.
+  const slope = Math.atan2(h - frontTop, d);
+  const run = Math.hypot(d + 0.5, h - frontTop);
+  const stripes = 7;
+  for (let k = 0; k < stripes; k++) {
+    const x = -w / 2 - 0.1 + ((w + 0.2) / stripes) * (k + 0.5);
+    m.block((w + 0.2) / stripes + 0.005, 0.08, run, k % 2 === 0 ? s.awning : CREAM, [x, (h + frontTop) / 2 + 0.06, 0.25], [slope, 0, 0]);
+  }
+  for (let k = 0; k < stripes * 2; k++) {
+    const x = -w / 2 - 0.1 + ((w + 0.2) / (stripes * 2)) * (k + 0.5);
+    m.bead(0.2, Math.floor(k / 2) % 2 === 0 ? s.awning : CREAM, [x, frontTop - 0.08, front + 0.45], [1, 0.75, 0.35]);
+  }
+  // Sign board standing on the awning's front edge on two short posts; the name is drawn on it by the layer.
+  for (const x of [-SIGN.w / 2 + 0.3, SIGN.w / 2 - 0.3]) m.block(0.08, 0.5, 0.08, WOOD_DARK, [x, SIGN.y - SIGN.h / 2 - 0.1, SIGN.z - 0.12]);
+  m.box(SIGN.w + 0.24, SIGN.h + 0.2, 0.1, WOOD_DARK, [0, SIGN.y, SIGN.z - 0.08], [0, 0, 0], 0.04);
+  m.block(SIGN.w + 0.04, SIGN.h + 0.02, 0.04, CREAM, [0, SIGN.y, SIGN.z - 0.02]);
+
+  // Goods: on the counter, then the lower and upper shelf as the folder grows.
+  goodsRow(m, s.trade, 1.54, front - 0.55, w - 0.7, seed);
+  if (s.fill >= 2) goodsRow(m, s.trade, 1.29, back + 0.5, w - 0.8, seed + 1);
+  if (s.fill >= 3) goodsRow(m, s.trade, 2.24, back + 0.5, w - 0.8, seed + 2);
+  // A sack and a basket on the ground at the back corners.
+  m.bead(0.42, "#D9C08A", [-w / 2 + 0.6, 0.38, back + 0.55], [1, 0.95, 1]);
+  m.cyl(0.36, 0.3, 0.5, WOOD_LIGHT, [w / 2 - 0.6, 0.25, back + 0.55], [0, 0, 0], 10);
+
+  // The seller behind the counter, leaning on it, facing the aisle.
+  addPerson(m, ((seed % 5) - 2) * 0.25, front - 1.6, 1, s.seller, { apron: true, lean: true });
+  if (s.shopper) addPerson(m, (((seed >>> 3) % 5) - 2) * 0.35, front + 1.25, -1, s.shopper, { lean: true });
+  return m.build();
+}
+
+/** Stacked crates and a barrel, for an empty slot on the rim (local frame, front +z). */
+export function cratesGeometry(): BufferGeometry {
+  const m = new Mesher();
+  m.box(1.2, 1.0, 1.0, WOOD, [-0.55, 0.5, 0], [0, 0.1, 0], 0.06);
+  m.box(1.0, 0.85, 0.9, WOOD_LIGHT, [-0.45, 1.43, 0.05], [0, -0.15, 0], 0.06);
+  m.cyl(0.5, 0.5, 1.2, WOOD_DARK, [0.8, 0.6, 0.1], [0, 0, 0], 12);
+  for (const y of [0.25, 0.95]) m.cyl(0.52, 0.52, 0.08, "#5A5048", [0.8, y, 0.1], [0, 0, 0], 12);
+  return m.build();
+}
+
+/** A round stone planter heaped with flowers. */
+export function planterGeometry(): BufferGeometry {
+  const m = new Mesher();
+  m.cyl(0.78, 0.72, 0.6, "#CFC4B4", [0, 0.3, 0], [0, 0, 0], 14);
+  m.cyl(0.66, 0.66, 0.06, "#6B4A2E", [0, 0.6, 0], [0, 0, 0], 14);
+  m.bead(0.6, "#3FAE4A", [0, 0.78, 0], [1, 0.55, 1]);
+  const blooms = ["#FF8FB5", "#FFD23A", "#FFFFFF", "#B48CF0", "#FF6B5A"];
+  for (let k = 0; k < 9; k++) m.bead(0.12, blooms[k % blooms.length], [Math.cos(k * 0.7) * 0.42 * (k % 2 ? 1 : 0.6), 0.98, Math.sin(k * 0.7) * 0.42 * (k % 2 ? 1 : 0.6)]);
+  return m.build();
+}

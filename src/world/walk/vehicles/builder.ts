@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
@@ -40,6 +40,14 @@ export class Mesher {
   }
   ball(r: number, color: string, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) {
     return this.push(new SphereGeometry(r, 14, 10), color, pos, [0, 0, 0], scale);
+  }
+  /** A low-poly ball for small goods (fruit, flowers, bottle stoppers): a fraction of `ball`'s vertices. */
+  bead(r: number, color: string, pos: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) {
+    return this.push(new SphereGeometry(r, 7, 5), color, pos, [0, 0, 0], scale);
+  }
+  /** A plain box with sharp edges, for small or thin parts where rounding would not show. */
+  block(w: number, h: number, d: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {
+    return this.push(new BoxGeometry(w, h, d), color, pos, rot, [1, 1, 1]);
   }
   ring(r: number, tube: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, Math.PI / 2, 0]) {
     return this.push(new TorusGeometry(r, tube, 6, 16), color, pos, rot, [1, 1, 1]);

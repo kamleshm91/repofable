@@ -149,7 +149,7 @@ Every data-driven item has one rule, so a viewer can learn to read it. Placement
 | Item | Rule (source in code: `src/world/decor.ts`, `life.ts`) |
 |---|---|
 | Fountain | One in the square, always. |
-| Market square | The square is as big as the clear ground the layout left (3 to 9 units radius): a fountain, a ring of 4, 6 or 8 stalls facing it (red and cream canopies), and four lamps. One lamp at a corner of each top-level district, and no others. |
+| Market square | Walk world (D-086): a paved round square as big as the clear ground the layout left. One stall per top-level folder (biggest first, as many as fit), with the folder name on its sign. Its goods come from what the folder is: docs are books, tests are remedies, examples are fruit, src/lib is bread, assets are flowers, styles/templates are cloth, CI/config is pottery. How full it is depends on the file count (1–3 rows). Each stall has a seller, and some have a shopper. Stalls stand on the rim facing in, in arcs between the street entrances, which stay open. Inside them are a clear aisle, four benches and planters round the fountain, and festoon posts either side of each entrance. No vehicles or animals in the square. Orbit view keeps the simple ring of stalls. |
 | Trees, hedges, fences | Groves along each district's edges, about one per 44 units: a large tree between two hedge bushes, a hedge row with fence runs, or a pair of large pines. A grove is planted whole or not at all. A folder named test, tests, spec, specs, `__tests__` or e2e gets only pines. |
 | Well | One in each folder named utils, util, utilities, shared, common, lib, helpers, core or internal (shared code). |
 | Flowerbeds | Three in each folder named docs, doc, documentation, examples, example or samples. |
