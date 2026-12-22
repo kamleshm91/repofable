@@ -17,7 +17,19 @@ Walk through the town as a small courier instead of orbiting it: WASD to move, S
 |---|---|---|---|
 | ![Plaza](docs/img/walk-flask-plaza.png) | ![Night](docs/img/walk-flask-street-night.png) | ![Aerial](docs/img/walk-flask-aerial.png) | ![Interior](docs/img/walk-flask-interior.png) |
 
-Measured in headless Chrome with software rendering on a small repo (pallets/flask, 227 files): 101 to 148 draw calls and 0.55 to 0.96 million triangles per frame (shadows and ambient occlusion included). Frame rate on real hardware is not measured: open `?walk=1&stats=1` to see yours.
+**Vehicles.** Carts, wagons, bikes, scooters, a stagecoach and the courier's trike roam the streets (`?vehicles=0` turns traffic off). Stand next to any of them, moving or parked, and press `F` to ride it (`W`/`S` throttle, `A`/`D` steer, Shift boost, `B` bell); the one you leave stays where you stopped. `F3` shows the traffic overlay.
+
+**Harbor.** A walkable pier on the south shore with one moored boat per external package the repo imports (name on the hull, size by how many files use it; none appear until imports have been scanned), and sailboats, rowboats and a ferry sailing past.
+
+| Market square | Aerial | Street | Dusk |
+|---|---|---|---|
+| ![Plaza](docs/screenshots/plaza.png) | ![Aerial](docs/screenshots/aerial.png) | ![Street](docs/screenshots/street-b.png) | ![Dusk](docs/screenshots/dusk-b.png) |
+
+| Pier | Harbor from above | Night market | Riding a bicycle |
+|---|---|---|---|
+| ![Pier](docs/screenshots/pier.png) | ![Harbor](docs/screenshots/harbor-aerial.png) | ![Night](docs/screenshots/plaza-night.png) | ![Ride](docs/screenshots/ride-any.png) |
+
+Measured in headless Chrome with software rendering on pallets/flask (`scripts/vshot.ts`, 1470x800): medium tier 210 to 219 draw calls and 1.77 to 1.78 million triangles per frame; low tier 108 draw calls and 0.54 million triangles. Frame rate is not measured here (software rasterizer): needs a manual check on real hardware, open `?walk=1&stats=1` to see yours. Look-dev notes and review rounds are in `docs/review/` and `docs/decisions.md` (D-063 to D-071).
 
 ## Getting started
 

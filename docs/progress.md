@@ -184,3 +184,4 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 | S4 | Chibi villagers, butterflies/birds/petals, white smoke, plaza string lights (D-069) | done; new animals not added |
 | D-070 | User feedback: roomy streets, one lawn, orderly market, ride any vehicle | done |
 | S5 | Pier, dependency boats, cruising boats with wakes (D-071) | done; deep-scan data needed for real dependency boats; coast props not added |
+| S6 | 16-spot review, scores, perf numbers, README screenshots (D-072) | done; fps needs manual check; two criteria at 7 |

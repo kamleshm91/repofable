@@ -60,7 +60,7 @@ export const LOOKDEV = {
     rim: { color: "#9CC4FF", day: 0.6, night: 0.45, height: 24, distance: 60 },
     sunIntensity: { day: 2.4, night: 1.0 },
     nightSky: "#7C8CD8",
-    nightGround: "#3E5A7A",
+    nightGround: "#6A78B8",
     nightSun: "#9DB4FF",
     duskSun: "#FF9A4A",
     duskHorizon: "#FF9A62",

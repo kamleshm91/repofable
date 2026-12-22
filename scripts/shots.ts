@@ -19,6 +19,8 @@ export interface Shot {
   r: number;
   hour: number;
   aerial?: boolean;
+  /** Set the courier's position directly after load (the p= link can land on a blocked spot). */
+  tp?: boolean;
 }
 
 export const SHOTS: Shot[] = [
@@ -30,6 +32,15 @@ export const SHOTS: Shot[] = [
   { name: "aerial", p: [26, 23], r: 0, hour: 11, aerial: true },
   { name: "dusk-a", p: [26, -30], r: 0, hour: 18.3 },
   { name: "dusk-b", p: [26, 23], r: 0.6, hour: 18.6 },
+  // S6 review spots: the other eight of the sixteen.
+  { name: "east-lane", p: [292, -129], r: 1.5708, hour: 11 },
+  { name: "east-lane-dusk", p: [292, -129], r: 1.5708, hour: 18.4 },
+  { name: "pier", p: [0, 252], r: 0, hour: 12 },
+  { name: "harbor-aerial", p: [0, 262], r: 0, hour: 15, aerial: true },
+  { name: "market-low", p: [0, 20], r: 3.14, hour: 13 },
+  { name: "plaza-night", p: [0, 14], r: 0, hour: 22 },
+  { name: "east-street", p: [160, 20], r: 1.57, hour: 9 },
+  { name: "west-street", p: [-150, -60], r: 4.7, hour: 16 },
 ];
 
 async function main() {
@@ -53,6 +64,7 @@ async function main() {
       const w = (window as unknown as { __walk: { hour: { tod: number } } }).__walk;
       w.hour.tod = h;
     }, s.hour);
+    if (s.tp) await page.evaluate(([x, z, r]) => { const w = (window as unknown as { __walk: { state: { x: number; z: number; yaw: number; facing: number } } }).__walk.state; w.x = x; w.z = z; w.yaw = r; w.facing = r; }, [s.p[0], s.p[1], s.r]);
     if (s.aerial) await page.keyboard.press("KeyV");
     await page.waitForTimeout(3500);
     await page.screenshot({ path: join(out, `${s.name}.png`) });

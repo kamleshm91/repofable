@@ -5,6 +5,9 @@ import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { toonGradient } from "../materials";
 
 /** Camera and courier positions for the cutaway, written each frame by the player. */
+/** Foliage-only cutaway radius: a canopy right between the camera and the courier is not drawn (walls use `cutaway.radius`, kept at 0). */
+export const foliageCut = { value: 5 };
+
 export const cutaway = { cam: { value: new Vector3() }, player: { value: new Vector3() }, radius: { value: 5 } };
 
 /** Night glow strength for windows and lamp lanterns (0 by day), written each frame from the hour. */
@@ -20,7 +23,7 @@ export const swayTime = { value: 0 };
 /** Phase of the townspeople's stride in radians, written each frame by the herd. */
 export const gaitPhase = { value: 0 };
 
-export function createTintMaterial(sway = false, cut = false, walker = false, facade: "near" | "far" | null = null): MeshToonMaterial {
+export function createTintMaterial(sway = false, cut = false, walker = false, facade: "near" | "far" | null = null, cutRadius = cutaway.radius): MeshToonMaterial {
   const m = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
   m.onBeforeCompile = (shader) => {
     if (sway) shader.uniforms.uTime = swayTime;
@@ -60,7 +63,7 @@ export function createTintMaterial(sway = false, cut = false, walker = false, fa
       // Cutaway: whatever stands between the camera and the courier is not drawn, so a wall behind you never fills the screen.
       shader.uniforms.uCam = cutaway.cam;
       shader.uniforms.uPlayer = cutaway.player;
-      shader.uniforms.uCutR = cutaway.radius;
+      shader.uniforms.uCutR = cutRadius;
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCutPos;");
       shader.vertexShader = shader.vertexShader.replace(
         "#include <begin_vertex>",

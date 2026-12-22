@@ -11,7 +11,7 @@ import { labelTexture } from "../Ground";
 import type { IslandPlan } from "../island";
 import { QUALITY_SETTINGS } from "../quality";
 import { PLAYER_SCALE } from "./state";
-import { commit, createBatch, createTintMaterial, loadGeometry, resolvedGeo, swayTime, writeInstance } from "./glbKit";
+import { commit, createBatch, createTintMaterial, foliageCut, loadGeometry, resolvedGeo, swayTime, writeInstance } from "./glbKit";
 import { decorToProps, plotFenceEvery, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, type DistrictSign, type PropItem } from "./propPlan";
 
 const SWAYING = new Set(["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b"]);
@@ -51,7 +51,8 @@ export function PropLayer({ layout, island }: { layout: LayoutModel; island: Isl
     const group = root.current;
     if (!group || !ready) return;
     const plain = createTintMaterial(false);
-    const sway = createTintMaterial(true);
+    // Trees and bushes join the cutaway: a canopy between the camera and the courier is not drawn, so it never fills the screen (S6 review).
+    const sway = createTintMaterial(true, true, false, null, foliageCut);
     const meshes: InstancedMesh[] = [];
     const byAsset = new Map<string, PropItem[]>();
     for (const it of items) byAsset.set(it.asset, [...(byAsset.get(it.asset) ?? []), it]);
