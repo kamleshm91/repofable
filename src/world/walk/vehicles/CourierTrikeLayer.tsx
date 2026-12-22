@@ -10,9 +10,9 @@ import { pushOut, type CollisionWorld } from "../../stream/collision";
 import { ride, type OwnedVehicle } from "../ride";
 import { PLAYER_SCALE, walkState } from "../state";
 import { buildCourierTrike, fillBasket } from "./courierTrike";
-import { buildRig, poseRig, type Rig } from "./models";
+import { buildRig, poseRig, WHEEL_MARKS, type Rig } from "./models";
 
-const TRACKS = 160;
+const TRACKS = 480;
 const TRACK_LIFE = 9;
 
 /** Heading with the longest clear run ahead (up to 60 units), ties broken toward `toward`: the tricycle always starts facing open ground. */
@@ -70,7 +70,7 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
   const o = useMemo(() => new Object3D(), []);
   const geo = useMemo(() => new PlaneGeometry(0.34, 1.1), []);
   const mat = useMemo(() => new MeshBasicMaterial({ color: "#6d5636", transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), []);
-  const tracks = useRef(Array.from({ length: TRACKS }, () => ({ age: TRACK_LIFE, x: 0, z: 0, h: 0 })));
+  const tracks = useRef(Array.from({ length: TRACKS }, () => ({ age: TRACK_LIFE, x: 0, z: 0, h: 0, w: 1 })));
   const next = useRef(0);
   const lastTrack = useRef({ x: 1e9, z: 1e9 });
   const shown = useRef(-1);
@@ -124,18 +124,21 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
     }
     const pose = poseOf;
 
-    // Tire tracks: two stripes behind the rear wheels, one pair every 1.1 units, fading over TRACK_LIFE seconds.
+    // Tire tracks: one stripe per wheel of the vehicle being ridden (see WHEEL_MARKS), one set every 1.1 units, fading over TRACK_LIFE seconds.
     const m = mesh.current;
     if (!m) return;
     if (ride.on && Math.abs(pose.v) > 1 && Math.hypot(pose.x - lastTrack.current.x, pose.z - lastTrack.current.z) > 1.1) {
       lastTrack.current = { x: pose.x, z: pose.z };
-      const side = [-1, 1];
-      for (const sd of side) {
+      const sin = Math.sin(pose.heading);
+      const cos = Math.cos(pose.heading);
+      for (const wheel of WHEEL_MARKS[ride.cur.kind]) {
         const tr = tracks.current[next.current++ % TRACKS];
         tr.age = 0;
         tr.h = pose.heading;
-        tr.x = pose.x - Math.sin(pose.heading) * 0.78 * PLAYER_SCALE + Math.cos(pose.heading) * 0.5 * PLAYER_SCALE * sd;
-        tr.z = pose.z - Math.cos(pose.heading) * 0.78 * PLAYER_SCALE - Math.sin(pose.heading) * 0.5 * PLAYER_SCALE * sd;
+        // Model-space (right, forward) to world, turned by the heading: x' = x cos + z sin, z' = -x sin + z cos.
+        tr.x = pose.x + (wheel.x * cos + wheel.z * sin) * PLAYER_SCALE;
+        tr.z = pose.z + (-wheel.x * sin + wheel.z * cos) * PLAYER_SCALE;
+        tr.w = (wheel.w * PLAYER_SCALE) / 0.34;
       }
     }
     tracks.current.forEach((tr, i) => {
@@ -143,7 +146,7 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
       const life = Math.max(0, 1 - tr.age / TRACK_LIFE);
       o.position.set(tr.x, 0.04, tr.z);
       o.rotation.set(-Math.PI / 2, 0, -tr.h);
-      o.scale.set(life, 1, 1);
+      o.scale.set(life * tr.w, 1, 1);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });

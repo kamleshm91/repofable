@@ -416,3 +416,33 @@ export function poseRig(rig: Rig, odo: number, v: number, t: number, steer: numb
   });
   if (rig.steer) rig.steer.rotation.y = steer;
 }
+
+/**
+ * Where each wheel touches the ground, in courier units (x to the right of travel, z forward, from the vehicle's origin), and how wide its tyre is.
+ * Mirrors the `wheelPair` calls above, so the marks a vehicle leaves in the dirt are its own: a bicycle one thin line, a trike three, a cart two,
+ * a stagecoach four.
+ */
+export const WHEEL_MARKS: Record<VehicleKind, ReadonlyArray<{ x: number; z: number; w: number }>> = {
+  "donkey-cart": [-0.52, 0.52].map((x) => ({ x, z: -0.15, w: 0.1 })),
+  "horse-wagon": [-0.58, 0.58].map((x) => ({ x, z: -0.15, w: 0.1 })),
+  handcart: [-0.46, 0.46].map((x) => ({ x, z: 0.05, w: 0.1 })),
+  bicycle: [
+    { x: 0, z: -0.46, w: 0.08 },
+    { x: 0, z: 0.46, w: 0.08 },
+  ],
+  scooter: [
+    { x: 0, z: -0.35, w: 0.08 },
+    { x: 0, z: 0.35, w: 0.08 },
+  ],
+  "market-trike": [
+    { x: -0.5, z: -0.55, w: 0.1 },
+    { x: 0.5, z: -0.55, w: 0.1 },
+    { x: 0, z: 0.62, w: 0.1 },
+  ],
+  stagecoach: [
+    { x: -0.66, z: -0.8, w: 0.12 },
+    { x: 0.66, z: -0.8, w: 0.12 },
+    { x: -0.62, z: 0.5, w: 0.12 },
+    { x: 0.62, z: 0.5, w: 0.12 },
+  ],
+};
