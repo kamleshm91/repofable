@@ -1,6 +1,16 @@
 import { clamp } from "@/lib/layout/random";
 
+/** Extra ground the courier may stand on beyond the island's edge (a pier): an axis-aligned rectangle. */
+export interface WalkableRect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
 export interface IslandPlan {
+  /** Piers and the like: walkable although outside the rounded rectangle. */
+  extra?: WalkableRect[];
   /** Outer size of the rounded rectangle the island stands on. */
   width: number;
   depth: number;
@@ -31,6 +41,7 @@ export function planIsland(bounds: { width: number; depth: number }, maxDistance
 
 /** True if (x, z) lies on the island's rounded rectangle (centred on the origin). */
 export function isOnIsland(plan: IslandPlan, x: number, z: number): boolean {
+  if (plan.extra?.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)) return true;
   const hw = plan.width / 2;
   const hd = plan.depth / 2;
   const dx = Math.max(Math.abs(x) - (hw - plan.radius), 0);

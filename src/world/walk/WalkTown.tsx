@@ -31,6 +31,8 @@ import { useFocusTeleport } from "./teleport";
 import { Fireflies } from "./Fireflies";
 import { AirLife } from "./AirLife";
 import { StringLights } from "./StringLights";
+import { HarborLayer, harborDebug } from "./HarborLayer";
+import { planHarbor } from "./harborPlan";
 import { parseWalkLink, writeWalkLink } from "./shareLink";
 import { chimneyWorld } from "./buildingKit";
 import { PropLayer } from "./PropLayer";
@@ -78,7 +80,10 @@ function startPose(layout: LayoutModel) {
 
 export default function WalkTown({ repo, layout, entries, debug }: Props) {
   const plan = useMemo(() => planCamera(layout.bounds, mainDistrict(layout)), [layout]);
-  const island = useMemo(() => planIsland(layout.bounds, plan.maxDistance), [layout, plan.maxDistance]);
+  const baseIsland = useMemo(() => planIsland(layout.bounds, plan.maxDistance), [layout, plan.maxDistance]);
+  // The harbor's pier is walkable ground beyond the island's edge, so the island plan carries it.
+  const harbor = useMemo(() => planHarbor(baseIsland, repo, layout.repoId, layout.landmarks.find((l) => l.kind === "square")?.x ?? 0, debug && new URLSearchParams(window.location.search).get("harborDemo") === "1"), [baseIsland, repo, layout, debug]);
+  const island = useMemo(() => ({ ...baseIsland, extra: harbor.walkable }), [baseIsland, harbor]);
   const seed = useMemo(() => hash32(layout.repoId), [layout.repoId]);
   const [nearLots, setNearLots] = useState<LotLayout[]>([]);
   const [farLots, setFarLots] = useState<LotLayout[]>([]);
@@ -147,9 +152,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
-  }, [debug, island, layout]);
+  }, [debug, island, layout, harbor]);
 
   const settings = QUALITY_SETTINGS[quality];
   // ?vehicles=0 switches traffic off (A/B for draw-call and frame-time measurements).
@@ -208,6 +213,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Fireflies />
       <AirLife />
       <StringLights layout={layout} />
+      <HarborLayer plan={harbor} />
       <Dust />
       <MarkerBeacon />
       <Player world={(inside && scene.stageWorld) || collision} island={inside ? null : island} />

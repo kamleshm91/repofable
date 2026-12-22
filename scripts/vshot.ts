@@ -17,6 +17,15 @@ void (async () => {
   if (process.env.KEYS) for (const k of process.env.KEYS.split(",")) { await page.keyboard.press(k); await page.waitForTimeout(1200); }
   else await page.keyboard.press("F3");
   await page.waitForTimeout(3000);
+  if (process.env.CRUISER) {
+    // Park the courier near a cruising boat (look-dev for the harbor).
+    await page.evaluate((i) => {
+      const w = window as unknown as { __walk: { harborDebug: { cruisers: Array<{ x: number; z: number }> }; state: { x: number; z: number } } };
+      const id = setInterval(() => { const c = w.__walk.harborDebug.cruisers[Number(i)]; if (c) { w.__walk.state.x = c.x + 14; w.__walk.state.z = c.z - 18; } }, 8);
+      setTimeout(() => clearInterval(id), 5000);
+    }, process.env.CRUISER);
+    await page.waitForTimeout(1500);
+  }
   if (process.env.KIND) {
     // Chase the nearest vehicle of a kind: keep the courier a few units beside it for two seconds.
     await page.evaluate(([kind, dist]) => {
@@ -35,6 +44,7 @@ void (async () => {
     await page.waitForTimeout(1500);
   }
   console.log("HALL", JSON.stringify(await page.evaluate(() => (window as unknown as { __walk: { hall: unknown } }).__walk.hall)));
+  console.log("HARBOR", JSON.stringify(await page.evaluate(() => { const h = (window as unknown as { __walk: { harbor: { pier: unknown; boats: unknown[] } } }).__walk.harbor; return { pier: h.pier, boats: h.boats.length }; })));
   console.log(JSON.stringify(await page.evaluate(() => { const v = (window as unknown as { __vehicles?: { debug: unknown } }).__vehicles; return v ? { ...(v.debug as object), list: (v.debug as { list: unknown[] }).list.slice(0, 6) } : null; })));
   console.log(JSON.stringify(await page.evaluate(() => (window as unknown as { __renderStats?: unknown }).__renderStats)));
   await page.screenshot({ path: out });
