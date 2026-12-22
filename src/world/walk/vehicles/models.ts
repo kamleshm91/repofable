@@ -409,8 +409,10 @@ export function poseRig(rig: Rig, odo: number, v: number, t: number, steer: numb
   rig.body.rotation.z = Math.sin(t * 6.3 + phase) * 0.012 * moving;
   const stride = (odo / PLAYER_SCALE) * 6.5;
   const swing = Math.sin(stride) * 0.55 * moving;
-  for (const g of rig.legsA) g.rotation.x = swing;
-  for (const g of rig.legsB) g.rotation.x = -swing;
+  // Each leg swings about its own hip (the pair groups sit at the animal's middle on the ground: turning those swung the legs round the
+  // body, so the feet splayed out in front and behind instead of stepping).
+  for (const g of rig.legsA) for (const leg of g.children) leg.rotation.x = swing;
+  for (const g of rig.legsB) for (const leg of g.children) leg.rotation.x = -swing;
   rig.pedals.forEach((g, i) => {
     g.rotation.x = Math.sin(stride * (rig.kind === "handcart" ? 1 : 1.4) + (i ? Math.PI : 0)) * (rig.kind === "handcart" ? 0.6 : 0.7) * moving;
   });
