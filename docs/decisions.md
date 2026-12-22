@@ -304,3 +304,5 @@ South shore gets a walkable pier (`IslandPlan.extra` rectangles count as ground,
 - D-074 — Day mode: `noon` store flag (pause menu → Settings → "Day mode") pins the walk clock at 12:00 through the existing cycle path, so the sun sits at its peak with full daylight. Exclusive with the day cycle and night.
 
 - D-075 — Animals roam freely in walk mode: `planAnimals(layout, n, { roam: true })` gives 4 in 5 animals a seeded wander route over open ground (clear of lot footprints, decor and landmarks, inside the town bounds); 1 in 5 stay on streets. Villagers still use streets. Pure and deterministic; street-only remains the default for the non-walk town.
+
+- D-076 — Meadows: `planMeadows` finds open pastures (≥9 units clear of houses, decor, landmarks and streets; count = decor budget/60). Each gets 3 grazing cattle (`planCattle`, the sheep model scaled up in cow coats, slow loop inside the pasture; none on `low`) and dressing from `planMeadowProps` (haystacks, hedges, boulders, flower beds on the rim). Debug hook `__walk.meadows`.

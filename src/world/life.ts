@@ -24,7 +24,7 @@ export interface Animal {
   scale: number;
   color: string;
   /** Which GLB creature stands for it in walk mode. */
-  species: "sheep" | "dog" | "cat" | "chicken" | "villager-a" | "villager-b" | "villager-c" | "villager-d";
+  species: "sheep" | "cow" | "dog" | "cat" | "chicken" | "villager-a" | "villager-b" | "villager-c" | "villager-d";
   /** Shirt, hat and trousers tints for townspeople (animals use `color` for everything). */
   outfit?: [string, string, string];
 }
@@ -57,7 +57,7 @@ const ROAM_MARGIN = 2.5;
 const CELL = 16;
 
 /** Obstacles for free roaming: house footprints (rotated rectangles) and decor/landmark discs, bucketed in a grid so a test costs a handful of comparisons. */
-function obstacleIndex(layout: Walkable) {
+export function obstacleIndex(layout: Walkable, margin = ROAM_MARGIN, withRoads = false) {
   type Box = { x: number; z: number; hw: number; hl: number; c: number; s: number } | { x: number; z: number; r: number };
   const grid = new Map<string, Box[]>();
   const put = (b: Box, reach: number) => {
@@ -68,12 +68,26 @@ function obstacleIndex(layout: Walkable) {
       }
   };
   for (const l of layout.lots ?? []) {
-    const hw = l.width / 2 + ROAM_MARGIN;
-    const hl = l.length / 2 + ROAM_MARGIN;
+    const hw = l.width / 2 + margin;
+    const hl = l.length / 2 + margin;
     put({ x: l.x, z: l.z, hw, hl, c: Math.cos(l.rotationY), s: Math.sin(l.rotationY) }, Math.hypot(hw, hl));
   }
-  for (const d of layout.decor ?? []) put({ x: d.x, z: d.z, r: 1.2 * d.scale + ROAM_MARGIN * 0.6 }, 1.2 * d.scale + ROAM_MARGIN);
+  for (const d of layout.decor ?? []) put({ x: d.x, z: d.z, r: 1.2 * d.scale + margin * 0.6 }, 1.2 * d.scale + margin);
   for (const m of layout.landmarks) if (m.kind !== "square") put({ x: m.x, z: m.z, r: 5 }, 5);
+  if (withRoads) {
+    // Roads become a string of discs, one every 3 units, so a point near any street counts as blocked.
+    for (const r of layout.roads)
+      for (let i = 1; i < r.points.length; i++) {
+        const a = r.points[i - 1];
+        const b = r.points[i];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const rad = r.width / 2 + margin;
+        for (let k = 0; k <= Math.ceil(len / 3); k++) {
+          const t = len === 0 ? 0 : Math.min(1, (k * 3) / len);
+          put({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, r: rad }, rad);
+        }
+      }
+  }
   return (x: number, z: number): boolean => {
     for (const b of grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []) {
       const dx = x - b.x;
@@ -272,4 +286,47 @@ export function planSmoke(chimneys: ReadonlyArray<{ id: string; x: number; y: nu
     .sort((a, b) => a.rank - b.rank)
     .slice(0, max)
     .map(({ c }) => ({ x: c.x, y: c.y, z: c.z, phase: (hash32(`${c.id}#phase`) % 1000) / 1000 }));
+}
+
+export interface Meadow {
+  x: number;
+  z: number;
+}
+
+/** Open pastures: spots at least ~9 units clear of every house, prop, landmark and street, picked on a coarse grid by a path-free hash so the choice is deterministic. */
+export function planMeadows(layout: Walkable, max: number): Meadow[] {
+  if (max <= 0 || !layout.bounds) return [];
+  const blocked = obstacleIndex(layout, 3, true);
+  const halfW = layout.bounds.width / 2 - 12;
+  const halfD = layout.bounds.depth / 2 - 12;
+  const found: Array<{ rank: number; x: number; z: number }> = [];
+  for (let gx = -halfW; gx <= halfW; gx += 18)
+    for (let gz = -halfD; gz <= halfD; gz += 18) {
+      const h = hash32(`meadow:${Math.round(gx)}:${Math.round(gz)}`);
+      const x = gx + ((h % 100) / 100 - 0.5) * 8;
+      const z = gz + (((h >> 8) % 100) / 100 - 0.5) * 8;
+      let clear = !blocked(x, z);
+      // A pasture needs room: its centre and a ring of eight points 7 units out must all be open.
+      for (let k = 0; clear && k < 8; k++) clear = !blocked(x + Math.cos((k / 8) * Math.PI * 2) * 7, z + Math.sin((k / 8) * Math.PI * 2) * 7);
+      if (clear) found.push({ rank: hash32(`meadow-rank:${Math.round(x)}:${Math.round(z)}`), x, z });
+    }
+  return found.sort((a, b) => a.rank - b.rank).slice(0, max).map(({ x, z }) => ({ x, z }));
+}
+
+const CATTLE_COATS = ["#8a5a3a", "#c98a52", "#3a3a3a", "#e8dccb", "#a0693f"] as const;
+
+/** Small herds of cattle grazing the meadows: each wanders a slow three-point loop inside its pasture. */
+export function planCattle(meadows: readonly Meadow[], perHerd: number): Animal[] {
+  const out: Animal[] = [];
+  meadows.forEach((m, mi) => {
+    for (let i = 0; i < perHerd; i++) {
+      const id = `cattle:${mi}:${i}`;
+      const rng = mulberry32(hash32(id));
+      const spot = () => ({ x: m.x + (rng() - 0.5) * 6, z: m.z + (rng() - 0.5) * 6 });
+      const path = [spot(), spot(), spot()];
+      const { cumulative, length } = measure(path);
+      out.push({ id, path, cumulative, length, speed: 0.12 + rng() * 0.18, offset: rng() * length, lane: 0, scale: 1.1, color: CATTLE_COATS[Math.floor(rng() * CATTLE_COATS.length)], species: "cow" });
+    }
+  });
+  return out;
 }

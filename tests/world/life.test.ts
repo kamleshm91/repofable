@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
 import { hour, lookAt, stepNight } from "@/world/daynight";
 import { GARDEN_FOLDERS, SHARED_FOLDERS, planDecor } from "@/world/decor";
-import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, planClouds, planSmoke, puff } from "@/world/life";
+import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, planCattle, planClouds, planMeadows, planSmoke, puff } from "@/world/life";
 import { QUALITY_SETTINGS } from "@/world/quality";
 import { largeRepo, mediumRepo } from "../fixtures/repos";
 
@@ -154,6 +154,24 @@ describe("free-roaming animals", () => {
     for (const animal of planAnimals(layout, 40, { roam: true })) for (let t = 0; t < 600; t += 1.3) {
       const p = animalPose(animal, t);
       expect(inLot(p.x, p.z)).toBe(false);
+    }
+  });
+});
+
+describe("meadows and cattle", () => {
+  it("are deterministic, clear of houses, and herds stay inside their pasture", () => {
+    const m = planMeadows(layout, 40);
+    expect(m.length).toBeGreaterThan(5);
+    expect(planMeadows(layout, 40)).toEqual(m);
+    for (const p of m) for (const l of layout.lots) expect(Math.hypot(p.x - l.x, p.z - l.z)).toBeGreaterThan(Math.min(l.width, l.length) / 2);
+    const herd = planCattle(m, 3);
+    expect(herd.length).toBe(m.length * 3);
+    for (const c of herd) {
+      const home = m[Number(c.id.split(":")[1])];
+      for (const t of [0, 40, 900]) {
+        const p = animalPose(c, t);
+        expect(Math.hypot(p.x - home.x, p.z - home.z)).toBeLessThan(7);
+      }
     }
   });
 });

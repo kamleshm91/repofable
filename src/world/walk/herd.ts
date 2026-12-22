@@ -4,12 +4,14 @@ import { animalPose, type Animal } from "../life";
 import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
 import { PLAYER_SCALE } from "./state";
 
-export const SPECIES = ["sheep", "dog", "cat", "chicken", "villager-a", "villager-b", "villager-c", "villager-d"] as const;
+export const SPECIES = ["sheep", "cow", "dog", "cat", "chicken", "villager-a", "villager-b", "villager-c", "villager-d"] as const;
 type Species = (typeof SPECIES)[number];
+/** Species that borrow another species' model (cattle are the sheep model, bigger, in cow coats). */
+const MODEL: Partial<Record<Species, string>> = { cow: "sheep" };
 const UP = new Vector3(0, 1, 0);
 const FRONT = new Vector3(0, 0, 1);
 /** Species size relative to the courier model's scale. */
-const SIZE: Record<Species, number> = { sheep: 1.15, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
+const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.9, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
 
 /** The walk scene's creatures: one InstancedMesh per species, repositioned each frame from `animalPose` (a pure function of time). Plain class so the frame loop stays out of React. */
 export class Herd {
@@ -29,7 +31,7 @@ export class Herd {
     this.walkerMaterial = createTintMaterial(false, false, true);
     for (const sp of SPECIES) {
       const list = animals.filter((a) => a.species === sp);
-      const geo = resolvedGeo.get(propPath(sp));
+      const geo = resolvedGeo.get(propPath(MODEL[sp] ?? sp));
       if (!geo || list.length === 0) continue;
       const mesh = createBatch(geo, sp.startsWith("villager") ? this.walkerMaterial : this.material, list.length);
       mesh.castShadow = true;

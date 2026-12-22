@@ -1,4 +1,4 @@
-import { hash32 } from "@/lib/layout/random";
+import { hash32, mulberry32 } from "@/lib/layout/random";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { plazaRadius, type DecorItem } from "../decor";
@@ -334,3 +334,27 @@ export function planPlotFences(layout: Pick<LayoutModel, "lots" | "landmarks">, 
 
 /** Plot fences by decor budget: none on the low tier, every second lot on medium, every lot on high. */
 export const plotFenceEvery = (decorBudget: number): number => (decorBudget >= 6000 ? 1 : decorBudget >= 3000 ? 2 : 0);
+
+/**
+ * Pasture dressing: haystack stacks, hedges, boulders and wildflower patches scattered over each open meadow (see `planMeadows`),
+ * so the green between districts is never bare. Every piece sits inside the meadow's cleared disc, so none touch a house or street.
+ */
+export function planMeadowProps(meadows: ReadonlyArray<{ x: number; z: number }>, scale: number): PropItem[] {
+  const out: PropItem[] = [];
+  meadows.forEach((m, mi) => {
+    const rng = mulberry32(hash32(`meadow-props:${mi}`));
+    const place = (asset: string, minR: number, maxR: number, k: number) => {
+      const a = rng() * Math.PI * 2;
+      const r = minR + rng() * (maxR - minR);
+      out.push({ asset, x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, rotationY: rng() * Math.PI * 2, scale: scale * k * (0.85 + rng() * 0.35), wall: WHITE, roof: WHITE, accent: asset === "haystack" ? HAY : WHITE });
+    };
+    // A stack or two at the edge, away from the herd in the middle.
+    const stacks = 1 + (hash32(`stack:${mi}`) % 2);
+    for (let i = 0; i < stacks; i++) place("haystack", 4.8, 6.2, 1.1);
+    for (let i = 0; i < 2; i++) place(rng() < 0.5 ? "bush-a" : "bush-b", 5, 6.5, 1.2);
+    if (rng() < 0.6) place(rng() < 0.5 ? "rock-a" : "rock-b", 3.5, 6, 1.3);
+    // Flower beds ring the edge; the herd keeps to the middle (within 3 units of the centre).
+    for (let i = 0; i < 3; i++) place("flowers-a", 5.2, 6.6, 1.1);
+  });
+  return out;
+}

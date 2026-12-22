@@ -6,7 +6,7 @@ import type { Group } from "three";
 import { useWorldStore } from "@/store/world";
 import type { LayoutModel } from "@/types";
 import { propPath } from "../assets";
-import { planAnimals, planVillagers, populationFor } from "../life";
+import { planAnimals, planCattle, planMeadows, planVillagers, populationFor } from "../life";
 import { QUALITY_SETTINGS } from "../quality";
 import { loadGeometry } from "./glbKit";
 import { Herd, SPECIES } from "./herd";
@@ -14,17 +14,19 @@ import { Herd, SPECIES } from "./herd";
 /** Sheep, dogs, cats, hens and townspeople on the streets and anywhere open. Routes come from `planAnimals`, so the same repo always has the same creatures. */
 export function WalkAnimals({ layout }: { layout: LayoutModel }) {
   const count = useWorldStore((s) => QUALITY_SETTINGS[s.quality].animals);
+  // Same meadows as the PropLayer dresses (decor budget / 60), so herds graze among their own haystacks.
+  const decor = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
   const reduced = useWorldStore((s) => s.reducedMotion);
   const folk = useWorldStore((s) => QUALITY_SETTINGS[s.quality].villagers);
   // Animals and townspeople share one herd: same routes, same batching.
-  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...planVillagers(layout, populationFor(layout.lots.length, folk))]), [layout, count, folk, reduced]);
+  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...planVillagers(layout, populationFor(layout.lots.length, folk)), ...(count > 0 ? planCattle(planMeadows(layout, Math.round(decor / 60)), 3) : [])]), [layout, count, folk, reduced, decor]);
   const [ready, setReady] = useState(false);
   const root = useRef<Group>(null);
   const herd = useMemo(() => new Herd(), []);
 
   useEffect(() => {
     let live = true;
-    void Promise.all(SPECIES.map((n) => loadGeometry(propPath(n)))).then(() => live && setReady(true), () => undefined);
+    void Promise.all(SPECIES.filter((n) => n !== "cow").map((n) => loadGeometry(propPath(n)))).then(() => live && setReady(true), () => undefined);
     return () => {
       live = false;
     };
