@@ -56,14 +56,14 @@ export interface RideState {
   /** Direction of travel: forward is (sin h, cos h). */
   heading: number;
   v: number;
-  /** Front wheel angle in radians, positive turns right. */
+  /** Front wheel angle in radians; positive grows the heading (turns left). */
   steer: number;
 }
 
 export interface RideInput {
   /** +1 pedals forward, -1 brakes then reverses. */
   throttle: number;
-  /** +1 right, -1 left. */
+  /** Direction of the heading change: +1 grows the heading (a left turn seen from the saddle), -1 shrinks it (right). */
   turn: number;
   boost: boolean;
 }

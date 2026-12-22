@@ -193,8 +193,9 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     if (riding) {
       // Tricycle: W and S pedal and brake, A and D steer a real arc, Shift pushes to the top speed (sections V2 of the brief).
       const s0 = ride.state;
+      // Heading grows from +z toward +x, which is the rider's left, so a right turn (D, ix = +1) is a negative heading change.
       const spec = rideSpecFor(ride.cur.kind);
-      const next = stepRide(s0, { throttle: intent.iz, turn: intent.ix, boost: intent.run }, dt, spec);
+      const next = stepRide(s0, { throttle: intent.iz, turn: -intent.ix, boost: intent.run }, dt, spec);
       const moved = resolveMove(world, island, s0.x, s0.z, next.x - s0.x, next.z - s0.z, spec.radius);
       // A wall or hedge takes most of the speed (a bump), and the tricycle slides along it.
       if (moved.blocked) next.v *= 0.35;

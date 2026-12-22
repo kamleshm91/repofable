@@ -84,9 +84,9 @@ export function dismount(reason: string): void {
   ride.on = false;
   ride.lastDismount = reason;
   ride.parked = { x: s.x, z: s.z, heading: s.heading };
-  // Right of travel is (cos h, -sin h) in this x-z frame.
-  walkState.x = s.x + Math.cos(s.heading) * 3.2;
-  walkState.z = s.z - Math.sin(s.heading) * 3.2;
+  // Right of travel is (-cos h, sin h) in this x-z frame (forward is (sin h, cos h)).
+  walkState.x = s.x - Math.cos(s.heading) * 3.2;
+  walkState.z = s.z + Math.sin(s.heading) * 3.2;
   walkState.facing = s.heading;
   walkState.vx = walkState.vz = 0;
   walkState.speed = 0;

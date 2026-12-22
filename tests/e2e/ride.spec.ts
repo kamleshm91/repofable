@@ -36,6 +36,8 @@ test("mount, ride at speed, steer, dismount", async ({ page }) => {
   await page.keyboard.up("KeyD");
   const turned = await page.evaluate(() => (window as unknown as Dbg).__walk!.ride.state.heading);
   expect(Math.abs(turned - h0), "heading changed by steering").toBeGreaterThan(0.1);
+  // D is a right turn: the heading (which grows toward the rider's left) must shrink.
+  expect(turned, "D turns right").toBeLessThan(h0);
   await page.keyboard.up("KeyW");
   // Ride ends by an auto-dismount (door, wall bump) or by F.
   const on = await page.evaluate(() => (window as unknown as Dbg).__walk!.ride.on);
