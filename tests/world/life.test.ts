@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
 import { hour, lookAt, stepNight } from "@/world/daynight";
 import { GARDEN_FOLDERS, SHARED_FOLDERS, planDecor } from "@/world/decor";
-import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, PADDOCK, planCattle, planClouds, planMeadows, planSmoke, puff } from "@/world/life";
+import { PUFFS_PER_CHIMNEY, animalPose, cloudX, planAnimals, PADDOCK, planCattle, planClouds, planMeadows, planSmoke, planVillagers, puff } from "@/world/life";
 import { QUALITY_SETTINGS } from "@/world/quality";
 import { largeRepo, mediumRepo } from "../fixtures/repos";
 
@@ -201,5 +201,23 @@ describe("decor beside the roads", () => {
           const t = Math.min(1, Math.max(0, ((it.x - a.x) * (b.x - a.x) + (it.z - a.z) * (b.z - a.z)) / l2));
           expect(Math.hypot(it.x - (a.x + (b.x - a.x) * t), it.z - (a.z + (b.z - a.z) * t))).toBeGreaterThan(r.width / 2 - 1.5);
         }
+  });
+});
+
+describe("townspeople spread over the street network", () => {
+  const folk = planVillagers(layout, 60);
+  it("walk long routes across several streets, on the footpaths", () => {
+    const street = folk.filter((f) => f.lanes);
+    expect(street.length).toBeGreaterThan(40);
+    // Most routes turn at junctions: more than one straight segment direction.
+    const turning = street.filter((f) => new Set(f.path.slice(1).map((p, i) => `${Math.sign(Math.round(p.x - f.path[i].x))},${Math.sign(Math.round(p.z - f.path[i].z))}`)).size > 1);
+    expect(turning.length).toBeGreaterThan(street.length * 0.4);
+    for (const f of street) expect(Math.abs(f.lanes![0])).toBeGreaterThan(0.5);
+  });
+  it("are not clumped: no spot has more than a handful within 20 units at the start", () => {
+    const pos = folk.filter((f) => f.lanes).map((f) => animalPose(f, 0));
+    let worst = 0;
+    for (const a of pos) worst = Math.max(worst, pos.filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < 20).length);
+    expect(worst).toBeLessThanOrEqual(4);
   });
 });

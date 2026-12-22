@@ -1,7 +1,7 @@
 import { hash32, mulberry32 } from "@/lib/layout";
 import type { LayoutModel } from "@/types";
-import { footpathOffset } from "@/lib/vehicles/profile";
 import { plazaRadius } from "./decor";
+import { buildRoadGraph, walkGraph } from "./roadGraph";
 
 /*
  * The town's small motions. Everything is a pure function of (plan, time), so animals, smoke and clouds
@@ -22,6 +22,8 @@ export interface Animal {
   offset: number;
   /** Sideways shift, so animals sharing a street do not walk through each other. */
   lane: number;
+  /** Sideways offset at each path point (a walker on a long route crosses streets of different widths); `lane` when absent. */
+  lanes?: number[];
   scale: number;
   color: string;
   /** Which GLB creature stands for it in walk mode. */
@@ -187,36 +189,50 @@ export function populationFor(lots: number, cap: number): number {
   return Math.min(cap, Math.max(Math.min(5, cap), Math.round(lots / 5)));
 }
 
-/** Townspeople strolling the same streets and the square as the animals, each with a seeded outfit and pace. */
+/**
+ * Townspeople on the pavements, spread evenly over the whole street network: villager i starts at the i-th of n evenly spaced points along the
+ * total street length, then walks a long route that turns at junctions (so they cross the town, not one folder's street), on the footpath.
+ * A few gather on the promenade round the square.
+ */
 export function planVillagers(layout: Walkable, count: number): Animal[] {
   if (count <= 0) return [];
-  const paths: Point[][] = layout.roads.filter((r) => r.kind !== "bridge").map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
-  // Each street's footpath offset, so townspeople walk on the pavement and not down the carriageway.
-  const pavement = new Map<Point[], number>(layout.roads.filter((r) => r.kind !== "bridge").map((r) => [r.points, footpathOffset(r.width)]));
+  const graph = buildRoadGraph(layout.roads);
   const ring = plazaRing(layout);
-  if (ring.length) paths.push(ring);
-  if (paths.length === 0) return [];
+  if (graph.edges.length === 0 && ring.length === 0) return [];
   const out: Animal[] = [];
+  const onStreets = Math.max(1, count - (ring.length ? Math.floor(count / 8) : 0));
+  let street = 0;
   for (let i = 0; i < count; i++) {
     const id = `villager:${i}`;
     const rng = mulberry32(hash32(id));
-    // A quarter of them gather round the square.
-    const path = ring.length && i % 6 === 0 ? ring : paths[Math.floor(rng() * paths.length)];
-    const { cumulative, length } = measure(path);
     const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
     const shirt = pick(SHIRTS);
+    const look = { scale: 1.1, color: shirt, species: pick(FOLK), outfit: [shirt, pick(HATS), pick(TROUSERS)] as [string, string, string] };
+    if (ring.length && (i % 8 === 0 || graph.edges.length === 0)) {
+      const { cumulative, length } = measure(ring);
+      out.push({ id, path: ring, cumulative, length, speed: 0.9 + rng() * 0.9, offset: rng() * length, lane: (rng() - 0.5) * 0.6, ...look });
+      continue;
+    }
+    // The k-th of n evenly spaced points along all the streets, nudged a little so rows do not look ruled.
+    const at = (((street++ + 0.5) / onStreets + (rng() - 0.5) * 0.3 / onStreets) % 1) * graph.total;
+    let acc = 0;
+    let ei = 0;
+    while (ei < graph.edges.length - 1 && acc + graph.edges[ei].length < at) acc += graph.edges[ei++].length;
+    const e = graph.edges[ei];
+    const side = rng() < 0.5 ? 1 : -1;
+    const jitter = (rng() - 0.5) * 0.5;
+    const walk = walkGraph(graph, ei, rng() < 0.5 ? e.a : e.b, 220 + rng() * 260, rng);
+    const { cumulative, length } = measure(walk.points);
     out.push({
       id,
-      path,
+      path: walk.points,
       cumulative,
       length,
       speed: 0.9 + rng() * 0.9,
-      offset: rng() * length,
-      lane: path === ring ? (rng() - 0.5) * 0.6 : (rng() < 0.5 ? 1 : -1) * (pavement.get(path) ?? 0) + (rng() - 0.5) * 0.7,
-      scale: 1.1,
-      color: shirt,
-      species: pick(FOLK),
-      outfit: [shirt, pick(HATS), pick(TROUSERS)],
+      offset: Math.min(length, Math.max(0, at - acc)),
+      lane: 0,
+      lanes: walk.lanes.map((x) => x * side + jitter),
+      ...look,
     });
   }
   return out;
@@ -237,9 +253,10 @@ export function animalPose(a: Animal, time: number): AnimalPose {
   const dx = (p1.x - p0.x) / segLen;
   const dz = (p1.z - p0.z) / segLen;
   const dir = forward ? 1 : -1;
+  const lane = a.lanes ? a.lanes[i - 1] + (a.lanes[i] - a.lanes[i - 1]) * t : a.lane;
   return {
-    x: p0.x + (p1.x - p0.x) * t - dz * a.lane,
-    z: p0.z + (p1.z - p0.z) * t + dx * a.lane,
+    x: p0.x + (p1.x - p0.x) * t - dz * lane,
+    z: p0.z + (p1.z - p0.z) * t + dx * lane,
     heading: Math.atan2(dx * dir, dz * dir),
   };
 }

@@ -1,4 +1,5 @@
 import { CHUNK } from "./chunks";
+import { hash32 } from "../layout/random";
 import { findJunctions, pointAt, routeRank } from "./routes";
 import { roadProfile } from "./profile";
 import { KINDS, type Junction, type Live, type Pt, type Route, type VehicleSpec, type VehicleState } from "./types";
@@ -58,14 +59,15 @@ function shortAngle(from: number, to: number): number {
 
 /** Places a vehicle on its route as it would be at time t, driving at 85 percent of cruising speed on average. */
 export function activate(spec: VehicleSpec, world: VehicleWorld, t: number, saved?: Live): Live {
-  const route = world.routes[spec.route];
+  const routeIdx = saved?.route ?? spec.route;
+  const route = world.routes[routeIdx];
   const base = saved ? { s: saved.s, dir: saved.dir, t: saved.tSaved } : { s: spec.s0, dir: spec.dir, t: 0 };
   const f = pingPong(base.s, base.dir, spec.speed * 0.85 * Math.max(0, t - base.t), route.length);
   const p = pointAt(route, f.s);
   const heading = Math.atan2(p.tx * f.dir, p.tz * f.dir);
   const off = roadProfile(route.width).laneOffset;
   const lane = f.dir > 0 ? off : -off;
-  const live: Live = { spec, s: f.s, dir: f.dir, v: spec.speed, x: 0, z: 0, heading, state: "drive", lane, waited: 0, odo: saved?.odo ?? 0, tSaved: t };
+  const live: Live = { spec, s: f.s, dir: f.dir, v: spec.speed, x: 0, z: 0, heading, state: "drive", lane, waited: 0, odo: saved?.odo ?? 0, tSaved: t, route: routeIdx, lastJ: -1, turns: saved?.turns ?? 0, slipX: 0, slipZ: 0 };
   place(live, route);
   return live;
 }
@@ -75,8 +77,61 @@ function place(l: Live, route: Route): void {
   const tx = p.tx * l.dir;
   const tz = p.tz * l.dir;
   // Right of travel: (-tz, tx) in this x-z frame (north is -z, east is +x).
-  l.x = p.x - tz * l.lane;
-  l.z = p.z + tx * l.lane;
+  l.x = p.x - tz * l.lane + l.slipX;
+  l.z = p.z + tx * l.lane + l.slipZ;
+}
+
+/** Does a vehicle of this kind fit a lane of this route? (A two-lane street's lane is half its carriageway.) */
+function fitsRoute(kindName: VehicleSpec["kind"], route: Route): boolean {
+  return KINDS[kindName].halfWidth * 2 + 0.2 <= roadProfile(route.width).laneWidth;
+}
+
+/**
+ * Passing a junction a vehicle may turn into the cross street instead of driving on, so traffic flows round the whole town and is not
+ * penned into one folder's street. At the end of a route it turns whenever it can (otherwise it would have to U-turn). A single-lane
+ * street takes a turning vehicle only when it is empty, a lane too narrow for the kind is never entered. Choices are hashed from the
+ * vehicle's id and how many junctions it has passed, so the same town always moves the same way.
+ */
+function takeJunction(l: Live, s0: number, ctx: StepContext): boolean {
+  const { world } = ctx;
+  const route = world.routes[l.route];
+  for (const { j, s } of world.onRoute[l.route]) {
+    if (j === l.lastJ || (s - s0) * (s - l.s) > 0) continue;
+    const J = world.junctions[j];
+    const h = hash32(`${l.spec.id}:${l.turns}:${j}`);
+    l.turns++;
+    l.lastJ = j;
+    const atEnd = s < 2 || s > route.length - 2;
+    if (!atEnd && h % 100 >= 45) return false;
+    const options = J.routes.filter((r) => {
+      if (r === l.route || !fitsRoute(l.spec.kind, world.routes[r])) return false;
+      if (roadProfile(world.routes[r].width).lanes === 1 && ctx.others.some((o) => o !== l && o.route === r)) return false;
+      return world.onRoute[r].some((e) => e.j === j);
+    });
+    if (options.length === 0) return false;
+    const r = options[(h >> 8) % options.length];
+    const target = world.routes[r];
+    const at = world.onRoute[r].find((e) => e.j === j)!.s;
+    const dir: 1 | -1 = at < 2 ? 1 : at > target.length - 2 ? -1 : (h >> 4) % 2 === 0 ? 1 : -1;
+    const ox = l.x;
+    const oz = l.z;
+    l.route = r;
+    l.s = at;
+    l.dir = dir;
+    l.slipX = 0;
+    l.slipZ = 0;
+    const off = roadProfile(target.width).laneOffset;
+    l.lane = dir > 0 ? off : -off;
+    place(l, target);
+    // Carry the jump over as a slip that fades, so the vehicle swings round the corner instead of snapping to the new lane.
+    l.slipX = ox - l.x;
+    l.slipZ = oz - l.z;
+    l.x = ox;
+    l.z = oz;
+    l.v *= 0.7;
+    return true;
+  }
+  return false;
 }
 
 export interface StepContext {
@@ -90,7 +145,7 @@ export interface StepContext {
 /** Advances one vehicle by dt: curves slow it, junctions are taken in turns, walkers and the car in front make it stop. */
 export function step(l: Live, dt: number, ctx: StepContext): void {
   const { world } = ctx;
-  const route = world.routes[l.spec.route];
+  const route = world.routes[l.route];
   const kind = KINDS[l.spec.kind];
   let target = l.spec.speed;
   let state = "drive" as VehicleState;
@@ -124,7 +179,7 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
 
   // Vehicle ahead on the same route in the same direction.
   for (const o of ctx.others) {
-    if (o === l || o.spec.route !== l.spec.route || o.dir !== l.dir) continue;
+    if (o === l || o.route !== l.route || o.dir !== l.dir) continue;
     const gap = (o.s - l.s) * l.dir - kind.length / 2 - KINDS[o.spec.kind].length / 2;
     if (gap > -1 && gap < 14) {
       brake(Math.max(0, gap), "queue", 1.2);
@@ -134,16 +189,16 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
 
   // Junctions ahead: wait for a vehicle inside, or for one with priority that is about to enter.
   if (l.waited < 5) {
-    for (const { j, s } of world.onRoute[l.spec.route]) {
+    for (const { j, s } of world.onRoute[l.route]) {
       const along = (s - l.s) * l.dir;
       if (along < 5.5 || along > 22) continue;
       const J = world.junctions[j];
       let must = false;
       for (const o of ctx.others) {
-        if (o === l || o.spec.route === l.spec.route || !J.routes.includes(o.spec.route)) continue;
+        if (o === l || o.route === l.route || !J.routes.includes(o.route)) continue;
         const d = Math.hypot(o.x - J.x, o.z - J.z);
         if (d < 5.5) must = true;
-        else if (d < 15 && o.v > 0.3 && world.rank[o.spec.route] > world.rank[l.spec.route] && o.state !== "yield") must = true;
+        else if (d < 15 && o.v > 0.3 && world.rank[o.route] > world.rank[l.route] && o.state !== "yield") must = true;
         if (must) break;
       }
       if (must) brake(along, "yield", 6.5);
@@ -155,20 +210,32 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   l.waited = state === "yield" && l.v < 0.2 ? l.waited + dt : state === "yield" ? l.waited : 0;
   l.state = state;
 
+  const s0 = l.s;
   l.s += l.dir * l.v * dt;
   l.odo += l.v * dt;
-  if (l.s >= route.length || l.s <= 0) {
+  l.s = Math.min(route.length, Math.max(0, l.s));
+  if (l.lastJ >= 0) {
+    const J = world.junctions[l.lastJ];
+    if (Math.hypot(l.x - J.x, l.z - J.z) > 9) l.lastJ = -1;
+  }
+  const turned = takeJunction(l, s0, ctx);
+  if (!turned && (l.s >= route.length || l.s <= 0)) {
     // End of the clear stretch: turn round.
     l.s = Math.min(route.length, Math.max(0, l.s));
     l.dir = (l.dir * -1) as 1 | -1;
     l.v *= 0.4;
   }
-  const off = roadProfile(route.width).laneOffset;
+  // After a turn the vehicle is on another route: lane, position and heading all follow that one.
+  const cur = world.routes[l.route];
+  const off = roadProfile(cur.width).laneOffset;
+  const fade = Math.exp(-dt * 3.5);
+  l.slipX *= fade;
+  l.slipZ *= fade;
   const laneTarget = l.dir > 0 ? off : -off;
   l.lane += (laneTarget - l.lane) * Math.min(1, LANE_EASE * dt);
   if (Math.abs(l.lane - laneTarget) > 0.15 && state === "drive") l.state = "turn";
-  place(l, route);
-  const p = pointAt(route, l.s);
+  place(l, cur);
+  const p = pointAt(cur, l.s);
   const want = Math.atan2(p.tx * l.dir, p.tz * l.dir);
   l.heading += shortAngle(l.heading, want) * Math.min(1, TURN_RATE * dt);
 }

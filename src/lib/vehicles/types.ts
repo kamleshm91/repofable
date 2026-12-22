@@ -96,4 +96,12 @@ export interface Live {
   odo: number;
   /** Time of the last save while inactive. */
   tSaved: number;
+  /** The route it is on now. Starts as `spec.route`; changes when it turns into a cross street at a junction. */
+  route: number;
+  /** Junction it just turned at (or passed), so it is not taken twice, and how many it has passed (seeds the next choice). */
+  lastJ: number;
+  turns: number;
+  /** Leftover sideways jump from the last turn, eased away so a turn is a curve and not a teleport. */
+  slipX: number;
+  slipZ: number;
 }

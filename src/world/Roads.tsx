@@ -87,8 +87,47 @@ export function planStrips(roads: LayoutModel["roads"]): Strip[] {
     }
     return false;
   };
+  /**
+   * Where a street's end meets another street: how far to carry its carriageway on (to the other's centre line for a T, half a carriageway
+   * to square off an L corner), and in which direction. Without it the crossing street's footpath runs unbroken across the mouth of the
+   * side street, like a wall between them.
+   */
+  const joinAt = (road: LayoutModel["roads"][number], end: { x: number; z: number }, prev: { x: number; z: number }) => {
+    let best: { d: number; qx: number; qz: number; other: LayoutModel["roads"][number] } | null = null as { d: number; qx: number; qz: number; other: LayoutModel["roads"][number] } | null;
+    for (const r of roads) {
+      if (r === road || r.kind === "path") continue;
+      for (let i = 1; i < r.points.length; i++) {
+        const a = r.points[i - 1];
+        const b = r.points[i];
+        const ex = b.x - a.x;
+        const ez = b.z - a.z;
+        const t = Math.min(1, Math.max(0, ((end.x - a.x) * ex + (end.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+        const qx = a.x + ex * t;
+        const qz = a.z + ez * t;
+        const d = Math.hypot(end.x - qx, end.z - qz);
+        if (d < r.width / 2 + 1.5 && (!best || d < best.d)) best = { d, qx, qz, other: r };
+      }
+    }
+    if (!best) return null;
+    if (best.d > 0.05) return { len: best.d, dx: (best.qx - end.x) / best.d, dz: (best.qz - end.z) / best.d };
+    // The two streets meet end to end (an L corner): square the outer corner off.
+    const len = Math.hypot(end.x - prev.x, end.z - prev.z) || 1;
+    return { len: roadProfile(best.other.width).carriage / 2, dx: (end.x - prev.x) / len, dz: (end.z - prev.z) / len };
+  };
   for (const road of roads) {
     const prof = roadProfile(road.width);
+    if (road.kind !== "path" && road.points.length >= 2) {
+      const n = road.points.length;
+      for (const [end, prev] of [[road.points[0], road.points[1]], [road.points[n - 1], road.points[n - 2]]] as const) {
+        const j = joinAt(road, end, prev);
+        if (!j || j.len < 0.1) continue;
+        const angle = Math.atan2(j.dx, j.dz);
+        const x = end.x + (j.dx * j.len) / 2;
+        const z = end.z + (j.dz * j.len) / 2;
+        out.push({ x, z, length: j.len, angle, width: prof.carriage + 0.7, color: KERB, y: 0.034, layer: "kerb" });
+        out.push({ x, z, length: j.len, angle, width: prof.carriage, color: ROAD_COLOR, y: 0.038, layer: "road" });
+      }
+    }
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1];
       const b = road.points[i];

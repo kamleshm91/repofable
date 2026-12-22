@@ -106,4 +106,30 @@ describe("simulation", () => {
     expect(low.state).toBe("yield");
     expect(Math.hypot(low.x - 0, low.z - 50)).toBeGreaterThan(5);
   });
+
+  it("turns into cross streets at junctions and stays on the network", () => {
+    const cross = planRoutes(
+      [
+        { id: "a", points: [{ x: 0, z: 0 }, { x: 0, z: 200 }], width: 14 },
+        { id: "b", points: [{ x: -100, z: 100 }, { x: 100, z: 100 }], width: 14 },
+      ],
+      () => false,
+    );
+    const w = { routes: cross, junctions: [{ x: 0, z: 100, routes: [0, 1] }], onRoute: [[{ j: 0, s: 100 }], [{ j: 0, s: 100 }]], rank: [14000, 14000] };
+    let switched = 0;
+    for (let k = 0; k < 20; k++) {
+      const l = activate({ ...spec, id: `t${k}`, route: 0, s0: 40, speed: 6 }, w, 0);
+      const visited = new Set<number>();
+      for (let i = 0; i < 30 * 120; i++) {
+        step(l, 1 / 30, { world: w, others: [], walkers: [] });
+        visited.add(l.route);
+        // Always on a street (either centre line, within a lane and the swing of a turn).
+        const onA = Math.abs(l.x) < 6;
+        const onB = Math.abs(l.z - 100) < 6;
+        expect(onA || onB).toBe(true);
+      }
+      if (visited.size > 1) switched++;
+    }
+    expect(switched).toBeGreaterThan(5);
+  });
 });

@@ -30,21 +30,23 @@ export function planVehicles(routes: readonly Route[], seed: number): VehicleSpe
   const want = Math.min(MAX_VEHICLES, Math.max(4, Math.round(total / ROAD_PER_VEHICLE)));
   // A single-lane street carries one vehicle at a time (two meeting head-on would have nowhere to pass); a two-lane street takes as many as its length suits.
   const cap = routes.map((r) => (roadProfile(r.width).lanes === 1 ? 1 : Infinity));
+  // Even spread: every route of 40 units or more gets one, the rest are shared out by length with the largest-remainder method (no random
+  // clumps), and a single-lane street never takes more than one.
   const counts: number[] = routes.map((r) => (r.length >= 40 ? 1 : 0));
   let used = counts.reduce((a, b) => a + b, 0);
-  const rng = mulberry32(hash32(`vehicles:${seed}`));
-  // The rest go to routes in proportion to their length.
-  for (let guard = 0; used < want && guard < want * 8; guard++) {
-    let r = rng() * total;
-    for (let i = 0; i < routes.length; i++) {
-      r -= routes[i].length;
-      if (r <= 0) {
-        if (counts[i] < cap[i]) {
-          counts[i]++;
-          used++;
-        }
-        break;
-      }
+  const spare = Math.max(0, want - used);
+  const quota = routes.map((r) => (spare * r.length) / total);
+  routes.forEach((r, i) => {
+    const take = Math.min(Math.floor(quota[i]), cap[i] - counts[i]);
+    counts[i] += take;
+    used += take;
+  });
+  const order = routes.map((r, i) => ({ i, frac: quota[i] - Math.floor(quota[i]) + (hash32(`${r.id}:${seed}`) % 1000) / 1e6 })).sort((x, y) => y.frac - x.frac);
+  for (const { i } of order) {
+    if (used >= want) break;
+    if (counts[i] < cap[i]) {
+      counts[i]++;
+      used++;
     }
   }
   const out: VehicleSpec[] = [];
@@ -66,7 +68,8 @@ export function planVehicles(routes: readonly Route[], seed: number): VehicleSpe
         id,
         kind,
         route: ri,
-        s0: g() * route.length,
+        // Evenly spaced along the street (with a little jitter), so no stretch carries a cluster.
+        s0: ((k + 0.25 + g() * 0.5) / Math.max(1, counts[ri])) * route.length,
         dir: g() < 0.5 ? 1 : -1,
         speed: (lo + g() * (hi - lo)) * UNITS_PER_M,
         colorway: Math.floor(g() * COLORWAYS),
