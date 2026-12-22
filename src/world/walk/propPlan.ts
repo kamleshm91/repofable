@@ -3,10 +3,11 @@ import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { PALETTE } from "../palette";
 import { planDecor, plazaRadius, type DecorItem } from "../decor";
-import { PADDOCK, paddockToWorld, planMeadows, type Meadow } from "../life";
+import { PADDOCK, obstacleIndex, paddockToWorld, planMeadows, type Meadow } from "../life";
 import { isOnIsland, type IslandPlan } from "../island";
-import type { Footprint } from "../stream/collision";
+import { indexFootprints, pushOut, type Footprint } from "../stream/collision";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
+import { buildingFootprints } from "./footprints";
 import { PLAYER_SCALE } from "./state";
 
 /** One placed GLB prop: asset name, pose, uniform scale and the three tints (wall slot, roof slot, accent slot). */
@@ -399,18 +400,145 @@ export function meadowsFor(layout: LayoutModel, budget: number): Meadow[] {
 }
 
 const allPropsCache = new WeakMap<object, Map<number, PropItem[]>>();
+const yardCache = new WeakMap<object, Map<number, PropItem[]>>();
+
+/** The scenery that is not yard planting: decor groves, extras, signs, street furniture, plot fences and paddocks. */
+function baseProps(layout: LayoutModel, budget: number): PropItem[] {
+  return [
+    ...decorToProps(planDecor(layout, budget)),
+    ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE)] : []),
+  ];
+}
 
 /** Every scenery prop the PropLayer draws (without the windmill), cached so the layer, the traffic plan and the tests all see one list. */
 export function allProps(layout: LayoutModel, budget: number): PropItem[] {
   const per = allPropsCache.get(layout) ?? allPropsCache.set(layout, new Map()).get(layout)!;
   const hit = per.get(budget);
   if (hit) return hit;
-  const items = [
-    ...decorToProps(planDecor(layout, budget)),
-    ...(budget > 0 ? [...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE)] : []),
-  ];
+  const base = baseProps(layout, budget);
+  const items = budget > 0 ? [...base, ...yardProps(layout, budget, base)] : base;
   per.set(budget, items);
   return items;
+}
+
+/** Yard planting of a town at a decor budget (the part of `allProps` after the base scenery). */
+export function yardPropsFor(layout: LayoutModel, budget: number): PropItem[] {
+  allProps(layout, budget);
+  return yardCache.get(layout)?.get(budget) ?? [];
+}
+
+const LAWN_STEP = 17;
+const PINE_BLOCK = 4;
+
+/**
+ * Planting for the open ground between the houses, so no lawn is blank. Two orderly rules, never a scatter:
+ *  1. Every house gets a tree in its back yard (behind the door side) and shrubs against its side walls, all turned with the house.
+ *  2. The lawns between districts get an even lattice, a tree, a shrub, then a gap, in rows, one species mix per 60-unit block.
+ * Each piece must clear every house wall, street, landmark, existing prop and earlier yard piece by its own drawn size. Taken in hashed
+ * rank order and cut at `budget * 0.7`, so a smaller budget is always a subset of a bigger one.
+ */
+function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[]): PropItem[] {
+  const per = yardCache.get(layout) ?? yardCache.set(layout, new Map()).get(layout)!;
+  const hit = per.get(budget);
+  if (hit) return hit;
+  const hallId = layout.landmarks.find((l) => l.kind === "town_hall")?.refId;
+  const houses = buildingFootprints(layout.lots, hallId);
+  const houseWorld = indexFootprints(houses);
+  const streets = obstacleIndex({ roads: layout.roads, landmarks: layout.landmarks, lots: [], bounds: layout.bounds }, 2.2, true);
+  const props = propKeepOut(base);
+  const square = layout.landmarks.find((l) => l.kind === "square");
+  const plaza = square ? plazaRadius(layout) + 3 : 0;
+  const halfW = layout.bounds.width / 2 - 10;
+  const halfD = layout.bounds.depth / 2 - 10;
+  const placed: PropItem[] = [];
+  const placedKeep = new Map<string, Array<{ x: number; z: number; r: number }>>();
+  const CELL_Y = 12;
+  const hereKey = (x: number, z: number) => `${Math.floor(x / CELL_Y)},${Math.floor(z / CELL_Y)}`;
+  /** Drawn radius of a piece (canopy or shrub). */
+  const reachOf = (it: PropItem) => 0.5 * it.scale * size(it.asset).width * (it.asset.startsWith("tree-pine") ? 0.8 : 0.9);
+  const fits = (it: PropItem): boolean => {
+    const r = reachOf(it);
+    if (Math.abs(it.x) > halfW || Math.abs(it.z) > halfD) return false;
+    if (plaza && Math.hypot(it.x - square!.x, it.z - square!.z) < plaza + r) return false;
+    // Walls: the canopy may overhang a roof edge a little, a trunk may not touch the wall.
+    if (houseWorld.near(it.x, it.z, r * 0.7 + 1.2).some((f) => pushOut(f, it.x, it.z, r * 0.7 + 1.2) !== null)) return false;
+    if (streets(it.x, it.z) || props(it.x, it.z, r * 0.8)) return false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of placedKeep.get(`${Math.floor(it.x / CELL_Y) + i},${Math.floor(it.z / CELL_Y) + j}`) ?? []) if (Math.hypot(it.x - o.x, it.z - o.z) < o.r + r + 0.6) return false;
+    return true;
+  };
+  const commit = (it: PropItem) => {
+    placed.push(it);
+    const k = hereKey(it.x, it.z);
+    (placedKeep.get(k) ?? placedKeep.set(k, []).get(k)!).push({ x: it.x, z: it.z, r: reachOf(it) });
+  };
+  const candidates: Array<{ rank: number; items: PropItem[] }> = [];
+  const foliageOf = (seed: string) => PALETTE.foliage[hash32(seed) % PALETTE.foliage.length];
+  const oak = (x: number, z: number, seed: string, canopy: number, turn: number): PropItem => {
+    const asset = pick(["tree-oak-a", "tree-oak-b", "tree-oak-c"], seed);
+    return { asset, x, z, rotationY: turn, scale: canopy / size(asset).width, wall: foliageOf(seed + "#c"), roof: pick(ROOFS, seed + "r"), accent: pick(ACCENTS, seed + "a") };
+  };
+  const pine = (x: number, z: number, seed: string, height: number, turn: number): PropItem => {
+    const asset = pick(["tree-pine-a", "tree-pine-b"], seed);
+    return { asset, x, z, rotationY: turn, scale: height / size(asset).height, wall: PALETTE.foliage[3], roof: pick(ROOFS, seed + "r"), accent: pick(ACCENTS, seed + "a") };
+  };
+  const shrub = (x: number, z: number, seed: string, width: number, turn: number): PropItem => {
+    const asset = pick(["bush-a", "bush-b"], seed);
+    return { asset, x, z, rotationY: turn, scale: width / size(asset).width, wall: foliageOf(seed + "#c"), roof: WHITE, accent: WHITE };
+  };
+
+  // 1. House yards.
+  layout.lots.forEach((lot, i) => {
+    const h = houses[i];
+    const c = Math.cos(lot.rotationY);
+    const sn = Math.sin(lot.rotationY);
+    const at = (lx: number, lz: number) => ({ x: lot.x + lx * c + lz * sn, z: lot.z - lx * sn + lz * c });
+    const seed = `${lot.fileId}#yard`;
+    const hh = hash32(seed);
+    const items: PropItem[] = [];
+    // Back yard: a tree centred behind the house, its size varied by the house's own hash.
+    const canopy = 5 + (hh % 5) * 0.4;
+    const treePos = at(((hh >> 4) % 5 - 2) * 0.5, -(h.hd + 2.4 + canopy * 0.35));
+    items.push(hh % 7 === 0 ? pine(treePos.x, treePos.z, seed, 7.5 + (hh % 3), lot.rotationY) : oak(treePos.x, treePos.z, seed, canopy, lot.rotationY));
+    // Foundation shrubs against the side walls, towards the back so the door and its path stay open.
+    for (const side of [-1, 1]) {
+      if ((hash32(`${seed}:${side}`) % 10) >= 7) continue;
+      const p = at(side * (h.hw + 1.5), -h.hd * 0.35);
+      items.push(shrub(p.x, p.z, `${seed}:${side}`, 2.6, lot.rotationY));
+    }
+    candidates.push({ rank: hash32(seed + "#rank"), items });
+  });
+
+  // 2. Lawn lattice: rows a fixed step apart; tree, shrub, gap along each row, rows offset so trees do not line up into walls.
+  for (let gx = -halfW, i = 0; gx <= halfW; gx += LAWN_STEP, i++) {
+    for (let gz = -halfD, j = 0; gz <= halfD; gz += LAWN_STEP, j++) {
+      const beat = (i + j * 2) % 3;
+      if (beat === 2) continue;
+      const block = `${Math.floor(gx / 60)}:${Math.floor(gz / 60)}`;
+      const seed = `lawn:${Math.round(gx)}:${Math.round(gz)}`;
+      const pineBlock = hash32(`pine:${block}`) % PINE_BLOCK === 0;
+      const turn = (hash32(seed) % 628) / 100;
+      const item = beat === 0 ? (pineBlock ? pine(gx, gz, seed, 8 + (hash32(seed) % 3), turn) : oak(gx, gz, seed, 5.5 + (hash32(seed) % 4) * 0.4, turn)) : shrub(gx, gz, seed, 2.8, turn);
+      candidates.push({ rank: hash32(seed + "#rank"), items: [item] });
+    }
+  }
+
+  candidates.sort((a, b) => a.rank - b.rank);
+  const cap = Math.round(budget * 0.7);
+  for (const cand of candidates) {
+    if (placed.length >= cap) break;
+    for (const it of cand.items) if (fits(it)) commit(it);
+  }
+  per.set(budget, placed);
+  return placed;
+}
+
+/** What blocks the courier for yard planting: a trunk for trees, the shrub body for hedges (canopies overhead are walk-under). */
+export function yardFootprints(items: readonly PropItem[]): Footprint[] {
+  return items.map((it) => {
+    const w = it.scale * size(it.asset).width;
+    const r = it.asset.startsWith("bush") ? 0.36 * w : it.asset.startsWith("tree-pine") ? 0.09 * w : 0.07 * w;
+    return { x: it.x, z: it.z, hw: r, hd: r, rotationY: it.rotationY, kind: "tree" as const };
+  });
 }
 
 /**

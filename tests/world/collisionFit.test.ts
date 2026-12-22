@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
 import { planDecor } from "@/world/decor";
-import { buildCollision, resolveMove } from "@/world/stream/collision";
+import { buildCollision, indexFootprints, pushOut, resolveMove } from "@/world/stream/collision";
 import { buildingFootprints, decorFootprints } from "@/world/walk/footprints";
-import { allProps, propKeepOut } from "@/world/walk/propPlan";
+import { allProps, propKeepOut, yardFootprints, yardPropsFor } from "@/world/walk/propPlan";
 import { PLAYER_SCALE } from "@/world/walk/state";
 import { largeRepo } from "../fixtures/repos";
 
@@ -54,5 +54,31 @@ describe("placement keeps clear of what is drawn", () => {
     expect(tree).toBeDefined();
     expect(keep(tree!.x, tree!.z, 1)).toBe(true);
     expect(keep(1e6, 1e6, 1)).toBe(false);
+  });
+});
+
+describe("yard planting", () => {
+  const yards = yardPropsFor(layout, 3000);
+  it("fills the lawns, deterministically, with trees and shrubs only", () => {
+    expect(yards.length).toBeGreaterThan(300);
+    expect(yardPropsFor(layout, 3000)).toBe(yards);
+    for (const y of yards) expect(/^(tree-|bush-)/.test(y.asset)).toBe(true);
+  });
+  it("never puts a trunk through a house wall", () => {
+    const houses = buildingFootprints(layout.lots);
+    const world = indexFootprints(houses);
+    for (const f of yardFootprints(yards)) expect(world.near(f.x, f.z, 0.1).some((h) => pushOut(h, f.x, f.z, 0.1) !== null)).toBe(false);
+  });
+  it("keeps clear of the streets", () => {
+    for (const y of yards.filter((_, k) => k % 6 === 0))
+      for (const r of layout.roads) {
+        for (let i = 1; i < r.points.length; i++) {
+          const a = r.points[i - 1];
+          const b = r.points[i];
+          const l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1;
+          const t = Math.min(1, Math.max(0, ((y.x - a.x) * (b.x - a.x) + (y.z - a.z) * (b.z - a.z)) / l2));
+          expect(Math.hypot(y.x - (a.x + (b.x - a.x) * t), y.z - (a.z + (b.z - a.z) * t))).toBeGreaterThan(r.width / 2);
+        }
+      }
   });
 });

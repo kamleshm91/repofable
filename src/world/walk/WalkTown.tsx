@@ -46,7 +46,7 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { allProps, propKeepOut, DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
+import { allProps, propKeepOut, yardFootprints, yardPropsFor, DISTRICT_SIGN_BLOCK, planDistrictSigns, planExtras, planPlotFences, planStreetside, planWindmill, plotFenceEvery, STREETSIDE_BLOCK } from "./propPlan";
 import { buildingFootprints, decorFootprints } from "./footprints";
 import { Hills } from "./Hills";
 import { benchSeats } from "./bench";
@@ -112,6 +112,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       }
     }
     if (glb && decor > 0) extra.push(...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(decor)).footprints);
+    if (glb && decor > 0) extra.push(...yardFootprints(yardPropsFor(layout, decor)));
     // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself.
     const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
     const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []));
