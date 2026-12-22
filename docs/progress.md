@@ -185,3 +185,24 @@ Update this file at the end of every working session. A fresh Claude Code sessio
 | D-070 | User feedback: roomy streets, one lawn, orderly market, ride any vehicle | done |
 | S5 | Pier, dependency boats, cruising boats with wakes (D-071) | done; deep-scan data needed for real dependency boats; coast props not added |
 | S6 | 16-spot review, scores, perf numbers, README screenshots (D-072) | done; fps needs manual check; two criteria at 7 |
+
+## Town-life program (D-091 onward) - resume here
+The user's list, worked one at a time. Rule: nothing tuned for one repo. Check every change on several repos with `npm run census` (fixtures plus every cached model).
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Better-balanced population (D-091) | done |
+| 2 | Zebras and lights for walkers (D-092) | done |
+| 3 | Errands: to imports, neighbours, stalls (D-093) | done |
+| 4 | Turning circles at dead ends (D-095) | done |
+| - | Cross-repo pass: residents per house, lights and ring stalls by town size, even furniture, monuments spread, big-town speed (D-096) | done |
+| 5 | Street names, name boards, house numbers (D-097) | done |
+| 6 | Lay-bys and a car park | next |
+| 7 | Coach line on the ring road | todo |
+| 8 | Daily rhythm | todo |
+| 9 | Street character by data | todo |
+| 10 | Moving sellers and audiences | todo |
+| 11 | Smoother junctions | todo |
+
+- 2026-12-23: D-096 and D-097 committed. 655 tests, lint, typecheck, `audit:world` and e2e (6/6) pass. Two heavy fixture tests (huge layout, large light poles) got an explicit 20 s timeout: about 2 s alone, but they passed 5 s when the suite ran with other load on the machine.
+- Shots: `BOARD=1` or `BOARD=plaque` with `scripts/vshot.ts` stands by the nearest name board or house number. fps: needs manual check.
