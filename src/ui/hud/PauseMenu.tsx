@@ -74,6 +74,8 @@ export function PauseMenu({ repo, cached, onBack, onSwitchBranch, scan, onScan, 
   const setCycle = useWorldStore((s) => s.setCycle);
   const night = useWorldStore((s) => s.night);
   const setNight = useWorldStore((s) => s.setNight);
+  const noon = useWorldStore((s) => s.noon);
+  const setNoon = useWorldStore((s) => s.setNoon);
   const showDeps = useWorldStore((s) => s.showDeps);
   const setShowDeps = useWorldStore((s) => s.setShowDeps);
   const aerial = useWorldStore((s) => s.walk.aerial);
@@ -176,6 +178,10 @@ export function PauseMenu({ repo, cached, onBack, onSwitchBranch, scan, onScan, 
               <label className={ROW}>
                 Day cycle
                 <input type="checkbox" data-testid="cycle-toggle" checked={cycle} onChange={(e) => setCycle(e.target.checked)} />
+              </label>
+              <label className={ROW}>
+                Day mode (full daylight, sun at its peak)
+                <input type="checkbox" data-testid="noon-toggle" checked={noon} onChange={(e) => setNoon(e.target.checked)} />
               </label>
               <label className={ROW}>
                 Night (when the cycle is off)

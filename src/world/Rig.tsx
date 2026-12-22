@@ -91,12 +91,13 @@ export function DayNight() {
     }
     // Photo mode pins the clock to the slider's hour; it uses the same light path as the automatic cycle.
     const pinned = st.photo.on && st.photo.hour !== null;
-    const clock = st.cycle || pinned;
+    const clock = st.cycle || pinned || st.noon;
     hour.cycle = clock;
+    if (st.noon && !pinned) hour.tod = 12;
     if (pinned) hour.tod = st.photo.hour as number;
     if (clock) {
       // Reduced motion keeps the clock still instead of sweeping the light across the town.
-      if (!pinned && !st.reducedMotion) hour.tod = (hour.tod + (dt * 24) / DAY_SECONDS) % 24;
+      if (!pinned && !st.noon && !st.reducedMotion) hour.tod = (hour.tod + (dt * 24) / DAY_SECONDS) % 24;
       hour.night = nightAt(hour.tod);
       hour.sun = lightDirAt(hour.tod, hour.night);
     } else {

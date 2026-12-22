@@ -300,3 +300,5 @@ South shore gets a walkable pier (`IslandPlan.extra` rectangles count as ground,
 16 spots reviewed (`docs/review/round-1.png`, `round-2.png`, `scores.md`). The reference image is the pre-fix state, so it is used for identity and defect comparison. Fixes: foliage-only cutaway (`foliageCut`, radius 5) so a canopy between camera and courier is not drawn; `nightGround` lifted to #6A78B8. Measured (software GL): medium 210-219 calls, 1.77-1.78 M triangles; low 108 calls, 0.54 M. fps needs a manual check. Style stats and open follow-ups are in `scores.md`.
 
 - D-073 — Riding steering fixed: heading grows toward the rider's left, so `Player.tsx` passes `turn: -intent.ix` (D = right, A = left); dismount now steps out on the rider's right (-cos h, sin h). e2e asserts D lowers heading.
+
+- D-074 — Day mode: `noon` store flag (pause menu → Settings → "Day mode") pins the walk clock at 12:00 through the existing cycle path, so the sun sits at its peak with full daylight. Exclusive with the day cycle and night.

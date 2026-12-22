@@ -24,6 +24,9 @@ interface WorldStore extends WorldState {
   /** The visitor asked their system for less motion: camera moves jump, and ambient life stays still. */
   reducedMotion: boolean;
   setReducedMotion: (reduced: boolean) => void;
+  /** Day mode: the clock is held at noon, sun at its peak. Mutually exclusive with the cycle and night (the setters below enforce it). */
+  noon: boolean;
+  setNoon: (noon: boolean) => void;
   night: boolean;
   setNight: (night: boolean) => void;
   /** Automatic day cycle (walk mode): the clock runs and drives light, sky and windows. Off means the manual day or night toggle rules. */
@@ -77,11 +80,12 @@ const initial = {
   qualityLocked: false,
   buildingModels: "kit",
   night: false,
+  noon: false,
   cycle: false,
   deps: null,
   showDeps: false,
   reducedMotion: false,
-} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setNight" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setUi" | "setPhoto" | "setQuality" | "setBuildingModels">;
+} as const satisfies Omit<WorldStore, "setReducedMotion" | "setDeps" | "setShowDeps" | "setNight" | "setNoon" | "setCycle" | "setHover" | "clearHoverIf" | "setFps" | "reset" | "setNav" | "focusOn" | "goUp" | "selectSymbol" | "setInterior" | "setWalk" | "setUi" | "setPhoto" | "setQuality" | "setBuildingModels">;
 
 export const useWorldStore = create<WorldStore>()((set, get) => ({
   ...initial,
@@ -98,8 +102,9 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
     const up = get().walk.mode ? TOWN : parentOf(nav, focus);
     set({ focus: up, zoomLevel: zoomLevelOf(up), focusId: focusIdOf(up), hoverId: null, selectedSymbolId: selectedSymbolOf(up) });
   },
-  setNight: (night) => set({ night }),
-  setCycle: (cycle) => set({ cycle }),
+  setNight: (night) => set(night ? { night, noon: false } : { night }),
+  setCycle: (cycle) => set(cycle ? { cycle, noon: false } : { cycle }),
+  setNoon: (noon) => set(noon ? { noon, cycle: false, night: false } : { noon }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setDeps: (deps) => set({ deps }),
   setShowDeps: (showDeps) => set({ showDeps }),
@@ -116,5 +121,5 @@ export const useWorldStore = create<WorldStore>()((set, get) => ({
   },
   setFps: (fps) => set({ fps }),
   // The chosen quality tier belongs to the device, not to the town, so it survives a reset.
-  reset: () => set({ ...initial, walk: { ...initial.walk, mode: get().walk.mode }, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, cycle: get().cycle, reducedMotion: get().reducedMotion }),
+  reset: () => set({ ...initial, walk: { ...initial.walk, mode: get().walk.mode }, quality: get().quality, qualityLocked: get().qualityLocked, buildingModels: get().buildingModels, night: get().night, noon: get().noon, cycle: get().cycle, reducedMotion: get().reducedMotion }),
 }));
