@@ -1,4 +1,5 @@
 import { hash32, mulberry32 } from "@/lib/layout";
+import { joinedStreets } from "@/lib/vehicles/join";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
 import { buildRoadGraph, walkGraph } from "./roadGraph";
@@ -79,7 +80,7 @@ export function obstacleIndex(layout: Walkable, margin = ROAM_MARGIN, withRoads 
   for (const m of layout.landmarks) if (m.kind !== "square") put({ x: m.x, z: m.z, r: 5 }, 5);
   if (withRoads) {
     // Roads become a string of discs, one every 3 units, so a point near any street counts as blocked.
-    for (const r of layout.roads)
+    for (const r of joinedStreets(layout.roads))
       for (let i = 1; i < r.points.length; i++) {
         const a = r.points[i - 1];
         const b = r.points[i];

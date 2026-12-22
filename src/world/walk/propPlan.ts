@@ -1,4 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
+import { joinedStreets } from "@/lib/vehicles/join";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { PALETTE } from "../palette";
@@ -142,7 +143,7 @@ export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scal
   const out: PropItem[] = [];
   if (max <= 0) return out;
   const spacing = 9 * scale;
-  const roads = layout.roads.filter((r) => r.kind !== "bridge");
+  const roads = joinedStreets(layout.roads).filter((r) => r.kind !== "bridge");
   const segs = roads.flatMap((r) => r.points.slice(1).map((p, i) => ({ id: r.id, a: r.points[i], b: p, half: r.width * 0.5 })));
   /** Is (x, z) on the carriageway of some street other than `id` (a crossing street)? */
   const onOtherRoad = (x: number, z: number, id: string) =>

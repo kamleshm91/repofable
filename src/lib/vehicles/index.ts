@@ -6,3 +6,5 @@ export * from "./audit";
 export { CHUNK } from "./chunks";
 export * from "./ride";
 export * from "./profile";
+
+export { joinStreets, joinedStreets, JOIN_REACH } from "./join";

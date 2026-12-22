@@ -65,7 +65,7 @@ export function activate(spec: VehicleSpec, world: VehicleWorld, t: number, save
   const f = pingPong(base.s, base.dir, spec.speed * 0.85 * Math.max(0, t - base.t), route.length);
   const p = pointAt(route, f.s);
   const heading = Math.atan2(p.tx * f.dir, p.tz * f.dir);
-  const off = roadProfile(route.width).laneOffset;
+  const off = laneOffsetFor(spec.kind, route.width);
   const lane = f.dir > 0 ? off : -off;
   const live: Live = { spec, s: f.s, dir: f.dir, v: spec.speed, x: 0, z: 0, heading, state: "drive", lane, waited: 0, odo: saved?.odo ?? 0, tSaved: t, route: routeIdx, lastJ: -1, turns: saved?.turns ?? 0, slipX: 0, slipZ: 0 };
   place(live, route);
@@ -79,6 +79,17 @@ function place(l: Live, route: Route): void {
   // Right of travel: (-tz, tx) in this x-z frame (north is -z, east is +x).
   l.x = p.x - tz * l.lane + l.slipX;
   l.z = p.z + tx * l.lane + l.slipZ;
+}
+
+/**
+ * Distance of a vehicle's path from the street's centre line. Two-lane streets use the lane centre. A single-lane street is still driven
+ * on the right (as far as the vehicle's width allows), so a vehicle coming back passes on the other side of the street instead of
+ * retracing its own track.
+ */
+export function laneOffsetFor(kindName: VehicleSpec["kind"], width: number): number {
+  const p = roadProfile(width);
+  if (p.lanes === 2) return p.laneOffset;
+  return Math.max(0, Math.min(p.carriage / 4, p.carriage / 2 - KINDS[kindName].halfWidth - 0.15));
 }
 
 /** Does a vehicle of this kind fit a lane of this route? (A two-lane street's lane is half its carriageway.) */
@@ -120,7 +131,7 @@ function takeJunction(l: Live, s0: number, ctx: StepContext): boolean {
     l.dir = dir;
     l.slipX = 0;
     l.slipZ = 0;
-    const off = roadProfile(target.width).laneOffset;
+    const off = laneOffsetFor(l.spec.kind, target.width);
     l.lane = dir > 0 ? off : -off;
     place(l, target);
     // Carry the jump over as a slip that fades, so the vehicle swings round the corner instead of snapping to the new lane.
@@ -227,7 +238,7 @@ export function step(l: Live, dt: number, ctx: StepContext): void {
   }
   // After a turn the vehicle is on another route: lane, position and heading all follow that one.
   const cur = world.routes[l.route];
-  const off = roadProfile(cur.width).laneOffset;
+  const off = laneOffsetFor(l.spec.kind, cur.width);
   const fade = Math.exp(-dt * 3.5);
   l.slipX *= fade;
   l.slipZ *= fade;

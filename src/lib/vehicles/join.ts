@@ -1,0 +1,66 @@
+import type { Pt } from "./types";
+
+interface StreetLike {
+  id: string;
+  kind?: string;
+  points: Pt[];
+  width: number;
+}
+
+/** A street end this far from the street it points at is carried on to it. */
+export const JOIN_REACH = 34;
+
+/**
+ * Streets that stop a little short of the street they head for (the layout leaves a gap where a folder's boundary runs) are carried on
+ * to its centre line, so the town reads as one open network: the crossing street's footpath no longer runs past a dead end, and
+ * vehicles and people can pass through. Only an end that points at the other street (within ~40 degrees) is joined; the layout itself
+ * is untouched, callers use the returned copies. Pure and deterministic.
+ */
+export function joinStreets<T extends StreetLike>(roads: readonly T[]): T[] {
+  const streets = roads.filter((r) => r.kind !== "path" && r.kind !== "bridge" && r.points.length >= 2);
+  return roads.map((road) => {
+    if (road.kind === "path" || road.kind === "bridge" || road.points.length < 2) return road;
+    let pts = road.points;
+    const n = pts.length;
+    for (const atStart of [true, false]) {
+      const end = atStart ? pts[0] : pts[pts.length - 1];
+      const prev = atStart ? pts[1] : pts[pts.length - 2];
+      const ux = end.x - prev.x;
+      const uz = end.z - prev.z;
+      const ul = Math.hypot(ux, uz);
+      if (ul < 1e-6) continue;
+      let best: { d: number; q: Pt } | null = null;
+      for (const o of streets) {
+        if (o === road) continue;
+        for (let i = 1; i < o.points.length; i++) {
+          const a = o.points[i - 1];
+          const b = o.points[i];
+          const ex = b.x - a.x;
+          const ez = b.z - a.z;
+          const t = Math.min(1, Math.max(0, ((end.x - a.x) * ex + (end.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+          const q = { x: a.x + ex * t, z: a.z + ez * t };
+          const d = Math.hypot(q.x - end.x, q.z - end.z);
+          // Already touching (the usual join) or too far, and it must lie ahead of the end.
+          if (d <= o.width / 2 + 1.5 || d > JOIN_REACH) continue;
+          if (((q.x - end.x) * ux + (q.z - end.z) * uz) / (d * ul) < 0.75) continue;
+          if (!best || d < best.d) best = { d, q };
+        }
+      }
+      if (!best) continue;
+      pts = atStart ? [best.q, ...pts] : [...pts, best.q];
+    }
+    return pts === road.points || pts.length === n ? road : { ...road, points: pts };
+  });
+}
+
+const cache = new WeakMap<object, unknown>();
+
+/** `joinStreets`, once per roads array. */
+export function joinedStreets<T extends StreetLike>(roads: readonly T[]): T[] {
+  let hit = cache.get(roads) as T[] | undefined;
+  if (!hit) {
+    hit = joinStreets(roads);
+    cache.set(roads, hit);
+  }
+  return hit;
+}

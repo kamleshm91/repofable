@@ -1,3 +1,4 @@
+import { joinedStreets } from "@/lib/vehicles/join";
 import { footpathOffset } from "@/lib/vehicles/profile";
 import type { LayoutModel } from "@/types";
 
@@ -29,7 +30,7 @@ export interface RoadGraph {
 const key = (p: Point) => `${Math.round(p.x * 2)},${Math.round(p.z * 2)}`;
 
 export function buildRoadGraph(roads: readonly Road[]): RoadGraph {
-  const usable = roads.filter((r) => r.kind !== "bridge" && r.points.length >= 2);
+  const usable = joinedStreets(roads).filter((r) => r.kind !== "bridge" && r.points.length >= 2);
   // Split each street where another street's end lands on it.
   const polylines = usable.map((r) => r.points.map((p) => ({ ...p })));
   const links: Array<[Point, Point, number]> = [];
@@ -50,8 +51,8 @@ export function buildRoadGraph(roads: readonly Road[]): RoadGraph {
         }
       });
       const found = hits.sort((x, y) => x.d - y.d)[0];
-      if (found && found.d > 0.05) {
-        links.push([end, found.q, ri]);
+      if (found) {
+        if (found.d > 0.05) links.push([end, found.q, ri]);
         // Insert the landing point into the other street unless it is already one of its vertices.
         const poly = polylines[found.rj];
         if (!poly.some((p) => Math.hypot(p.x - found.q.x, p.z - found.q.z) < 0.5)) {

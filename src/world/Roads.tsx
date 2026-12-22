@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Color, InstancedMesh, MeshToonMaterial, Object3D, Vector3 } from "three";
 import type { LayoutModel } from "@/types";
 import { roadProfile } from "@/lib/vehicles/profile";
+import { joinedStreets } from "@/lib/vehicles/join";
 import { PATH_COLOR, PATH_EDGE_COLOR, mixHex } from "./districtColors";
 import { toonGradient } from "./materials";
 import { LOOKDEV } from "./lookdev";
@@ -110,7 +111,9 @@ export function planStrips(roads: LayoutModel["roads"]): Strip[] {
     }
     if (!best) return null;
     if (best.d > 0.05) return { len: best.d, dx: (best.qx - end.x) / best.d, dz: (best.qz - end.z) / best.d };
-    // The two streets meet end to end (an L corner): square the outer corner off.
+    // Landing exactly on the other street's centre line (a joined T): its own strips already reach it. Only a true end-to-end meeting is an L corner.
+    const endToEnd = best.other.points.some((p) => Math.hypot(p.x - end.x, p.z - end.z) < 0.5);
+    if (!endToEnd) return null;
     const len = Math.hypot(end.x - prev.x, end.z - prev.z) || 1;
     return { len: roadProfile(best.other.width).carriage / 2, dx: (end.x - prev.x) / len, dz: (end.z - prev.z) / len };
   };
@@ -180,7 +183,7 @@ export function Roads({ roads }: { roads: LayoutModel["roads"] }) {
     },
     [material, soilMaterial, markMaterial],
   );
-  const strips = useMemo(() => planStrips(roads), [roads]);
+  const strips = useMemo(() => planStrips(joinedStreets(roads)), [roads]);
 
   useLayoutEffect(() => {
     const dummy = new Object3D();

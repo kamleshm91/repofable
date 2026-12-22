@@ -1,4 +1,5 @@
 import { PLAZA_MIN_RADIUS, hash32 } from "@/lib/layout";
+import { joinedStreets } from "@/lib/vehicles/join";
 import { clamp } from "@/lib/layout/random";
 import type { LayoutModel } from "@/types";
 import type { DecorPiece } from "./kit";
@@ -86,7 +87,7 @@ export function planDecor(layout: Pick<LayoutModel, "lots" | "districts" | "land
 
   // Streets as a string of discs (one every 3 units), so a grove never plants itself on the road or its verge.
   const roadDiscs = new Grid<{ x: number; z: number; r: number }>();
-  for (const road of layout.roads ?? []) {
+  for (const road of joinedStreets(layout.roads ?? [])) {
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1];
       const b = road.points[i];
