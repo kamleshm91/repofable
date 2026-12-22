@@ -7,7 +7,7 @@ import { Bloom, EffectComposer, GodRays, LUT, N8AO, SMAA, ToneMapping, Vignette 
 import { BlendFunction, LookupTexture, ToneMappingMode } from "postprocessing";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, FogExp2, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, NoToneMapping, PlaneGeometry, Object3D, PCFSoftShadowMap, PMREMGenerator, PointLight, Scene, SphereGeometry, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, FogExp2, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, NoToneMapping, Object3D, PCFSoftShadowMap, PMREMGenerator, PointLight, Scene, SphereGeometry, Vector3,
   type PerspectiveCamera as Cam, type Texture,
 } from "three";
 import { CSM } from "three/examples/jsm/csm/CSM.js";
@@ -20,6 +20,9 @@ import { flowerColor, propInstances, type Blob, type Panel } from "@/lib/town/pr
 import type { TownPlan } from "@/lib/town/types";
 import { useWorldStore } from "@/store/world";
 import type { RepoModel } from "@/types";
+import { harborBoats } from "@/lib/town/harbor";
+import { bobBoats, buildBoats, buildBreakwater, buildLighthouse, buildPier } from "./coast";
+import { makeSea } from "./water";
 import { foliageMaterial, glassMaterial, lampMaterial, picketMaterial, plainMaterial, roofMaterial, shared, terrainMaterial, trimMaterial, wallMaterial, type SurfaceTextures } from "./materials";
 import { makeSky } from "./Sky";
 import { picketMask, roofTileSet, stuccoSet } from "./textures";
@@ -111,7 +114,7 @@ const blobSet = (list: Blob[]) => (i: number, o: Object3D) => {
 };
 
 /** Builds every mesh of the town once. Heavy, so it runs in useMemo; the materials are registered with CSM first. */
-function buildWorld(plan: TownPlan, field: TerrainField, csm: CSM, tex: { surfaces: SurfaceTextures; mask: Texture; ground: { grass: Texture; cobble: Texture; road: Texture; dirt: Texture; sand: Texture } }) {
+function buildWorld(repo: RepoModel, plan: TownPlan, field: TerrainField, csm: CSM, tex: { surfaces: SurfaceTextures; mask: Texture; ground: { grass: Texture; cobble: Texture; road: Texture; dirt: Texture; sand: Texture } }) {
   const root = new Object3D();
   const built = buildTown(plan, field.heightAt);
   const props = propInstances(plan, field.heightAt);
@@ -127,10 +130,13 @@ function buildWorld(plan: TownPlan, field: TerrainField, csm: CSM, tex: { surfac
   const terrain = new Mesh(terrainGeometry(plan, field), terrainMaterial(csm, field, tex.ground));
   terrain.receiveShadow = true;
   root.add(terrain, walls, roofs, trim, glass);
-  // placeholder sea (the real water shader comes in P4): glossy turquoise so the sky reflects in it
-  const sea = new Mesh(new PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new MeshPhysicalMaterial({ color: "#1f8fa3", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.9, envMapIntensity: 1.4 }));
-  sea.position.set(0, -0.15, plan.coast.promenadeZ + 2000);
-  root.add(sea);
+  root.add(buildPier(plan), buildBreakwater(plan));
+  const lighthouse = buildLighthouse(plan, field.heightAt(plan.coast.lighthouse.x, plan.coast.lighthouse.z));
+  root.add(lighthouse.root);
+  const boats = buildBoats(harborBoats(repo, plan));
+  root.add(boats.root);
+  const sea = makeSea(plan);
+  root.add(sea.mesh);
 
   const foliage = foliageMaterial(csm);
   const sphere = new SphereGeometry(1, 14, 10);
@@ -157,11 +163,11 @@ function buildWorld(plan: TownPlan, field: TerrainField, csm: CSM, tex: { surfac
   root.add(instanced(new CylinderGeometry(0.06, 0.09, 3.6, 8), plainMaterial(csm, "#2e2a26", 0.5), props.lamps.length, (i, o) => { const l = props.lamps[i]; o.position.set(l.x, l.y + 1.8, l.z); }));
   const bulbs = instanced(new SphereGeometry(0.26, 12, 8), lm, props.lamps.length, (i, o) => { const l = props.lamps[i]; o.position.set(l.x, l.y + 3.7, l.z); }, undefined, false);
   root.add(bulbs);
-  return { root, lamps: props.lamps, lampMat: lm, stats: { windows: built.windows, chimneys: built.chimneys.length, trees: props.trees.length, bushes: props.bushes.length, panels: props.picket.length + props.stone.length + props.hedge.length } };
+  return { root, sea, lighthouse, boats, lamps: props.lamps, lampMat: lm, stats: { boats: boats.boats.length, windows: built.windows, chimneys: built.chimneys.length, trees: props.trees.length, bushes: props.bushes.length, panels: props.picket.length + props.stone.length + props.hedge.length } };
 }
 
 /** Writes the colour script into the lights, sky, fog and environment. Only does work when the hour changed. */
-function LookDriver({ csm, hemi, lampLights, lamps, lampMat, skyRef }: { csm: CSM; hemi: HemisphereLight; lampLights: PointLight[]; lamps: Array<{ x: number; y: number; z: number }>; lampMat: MeshBasicMaterial; skyRef: ReturnType<typeof makeSky> }) {
+function LookDriver({ csm, hemi, lampLights, lamps, lampMat, skyRef, world }: { world: { sea: ReturnType<typeof makeSea>; lighthouse: ReturnType<typeof buildLighthouse>; boats: ReturnType<typeof buildBoats> }; csm: CSM; hemi: HemisphereLight; lampLights: PointLight[]; lamps: Array<{ x: number; y: number; z: number }>; lampMat: MeshBasicMaterial; skyRef: ReturnType<typeof makeSky> }) {
   const { gl, scene, camera } = useThree();
   const pmrem = useMemo(() => new PMREMGenerator(gl), [gl]);
   const envScene = useMemo(() => { const s = new Scene(); const sky = makeSky(); sky.mesh.scale.setScalar(50); s.add(sky.mesh); return { s, sky }; }, []);
@@ -198,6 +204,9 @@ function LookDriver({ csm, hemi, lampLights, lamps, lampMat, skyRef }: { csm: CS
       w.__look = look;
     }
     skyRef.set(look, state.clock.elapsedTime);
+    world.sea.set(look, camera.position, state.clock.elapsedTime);
+    world.lighthouse.set(look.lamps, state.clock.elapsedTime);
+    bobBoats(world.boats, state.clock.elapsedTime);
     skyRef.mesh.position.copy(camera.position);
     skyRef.mesh.scale.setScalar((camera as Cam).far * 0.9);
     const sv = new Vector3(...look.sunDir).transformDirection(camera.matrixWorldInverse);
@@ -259,7 +268,7 @@ function Post({ look, tier, sun }: { look: Look; tier: string; sun: Mesh | null 
   );
 }
 
-function World({ plan, tier }: { plan: TownPlan; tier: string }) {
+function World({ repo, plan, tier }: { repo: RepoModel; plan: TownPlan; tier: string }) {
   const { scene, camera, gl } = useThree();
   const field = useMemo(() => buildTerrainField(plan), [plan]);
   const stucco = useMemo(() => stuccoSet(), []);
@@ -285,7 +294,7 @@ function World({ plan, tier }: { plan: TownPlan; tier: string }) {
       setCsm(null);
     };
   }, [scene, camera, tier]);
-  const world = useMemo(() => (csm ? buildWorld(plan, field, csm, { surfaces: { stucco, tiles }, mask, ground: { grass, cobble, road, dirt, sand } }) : null), [plan, field, csm, stucco, tiles, mask, grass, cobble, road, dirt, sand]);
+  const world = useMemo(() => (csm ? buildWorld(repo, plan, field, csm, { surfaces: { stucco, tiles }, mask, ground: { grass, cobble, road, dirt, sand } }) : null), [repo, plan, field, csm, stucco, tiles, mask, grass, cobble, road, dirt, sand]);
   const hemi = useMemo(() => new HemisphereLight("#fff", "#888", 1), []);
   const lampLights = useMemo(() => [0, 1, 2, 3].map(() => { const l = new PointLight("#ffbb66", 0, 26, 1.6); return l; }), []);
   const sky = useMemo(() => makeSky(), []);
@@ -312,7 +321,7 @@ function World({ plan, tier }: { plan: TownPlan; tier: string }) {
   useEffect(() => {
     if (!world) return;
     const w = window as unknown as { __town?: unknown };
-    w.__town = { plan, field, stats: world.stats, lampMat: world.lampMat, setHour: (h: number) => { clock.hour = h; clock.version++; }, renderer: gl };
+    w.__town = { plan, field, stats: world.stats, boatNames: world.boats.boats.map((b) => b.boat.name), lampMat: world.lampMat, setHour: (h: number) => { clock.hour = h; clock.version++; }, renderer: gl };
   }, [plan, field, world, gl]);
   if (!csm || !world) return null;
   return (
@@ -322,7 +331,7 @@ function World({ plan, tier }: { plan: TownPlan; tier: string }) {
       <primitive object={sky.mesh} />
       <primitive object={sunMesh} />
       {lampLights.map((l, i) => <primitive key={i} object={l} />)}
-      <LookDriver csm={csm} hemi={hemi} lampLights={lampLights} lamps={world.lamps} lampMat={world.lampMat} skyRef={sky} />
+      <LookDriver world={world} csm={csm} hemi={hemi} lampLights={lampLights} lamps={world.lamps} lampMat={world.lampMat} skyRef={sky} />
       <Post look={look} tier={tier} sun={sunMesh} />
     </>
   );
@@ -352,7 +361,7 @@ export default function TownScene({ repo }: { repo: RepoModel }) {
     <Canvas shadows dpr={[1, tier === "high" ? 1.5 : 1]} gl={{ antialias: false, toneMapping: NoToneMapping, powerPreference: "high-performance" }}>
       <Suspense fallback={null}>
         <Camera plan={plan} />
-        <World plan={plan} tier={tier} />
+        <World repo={repo} plan={plan} tier={tier} />
       </Suspense>
     </Canvas>
   );

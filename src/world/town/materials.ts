@@ -175,7 +175,9 @@ export function terrainMaterial(csm: CSM, field: TerrainField, ground: GroundTex
         vec3 cobble = twoScale(tCobble, vXZ, 4.0);
         vec3 road = twoScale(tRoad, vXZ, 3.5) * vec3(1.0, 0.93, 0.82);
         vec3 dirt = twoScale(tDirt, vXZ, 3.0);
-        vec3 sand = twoScale(tSand, vXZ, 6.0) * vec3(1.12, 0.98, 0.74);
+        // the riverbed photo is dark mud; keep only its grain and tint it as sunlit sand
+        float sandGrain = dot(twoScale(tSand, vXZ, 6.0), vec3(0.333));
+        vec3 sand = vec3(1.0, 0.78, 0.44) * (0.85 + sandGrain * 1.9);
         vec3 wet = sand * 0.62 * vec3(0.95, 0.92, 0.95);
         vec3 rock = twoScale(tSand, vXZ * 0.6, 7.0) * vec3(0.8, 0.75, 0.7);
         vec3 moss = grass * vec3(0.7, 0.85, 0.55);

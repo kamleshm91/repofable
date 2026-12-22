@@ -199,6 +199,15 @@ export function Explorer() {
   useEscapeUp();
   const flags = typeof window === "undefined" ? { stats: false, debug: false, walk: false, village: false, town: false } : readParams();
 
+  // look-dev scene: ?town=1&scan=1 runs the deep scan once so the harbor has real imports to draw boats from
+  const autoScanned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!flags.town || state.phase !== "ready" || state.repo.deepScan) return;
+    if (new URLSearchParams(window.location.search).get("scan") !== "1" || autoScanned.current === state.repo.id) return;
+    autoScanned.current = state.repo.id;
+    void scan(state.repo);
+  }, [flags.town, state, scan]);
+
   if (state.phase === "idle") return <Landing key={state.url + state.ref + (state.error ?? "")} initialUrl={state.url} initialRef={state.ref} error={state.error} onSubmit={submit} />;
 
   if (state.phase === "loading") {
