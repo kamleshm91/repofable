@@ -232,72 +232,6 @@ export function buildHouse(b: TownBuilding, groundY: number, out: BuiltTown, shu
     out.chimneys.push({ id: b.id, baseY: groundY + lowY, roofY: groundY + roofY(across), topY: groundY + topY });
   }
   out.windows += windows;
-  addKit(b, f, out, { wallH, hw, hl, storeys, floorH, ridgeAlongX, half, ridgeY, wallColor: wall, roofC, trimC, woodC: wood });
-}
-
-/** Everything the v2 kit adds to a plain house. Features come from their own seeded stream, so adding or tuning one never reshuffles the others. */
-export interface KitCtx {
-  wallH: number; hw: number; hl: number; storeys: number; floorH: number; ridgeAlongX: boolean; half: number; ridgeY: number;
-  wallColor: [number, number, number]; roofC: [number, number, number]; trimC: [number, number, number]; woodC: [number, number, number];
-}
-/** Deepest the kit reaches beyond the house walls (front porch / balcony); the plot's front yard is 4 m, so this stays well inside it. */
-export const KIT_REACH = 1.9;
-
-function addKit(b: TownBuilding, f: Frame, out: BuiltTown, k: KitCtx): void {
-  const r = mulberry32(hash32(`kit:${b.id}`));
-  const { hw, hl, wallH, trimC, woodC } = k;
-  if (b.cls === "town_hall") return;
-  const roll = () => r();
-
-  // porch: two posts and a flat hood over the door
-  if (roll() < 0.38) {
-    box(out.roofs, f, [-1.55, 2.78, hl - 0.05], [1.55, 2.98, hl + KIT_REACH - 0.1], k.roofC, 1 / 2);
-    box(out.trim, f, [-1.6, 2.7, hl + KIT_REACH - 0.18], [1.6, 2.8, hl + KIT_REACH - 0.08], trimC, 1);
-    for (const sx of [-1.35, 1.35]) box(out.trim, f, [sx - 0.07, -0.2, hl + KIT_REACH - 0.3], [sx + 0.07, 2.78, hl + KIT_REACH - 0.16], trimC, 1);
-  }
-
-  // front half-timbering: dark beams over the wall colour, never on the door side's first metre
-  if (roll() < 0.25) {
-    const step = 1.5;
-    for (let u = -hw + 0.6; u < hw - 0.3; u += step) if (Math.abs(u) > 1.0) box(out.trim, f, [u - 0.06, 0, hl + 0.01], [u + 0.06, wallH - 0.1, hl + 0.06], woodC, 1);
-    box(out.trim, f, [-hw, k.floorH - 0.06, hl + 0.01], [hw, k.floorH + 0.08, hl + 0.06], woodC, 1);
-  }
-
-  // flower boxes under the ground-floor front windows
-  if (roll() < 0.55) {
-    const nFront = Math.max(1, Math.floor(b.w / 3.2));
-    const pink = hexRgb(["#e8608a", "#f2c94c", "#ffffff", "#c05ad0"][Math.floor(roll() * 4)]);
-    for (let i = 0; i < nFront; i++) {
-      const u = -hw + ((i + 0.5) * b.w) / nFront;
-      if (Math.abs(u) < 1.6) continue;
-      box(out.trim, f, [u - 0.5, 0.62, hl + 0.02], [u + 0.5, 0.98, hl + 0.34], hexRgb("#7a5230"), 1);
-      box(out.walls, f, [u - 0.46, 0.96, hl + 0.05], [u + 0.46, 1.16, hl + 0.31], hexRgb("#4f8a34"), 1);
-      box(out.trim, f, [u - 0.36, 1.12, hl + 0.1], [u + 0.36, 1.22, hl + 0.26], pink, 1);
-    }
-  }
-
-  // balcony on the first floor with a rail
-  if (k.storeys >= 2 && roll() < 0.45) {
-    const u0 = (roll() < 0.5 ? -1 : 1) * Math.min(hw - 1.6, 1.6);
-    const y = k.floorH + 0.1;
-    box(out.trim, f, [u0 - 1.4, y - 0.18, hl], [u0 + 1.4, y, hl + 1.2], trimC, 1);
-    box(out.trim, f, [u0 - 1.4, y + 1.0, hl + 1.12], [u0 + 1.4, y + 1.08, hl + 1.2], woodC, 1);
-    for (let i = 0; i <= 6; i++) box(out.trim, f, [u0 - 1.4 + i * (2.8 / 6) - 0.03, y, hl + 1.13], [u0 - 1.4 + i * (2.8 / 6) + 0.03, y + 1.0, hl + 1.19], woodC, 1);
-  }
-
-  // dormer on the front slope (only where the ridge runs along x, so there is a +z slope)
-  if (k.ridgeAlongX && roll() < 0.4) {
-    const d = k.half * 0.45; // across offset on the front slope
-    const roofY = wallH - 0.1 + ((k.half - d) / k.half) * (k.ridgeY - (wallH - 0.1));
-    const u = (roll() - 0.5) * Math.max(0, hw - 2.5) * 1.6;
-    const w2 = 0.75;
-    const top = roofY + 1.35;
-    box(out.walls, f, [u - w2, roofY - 0.5, d - 0.1], [u + w2, top, d + 0.75], k.wallColor, 1 / 3);
-    box(out.roofs, f, [u - w2 - 0.2, top, d - 0.3], [u + w2 + 0.2, top + 0.18, d + 1.0], k.roofC, 1 / 2);
-    const g = (y: number, x: number): V3 => [x, y, d + 0.77];
-    quad(out.glass, f, g(roofY + 0.1, u - 0.4), g(roofY + 0.1, u + 0.4), g(roofY + 1.0, u + 0.4), g(roofY + 1.0, u - 0.4), [1, 1, 1], 1, roll());
-    box(out.trim, f, [u - 0.5, roofY, d + 0.75], [u + 0.5, roofY + 0.1, d + 0.82], trimC, 1);
-  }
 }
 
 function tri(m: Mesh, f: Frame, a: V3, b: V3, c: V3, color: [number, number, number]) {
@@ -334,23 +268,10 @@ export function buildTower(b: TownBuilding, groundY: number, out: BuiltTown): vo
   const f: Frame = { x: b.x, y: groundY, z: b.z, s: Math.sin(b.rotationY), c: Math.cos(b.rotationY), lean: 0.006 };
   const wall = hexRgb("#f0dcb4");
   const tw = 3.4;
-  const shaftH = 32;
+  const shaftH = 24;
   const cz = b.l / 2 - tw - 0.5; // sits on the street-side corner of the hall block, toward the door
   box(out.walls, f, [-tw, -0.4, cz - tw], [tw, shaftH, cz + tw], wall, 1 / 3);
   box(out.trim, f, [-tw - 0.3, shaftH - 0.4, cz - tw - 0.3], [tw + 0.3, shaftH + 0.5, cz + tw + 0.3], hexRgb("#f4ead6"), 1 / 3);
-  // stringcourses every 6 m, corner quoins, and a clock on each face
-  for (let y = 6; y < shaftH - 5; y += 6) box(out.trim, f, [-tw - 0.12, y, cz - tw - 0.12], [tw + 0.12, y + 0.3, cz + tw + 0.12], hexRgb("#f4ead6"), 1 / 3);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(out.trim, f, [sx * tw - (sx > 0 ? 0.35 : -0.05) , -0.4, cz + sz * tw - (sz > 0 ? 0.35 : -0.05)], [sx * tw + (sx > 0 ? 0.05 : 0.35), shaftH - 0.4, cz + sz * tw + (sz > 0 ? 0.05 : 0.35)], hexRgb("#d8c39a"), 1 / 3);
-  const clockY = shaftH - 8.6;
-  for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
-    const o = tw + 0.06;
-    const P = (du: number, dy: number, dn = 0): V3 => (nz !== 0 ? [du, clockY + dy, cz + nz * (o + dn)] : [nx * (o + dn), clockY + dy, cz + du]);
-    const lo = (a: V3, c: V3): [V3, V3] => [[Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.min(a[2], c[2])], [Math.max(a[0], c[0]), Math.max(a[1], c[1]), Math.max(a[2], c[2])]];
-    box(out.trim, f, ...lo(P(-1.3, -1.3, 0), P(1.3, 1.3, 0.12)), hexRgb("#2e2a26"), 1);
-    box(out.trim, f, ...lo(P(-1.15, -1.15, 0.1), P(1.15, 1.15, 0.2)), hexRgb("#fbf4e2"), 1);
-    box(out.trim, f, ...lo(P(-0.07, 0, 0.18), P(0.07, 0.95, 0.26)), hexRgb("#2e2a26"), 1); // minute hand
-    box(out.trim, f, ...lo(P(0, -0.07, 0.18), P(0.65, 0.07, 0.26)), hexRgb("#2e2a26"), 1); // hour hand
-  }
   // belfry: four dark arched openings
   for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const o = tw + 0.02;
