@@ -399,3 +399,13 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - **Ridden vehicles:** one the courier hops off on a carriageway pulls over (`kerbPose`) to the verge on its nearer side, turned along the street, clear of streets, anything solid and the water. Otherwise the other side, or up to 12 units along; else it stays.
 - **Vendors:** they now also clear carried-on street ends and the ring, while still laid out along their folder's own street.
 - **Helpers:** `boxOnStreet` and `distToStreet` in `streetNetwork.ts`. Tests in `tests/world/clearOfStreets.test.ts`.
+
+## D-091 — A better-balanced population (2026-12-22)
+- **Why:** flask on high quality had 438 people, and only 45 of them walked; most stood at ring-road shows and stalls.
+- **Ring road:** one spot every 44 units instead of 24, capped at 50 / 34 / 10. Shows draw 2–3 watchers instead of 3–5.
+- **Shoppers:** a stall has a waiting shopper one time in three instead of one in two.
+- **Colony vendors:** `vendorCap` is 30% / 22% / 10% of the file count, between 20–160, 14–150 and 6–40. Small colonies still come first.
+- **Walkers and animals:** one townsperson walking per 4 files instead of 5. Roaming animals are 36 / 20 instead of 60 / 30.
+- **Result:**
+  - flask high: 438 → 257 people (57 walking); medium: 341 → 190.
+  - The 3000-file fixture on high: 769 → 399.

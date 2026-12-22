@@ -59,8 +59,8 @@ export const VENDOR_SIZE: Record<VendorKind, { w: number; d: number }> = {
 };
 
 /** Ring-road spots: one every this many units of its length, up to a cap per tier. */
-export const RING_STEP = 24;
-export const ringCap = (budget: number): number => (budget >= 6000 ? 110 : budget >= 3000 ? 72 : budget > 0 ? 20 : 0);
+export const RING_STEP = 44;
+export const ringCap = (budget: number): number => (budget >= 6000 ? 50 : budget >= 3000 ? 34 : budget > 0 ? 10 : 0);
 /** How far in front of a show its audience stands (local +z, from the show's centre). */
 const CROWD_Z = 1.5;
 
@@ -75,7 +75,7 @@ const HAIR = ["#4B3524", "#2A1D14", "#8A5A2B", "#C98A3A", "#1E1E1E"] as const;
  */
 export function vendorCap(budget: number, files: number): number {
   if (budget <= 0) return 0;
-  const [share, floor, ceil] = budget >= 6000 ? [0.45, 24, 260] : budget >= 3000 ? [0.3, 16, 180] : [0.1, 6, 40];
+  const [share, floor, ceil] = budget >= 6000 ? [0.3, 20, 160] : budget >= 3000 ? [0.22, 14, 150] : [0.1, 6, 40];
   return Math.round(Math.min(ceil, Math.max(floor, files * share)));
 }
 
@@ -231,8 +231,8 @@ function ringVendors(layout: LayoutModel, budget: number, props: (x: number, z: 
         rotationY: Math.atan2(-nx, -nz),
         color: COLORS[(h >>> 2) % COLORS.length],
         seller: kind === "icecream" ? { shirt: "#FFFFFF", hat: "#FFFFFF", hair: HAIR[h % HAIR.length] } : looks(h, 4),
-        shopper: !isShow(kind) && (h >>> 20) % 2 === 0 ? looks(h, 11) : null,
-        crowd: isShow(kind) ? Array.from({ length: 3 + ((h >>> 9) % 3) }, (_, i) => looks(hash32(`${h}:${i}`), 2)) : [],
+        shopper: !isShow(kind) && (h >>> 20) % 3 === 0 ? looks(h, 11) : null,
+        crowd: isShow(kind) ? Array.from({ length: 2 + ((h >>> 9) % 2) }, (_, i) => looks(hash32(`${h}:${i}`), 2)) : [],
       });
       break;
     }
@@ -345,7 +345,7 @@ function place(
         rotationY,
         color: COLORS[(h >>> 2) % COLORS.length],
         seller: kind === "icecream" ? { shirt: "#FFFFFF", hat: "#FFFFFF", hair: HAIR[h % HAIR.length] } : look(4),
-        shopper: (h >>> 20) % 2 === 0 ? look(11) : null,
+        shopper: (h >>> 20) % 3 === 0 ? look(11) : null,
         crowd: [],
       };
     }

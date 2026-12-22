@@ -194,12 +194,12 @@ const TROUSERS = ["#4A5A7A", "#6B4A33", "#3C3C46", "#7A6A4A", "#46603C"] as cons
 const FOLK = ["villager-a", "villager-b", "villager-c", "villager-d"] as const;
 
 /**
- * How many townspeople the town holds: about one for every five files, never fewer than a handful in a town with houses,
+ * How many townspeople the town holds: about one for every four files, never fewer than a handful in a town with houses,
  * and capped by the quality tier. A bigger repo is a busier town.
  */
 export function populationFor(lots: number, cap: number): number {
   if (lots <= 0 || cap <= 0) return 0;
-  return Math.min(cap, Math.max(Math.min(5, cap), Math.round(lots / 5)));
+  return Math.min(cap, Math.max(Math.min(5, cap), Math.round(lots / 4)));
 }
 
 /**
