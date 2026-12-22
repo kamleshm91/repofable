@@ -1,5 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
-import { boxOnStreet, RING_WIDTH, ringRoad, townStreets } from "../streetNetwork";
+import { boxOnStreet, RING_WIDTH, ringRoad, streetIndex, townStreets } from "../streetNetwork";
 import { planMarket } from "../marketPlan";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
@@ -10,6 +10,13 @@ import { isOnIsland, type IslandPlan } from "../island";
 import { indexFootprints, pushOut, type Footprint } from "../stream/collision";
 import { doorWorld, fitScale, pickAsset } from "./buildingKit";
 import { circleDiscs, circleKeepOut, planTurningCircles } from "../turningCircles";
+
+const segDistance = (x: number, z: number, a: { x: number; z: number }, b: { x: number; z: number }) => {
+  const ex = b.x - a.x;
+  const ez = b.z - a.z;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(a.x + ex * t - x, a.z + ez * t - z);
+};
 
 /** How far a prop's centre keeps from a turning circle's paving (props are a unit or two across). */
 const PROP_CLEAR = 1.5;
@@ -94,8 +101,21 @@ export function decorToProps(items: readonly DecorItem[]): PropItem[] {
 const WHITE = "#ffffff";
 const HAY = "#ffffff";
 
+/** Plans are pure functions of the layout and their arguments; a big town asks for each several times (scene plan, props, audit). */
+const planCache = new WeakMap<object, Map<string, unknown>>();
+function cached<T>(lots: object, key: string, make: () => T): T {
+  let m = planCache.get(lots);
+  if (!m) planCache.set(lots, (m = new Map()));
+  if (!m.has(key)) m.set(key, make());
+  return m.get(key) as T;
+}
+
 /** As planned, less anything standing in a turning circle (D-095). */
 export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
+  return cached(layout.lots, `extras:${scale}`, () => planExtrasFree(layout, scale));
+}
+
+function planExtrasFree(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
   const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
   return planExtrasAll(layout, scale).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
 }
@@ -140,6 +160,10 @@ function insideLot(lot: LayoutModel["lots"][number], x: number, z: number, pad: 
 
 /** As planned, less anything standing in a turning circle (D-095). */
 export function planStreetside(layout: Pick<LayoutModel, "roads" | "lots">, scale: number, max: number): PropItem[] {
+  return cached(layout.lots, `street:${scale}:${max}`, () => planStreetsideFree(layout, scale, max));
+}
+
+function planStreetsideFree(layout: Pick<LayoutModel, "roads" | "lots">, scale: number, max: number): PropItem[] {
   const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
   return planStreetsideAll(layout, scale, max).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
 }
@@ -158,17 +182,32 @@ function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: n
   const landmarks = (layout as Partial<LayoutModel>).landmarks;
   const sq = landmarks?.find((l) => l.kind === "square");
   const plaza = sq && landmarks ? { x: sq.x, z: sq.z, r: plazaRadius({ lots: layout.lots, landmarks }) + 1.5 } : null;
-  const segs = roads.flatMap((r) => r.points.slice(1).map((p, i) => ({ id: r.id, a: r.points[i], b: p, half: r.width * 0.5 })));
+  const nearRoads = streetIndex(roads);
+  const widest = Math.max(0, ...roads.map((r) => r.width));
   /** Is (x, z) on the carriageway of some street other than `id` (a crossing street)? */
   const onOtherRoad = (x: number, z: number, id: string) =>
-    segs.some((sg) => {
-      if (sg.id === id) return false;
-      const ex = sg.b.x - sg.a.x;
-      const ez = sg.b.z - sg.a.z;
-      const t = Math.max(0, Math.min(1, ((x - sg.a.x) * ex + (z - sg.a.z) * ez) / (ex * ex + ez * ez || 1)));
-      return Math.hypot(sg.a.x + ex * t - x, sg.a.z + ez * t - z) < sg.half + 0.9 * scale;
-    });
-  const tooClose = (x: number, z: number, gap: number) => out.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
+    nearRoads(x, z, widest / 2 + 0.9 * scale).some((r) => r.id !== id && r.points.some((p, i) => i > 0 && segDistance(x, z, r.points[i - 1], p) < r.width * 0.5 + 0.9 * scale));
+  // Lots and placed furniture in grids, so each spot is tested against its neighbours (a big town has thousands of each).
+  const CELL_S = 24;
+  const key = (i: number, j: number) => i * 73856093 + j * 19349663;
+  const lotCells = new Map<number, Array<(typeof layout.lots)[number]>>();
+  for (const l of layout.lots) {
+    const r = (l.width + l.length) / 2 + 0.4 * scale + 1;
+    for (let i = Math.floor((l.x - r) / CELL_S); i <= Math.floor((l.x + r) / CELL_S); i++)
+      for (let j = Math.floor((l.z - r) / CELL_S); j <= Math.floor((l.z + r) / CELL_S); j++) (lotCells.get(key(i, j)) ?? lotCells.set(key(i, j), []).get(key(i, j))!).push(l);
+  }
+  const onLot = (x: number, z: number) => (lotCells.get(key(Math.floor(x / CELL_S), Math.floor(z / CELL_S))) ?? []).some((l) => insideLot(l, x, z, 0.4 * scale));
+  const placed = new Map<number, PropItem[]>();
+  const tooClose = (x: number, z: number, gap: number) => {
+    const ci = Math.floor(x / CELL_S);
+    const cj = Math.floor(z / CELL_S);
+    const reach = Math.ceil(gap / CELL_S);
+    for (let i = ci - reach; i <= ci + reach; i++) for (let j = cj - reach; j <= cj + reach; j++) if ((placed.get(key(i, j)) ?? []).some((o) => Math.hypot(o.x - x, o.z - z) < gap)) return true;
+    return false;
+  };
+  // Every street is furnished first; when that is over the budget the town is thinned evenly, so a big town's streets are all furnished a
+  // little more sparsely (D-096), rather than its first streets fully and the rest not at all.
+  const stations: Array<{ road: (typeof roads)[number]; n: number; cx: number; cz: number; dx: number; dz: number }> = [];
   for (const road of roads) {
     // Short stubs get no furniture, and every street starts its rhythm from the same offset so it reads as planned, not scattered.
     if (road.points.length < 2) continue;
@@ -182,34 +221,37 @@ function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: n
       const dx = (b.x - a.x) / len;
       const dz = (b.z - a.z) / len;
       let d = carried;
-      for (; d < len; d += spacing) {
-        const cx = a.x + dx * d;
-        const cz = a.z + dz * d;
-        const h = hash32(`${road.id}:${n}`);
-        // Lamps alternate sides at every station. Between them, a fixed rhythm on the opposite verge: bench, flowers, flowers, crates.
-        const side = n % 2 === 0 ? 1 : -1;
-        const verge = road.width * 0.5 + 1.1 * scale;
-        const kinds: Array<[string, number, number]> = [["lamp", 1, side]];
-        const beat = n % 6;
-        if (beat === 1) kinds.push(["bench", 0.95, -side]);
-        else if (beat === 3) kinds.push(["flowers-a", 1.0, -side]);
-        else if (beat === 0 && h % 3 === 0) kinds.push(["crates", 1, -side]);
-        for (const [asset, k, sd] of kinds) {
-          const x = cx + -dz * sd * verge;
-          const z = cz + dx * sd * verge;
-          if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r) continue;
-          if (layout.lots.some((l) => insideLot(l, x, z, 0.4 * scale)) || onOtherRoad(x, z, road.id) || tooClose(x, z, (asset === "lamp" ? 0.8 * spacing : 1.4 * scale))) continue;
-          // Faces the street: the model's front is +Z.
-          const rotationY = Math.atan2(cx - x, cz - z);
-          out.push({ asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[hash32(road.id) % ACCENTS.length] : WHITE });
-        }
-        n++;
-        if (out.length >= max) return out.slice(0, max);
-      }
+      for (; d < len; d += spacing) stations.push({ road, n: n++, cx: a.x + dx * d, cz: a.z + dz * d, dx, dz });
       carried = d - len;
     }
   }
-  return out;
+  for (let si = 0; si < stations.length; si++) {
+    const { road, n, cx, cz, dx, dz } = stations[si];
+    const h = hash32(`${road.id}:${n}`);
+    // Lamps alternate sides at every station. Between them, a fixed rhythm on the opposite verge: bench, flowers, flowers, crates.
+    const side = n % 2 === 0 ? 1 : -1;
+    const verge = road.width * 0.5 + 1.1 * scale;
+    const kinds: Array<[string, number, number]> = [["lamp", 1, side]];
+    const beat = n % 6;
+    if (beat === 1) kinds.push(["bench", 0.95, -side]);
+    else if (beat === 3) kinds.push(["flowers-a", 1.0, -side]);
+    else if (beat === 0 && h % 3 === 0) kinds.push(["crates", 1, -side]);
+    for (const [asset, k, sd] of kinds) {
+      const x = cx + -dz * sd * verge;
+      const z = cz + dx * sd * verge;
+      if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r) continue;
+      if (onLot(x, z) || onOtherRoad(x, z, road.id) || tooClose(x, z, asset === "lamp" ? 0.8 * spacing : 1.4 * scale)) continue;
+      // Faces the street: the model's front is +Z.
+      const rotationY = Math.atan2(cx - x, cz - z);
+      const it = { asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[hash32(road.id) % ACCENTS.length] : WHITE };
+      out.push(it);
+      const pk = key(Math.floor(x / CELL_S), Math.floor(z / CELL_S));
+      (placed.get(pk) ?? placed.set(pk, []).get(pk)!).push(it);
+    }
+  }
+  if (out.length <= max) return out;
+  // Over budget: keep an even spread of the whole town's furniture (every k-th piece, fractional k), exactly `max` of them.
+  return Array.from({ length: max }, (_, i) => out[Math.floor((i * out.length) / max)]);
 }
 
 /** Half sizes of what blocks the courier, per street-side asset (before the item's scale). Flowers are walk-through. */
@@ -229,6 +271,10 @@ export interface DistrictSign extends PropItem {
 
 /** As planned, less anything standing in a turning circle (D-095). */
 export function planDistrictSigns(layout: Pick<LayoutModel, "districts" | "lots" | "roads"> & Partial<Pick<LayoutModel, "bounds">>, scale: number): DistrictSign[] {
+  return cached(layout.lots, `signs:${scale}`, () => planDistrictSignsFree(layout, scale));
+}
+
+function planDistrictSignsFree(layout: Pick<LayoutModel, "districts" | "lots" | "roads"> & Partial<Pick<LayoutModel, "bounds">>, scale: number): DistrictSign[] {
   const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
   return planDistrictSignsAll(layout, scale).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
 }

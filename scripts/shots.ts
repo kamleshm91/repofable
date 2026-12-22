@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
 const BASE = process.env.HUD_BASE_URL ?? "http://localhost:3000";
-const REPO = "https://github.com/pallets/flask";
+/** Any repo works (REPO=https://github.com/owner/name); the default is just one cached small repo. */
+const REPO = process.env.REPO ?? "https://github.com/pallets/flask";
 const shell = process.env.PW_CHROMIUM ?? join(homedir(), "Library/Caches/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell");
 
 export interface Shot {

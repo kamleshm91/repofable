@@ -1,5 +1,5 @@
 import { hash32 } from "@/lib/layout/random";
-import { boxOnStreet, townStreets } from "../streetNetwork";
+import { boxOnStreet, streetIndex, townStreets } from "../streetNetwork";
 import { attachCircles, attachSignals, buildWorld, KINDS, planParked, planRoutes, planVehicles, type CircleIn, type ParkedSpec, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "../decor";
@@ -31,8 +31,10 @@ export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, 
   const specs = planVehicles(routes, seed);
   // Parked set dressing never stands on a street or its footpath (D-090): near junctions a verge spot can fall on the cross street.
   const everyStreet = townStreets(layout).filter((r) => r.kind !== "bridge");
+  const nearStreets = streetIndex(everyStreet);
+  const widest = Math.max(0, ...everyStreet.map((r) => r.width));
   const parked = planParked(routes, layout.lots.map((l) => ({ x: l.x, z: l.z, archetype: l.style.archetype })), plaza, (x, z, r) => blocked(x, z, r) || keepOut(x, z, r), seed).filter(
-    (p) => !boxOnStreet({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth, hd: KINDS[p.kind].length / 2, rotationY: p.rotationY }, everyStreet, 0.2),
+    (p) => !boxOnStreet({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth, hd: KINDS[p.kind].length / 2, rotationY: p.rotationY }, nearStreets(p.x, p.z, KINDS[p.kind].length + widest / 2 + 1), 0.2),
   );
   const parkedFootprints: Footprint[] = parked.map((p) => ({ x: p.x, z: p.z, hw: KINDS[p.kind].halfWidth * 0.8, hd: KINDS[p.kind].length / 2 * 0.8, rotationY: p.rotationY, kind: "fence" }));
   return { routes, world, specs, parked, parkedFootprints };

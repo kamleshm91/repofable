@@ -451,3 +451,13 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
 - **Drawing:** `Roads` now draws each layer (verge, footpath, kerb, carriageway, marks) as its own batch of rectangles, then circles, in that order, so a street runs cleanly into its bulb. The verge disc fades radially. `TurningCircleLayer` merges all planters into one mesh: a stone rim, a flower ring, and a tree or shrubs chosen by seed.
 - **Refactor:** WalkTown's solid-scenery and traffic planning moved to the pure `planWalkScene` (walk/scenePlan.ts), so tests build exactly what the browser builds.
 - **Speed:** `streetIndex` (a grid of street segments) keeps the building fit and circle planning at 29–45 ms on 5000-file towns (1.6–3.5 s before the index).
+
+## D-096 — Any repo, any size: the town is furnished by its own numbers, never one repo's (2026-12-23)
+- **Why:** the work so far was checked mostly on one repo. A census of the fixtures and eight cached repos (1 to 5000 files; `npm run census`) showed fixed caps and first-come limits: a 20-file hamlet had 5 traffic lights and 16 ring-road stalls, a 1-file repo had 5 people, a 5000-file town had 70 people and furniture only on its first streets, and its planning took 26–47 s.
+- **People:** residents come from the houses, at a rate set by how many houses one can see (`residentsFor`: about 25 seen near a house, 0.25–1.2 per house, at most two per house in a hamlet, 3000 at most). Each starts at their own front door. Only the nearest ones within 170 are drawn, up to the quality tier's count, and the selection updates every 0.5 s (`herd.ts`). Pedestrians the traffic gives way to are the drawn ones.
+- **Lights:** at most one signalled junction for every 25 houses (`LOTS_PER_SIGNAL`), the busiest kept. A hamlet gives way at every corner.
+- **Ring road:** one stall or show for every 10 houses (`RING_HOUSES`), at least two, within the tier cap.
+- **Monuments:** kept a fair share of the town apart (half the side of an even share of its area), so they spread over a big town instead of bunching at its widest crossroads.
+- **Street furniture:** every street is furnished, and when that exceeds the budget the whole town is thinned evenly to exactly the budget. Before, the first streets were furnished fully and the rest had nothing. Plans are cached per layout.
+- **Neutral examples:** the harbour's demo crates use generic package names, and the shot scripts take a `REPO` environment variable.
+- **Speed:** grids replace the all-pairs scans in the street join, junction finding, parked carts, road-graph nearest edge (with an early-exit Dijkstra) and errand legs. vscode: townsfolk 31 s → 0.33 s, whole scene 19.5 s → 6.4 s. Output for the existing towns is unchanged except where a rule above changed it.

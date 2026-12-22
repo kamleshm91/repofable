@@ -1,4 +1,4 @@
-/* Quick look at the vehicles: tsx scripts/vshot.ts out.png x z yaw [hour] — waits, prints __vehicles debug numbers. */
+/* Quick look at the vehicles: [REPO=https://github.com/owner/name] tsx scripts/vshot.ts out.png x z yaw [hour] — waits, prints __vehicles debug numbers. Any repo works. */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ void (async () => {
   const page = await b.newPage({ viewport: { width: 1470, height: 800 } });
   page.on("pageerror", (e) => console.log("PAGEERROR", String(e)));
   page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && console.log("CONSOLE", m.text().slice(0, 200)));
-  await page.goto(`http://localhost:3000/?walk=1&debug=1&quality=${process.env.Q ?? "medium"}&repo=https://github.com/pallets/flask&p=${x},${z}&r=${r}${process.env.EXTRA ?? ""}`);
+  await page.goto(`http://localhost:3000/?walk=1&debug=1&quality=${process.env.Q ?? "medium"}&repo=${process.env.REPO ?? "https://github.com/pallets/flask"}&p=${x},${z}&r=${r}${process.env.EXTRA ?? ""}`);
   await page.waitForSelector('[data-hud="chip"]', { timeout: 240_000 });
   await page.waitForTimeout(7000);
   await page.evaluate((h) => ((window as unknown as { __walk: { hour: { tod: number } } }).__walk.hour.tod = h), Number(hr));

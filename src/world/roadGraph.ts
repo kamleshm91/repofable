@@ -1,4 +1,5 @@
 import { joinedStreets } from "@/lib/vehicles/join";
+import { streetIndex } from "@/lib/vehicles/streetIndex";
 import { footpathOffset } from "@/lib/vehicles/profile";
 import type { LayoutModel } from "@/types";
 
@@ -34,10 +35,14 @@ export function buildRoadGraph(roads: readonly Road[]): RoadGraph {
   // Split each street where another street's end lands on it.
   const polylines = usable.map((r) => r.points.map((p) => ({ ...p })));
   const links: Array<[Point, Point, number]> = [];
+  // Only the streets near an end can take it (a grid of their segments).
+  const near = streetIndex(usable);
+  const widest = Math.max(0, ...usable.map((r) => r.width));
   usable.forEach((road, ri) => {
     for (const end of [road.points[0], road.points[road.points.length - 1]]) {
       const hits: Array<{ d: number; q: Point; rj: number; at: number }> = [];
-      usable.forEach((other, rj) => {
+      near.indices(end.x, end.z, widest / 2 + 1.5).forEach((rj) => {
+        const other = usable[rj];
         if (rj === ri) return;
         for (let i = 1; i < other.points.length; i++) {
           const a = other.points[i - 1];
@@ -124,36 +129,73 @@ export function walkGraph(graph: RoadGraph, edge: number, from: number, minLengt
   return { points, lanes, firstLength };
 }
 
-/** The point of the graph's streets nearest p: which edge, how far along it (0 at node a, 1 at node b), and the point itself. */
-export function nearestOnGraph(graph: RoadGraph, p: Point, reachable?: (q: Point) => boolean): { edge: number; t: number; q: Point; d: number } | null {
+const EDGE_CELL = 40;
+const edgeGrids = new WeakMap<RoadGraph, Map<number, number[]>>();
+const cellKey = (i: number, j: number) => i * 73856093 + j * 19349663;
+
+/** The graph's edges bucketed by the grid cells their extent covers, built once per graph (a big town has tens of thousands). */
+function edgeGrid(graph: RoadGraph): Map<number, number[]> {
+  let grid = edgeGrids.get(graph);
+  if (grid) return grid;
+  grid = new Map();
+  graph.edges.forEach((e, i) => {
+    const a = graph.nodes[e.a];
+    const b = graph.nodes[e.b];
+    for (let x = Math.floor(Math.min(a.x, b.x) / EDGE_CELL); x <= Math.floor(Math.max(a.x, b.x) / EDGE_CELL); x++)
+      for (let z = Math.floor(Math.min(a.z, b.z) / EDGE_CELL); z <= Math.floor(Math.max(a.z, b.z) / EDGE_CELL); z++) {
+        const k = cellKey(x, z);
+        (grid!.get(k) ?? grid!.set(k, []).get(k)!).push(i);
+      }
+  });
+  edgeGrids.set(graph, grid);
+  return grid;
+}
+
+type Hit = { edge: number; t: number; q: Point; d: number };
+
+function project(graph: RoadGraph, i: number, p: Point): Hit {
+  const e = graph.edges[i];
+  const a = graph.nodes[e.a];
+  const b = graph.nodes[e.b];
+  const ex = b.x - a.x;
+  const ez = b.z - a.z;
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+  const q = { x: a.x + ex * t, z: a.z + ez * t };
+  return { edge: i, t, q, d: Math.hypot(p.x - q.x, p.z - q.z) };
+}
+
+/** Edges with a cell within `rings` cells of p's cell, each once, in index order. */
+function edgesNear(graph: RoadGraph, p: Point, rings: number): number[] {
+  const grid = edgeGrid(graph);
+  const ci = Math.floor(p.x / EDGE_CELL);
+  const cj = Math.floor(p.z / EDGE_CELL);
+  const seen = new Set<number>();
+  for (let i = ci - rings; i <= ci + rings; i++) for (let j = cj - rings; j <= cj + rings; j++) for (const e of grid.get(cellKey(i, j)) ?? []) seen.add(e);
+  return [...seen].sort((x, y) => x - y);
+}
+
+/**
+ * The point of the graph's streets nearest p: which edge, how far along it (0 at node a, 1 at node b), and the point itself. With
+ * `reachable`, the nearest of those within `reach` that it accepts (a house's back street is near but behind the house), or null.
+ */
+export function nearestOnGraph(graph: RoadGraph, p: Point, reachable?: (q: Point) => boolean, reach = 40): Hit | null {
+  if (graph.edges.length === 0) return null;
   if (reachable) {
-    // Nearest first; the first few that can be walked to straight from p (a house's back street is near but behind the house).
-    const all: Array<{ edge: number; t: number; q: Point; d: number }> = [];
-    graph.edges.forEach((e, i) => {
-      const a = graph.nodes[e.a];
-      const b = graph.nodes[e.b];
-      const ex = b.x - a.x;
-      const ez = b.z - a.z;
-      const t = Math.min(1, Math.max(0, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
-      const q = { x: a.x + ex * t, z: a.z + ez * t };
-      all.push({ edge: i, t, q, d: Math.hypot(p.x - q.x, p.z - q.z) });
-    });
+    const all = edgesNear(graph, p, Math.ceil(reach / EDGE_CELL)).map((i) => project(graph, i, p)).filter((h) => h.d <= reach);
     all.sort((x, y) => x.d - y.d || x.edge - y.edge);
     for (const c of all.slice(0, 24)) if (reachable(c.q)) return c;
     return null;
   }
-  let best: { edge: number; t: number; q: Point; d: number } | null = null;
-  graph.edges.forEach((e, i) => {
-    const a = graph.nodes[e.a];
-    const b = graph.nodes[e.b];
-    const ex = b.x - a.x;
-    const ez = b.z - a.z;
-    const t = Math.min(1, Math.max(0, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
-    const q = { x: a.x + ex * t, z: a.z + ez * t };
-    const d = Math.hypot(p.x - q.x, p.z - q.z);
-    if (!best || d < best.d - 1e-9) best = { edge: i, t, q, d };
-  });
-  return best;
+  // Search outward ring by ring; once something is found, one more ring settles it (an edge in a further cell is further away).
+  for (let rings = 1; ; rings *= 2) {
+    let best: Hit | null = null;
+    for (const i of edgesNear(graph, p, rings)) {
+      const h = project(graph, i, p);
+      if (!best || h.d < best.d - 1e-9) best = h;
+    }
+    if (best && best.d <= rings * EDGE_CELL) return best;
+    if (rings > 1 << 12) return best;
+  }
 }
 
 /**
@@ -161,7 +203,7 @@ export function nearestOnGraph(graph: RoadGraph, p: Point, reachable?: (q: Point
  * leaving part-way along an edge; `leg`, when given, says whether the straight walk between a door and a street point is clear). Returns the centreline points with the footpath lane of each stretch (`lanes[i]` is the lane of the
  * stretch ending at point i), or null when the two are not connected.
  */
-export function shortestRoute(graph: RoadGraph, from: Point, to: Point, leg?: (p: Point, q: Point) => boolean): { points: Point[]; lanes: number[]; length: number } | null {
+export function shortestRoute(graph: RoadGraph, from: Point, to: Point, leg?: (p: Point, q: Point) => boolean, maxLength = Infinity): { points: Point[]; lanes: number[]; length: number } | null {
   const A = nearestOnGraph(graph, from, leg && ((q) => leg(from, q)));
   const B = nearestOnGraph(graph, to, leg && ((q) => leg(to, q)));
   if (!A || !B) return null;
@@ -211,9 +253,16 @@ export function shortestRoute(graph: RoadGraph, from: Point, to: Point, leg?: (p
   };
   seed(ea.a, A.t * ea.length);
   seed(ea.b, (1 - A.t) * ea.length);
+  // Stop once both ends of the last edge are settled, or when every way left is longer than `maxLength`.
+  let settled = 0;
   while (heap.length) {
     const [d, v] = pop();
     if (d > dist[v]) continue;
+    if (d > maxLength) break;
+    if (v === eb.a || v === eb.b) {
+      settled++;
+      if (settled === (eb.a === eb.b ? 1 : 2)) break;
+    }
     for (const ei of graph.adj[v]) {
       const e = graph.edges[ei];
       const w = e.a === v ? e.b : e.a;

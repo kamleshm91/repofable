@@ -13,6 +13,7 @@
     "audit:real": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --real",
     "audit:legacy": "tsx --tsconfig tsconfig.json scripts/audit-world.ts --legacy",
     "test:e2e": "playwright test",
+    "census": "tsx --tsconfig tsconfig.json scripts/town-census.ts",
     "audit:palette": "tsx --tsconfig tsconfig.json scripts/palette-scan.ts"
   },
   "dependencies": {

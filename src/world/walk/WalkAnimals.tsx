@@ -23,7 +23,7 @@ export function WalkAnimals({ layout }: { layout: LayoutModel }) {
   // Import links from a deep scan send townspeople on errands between the houses of files that import each other (D-093).
   const links = useWorldStore((s) => s.deps?.links ?? null);
   // Animals and townspeople share one herd: same routes, same batching.
-  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...townsfolk(layout, folk, links, decor), ...(count > 0 ? planCattle(meadowsFor(layout, decor)) : [])]), [layout, count, folk, reduced, decor, links]);
+  const animals = useMemo(() => (reduced ? [] : [...planAnimals(layout, count, { roam: true }), ...townsfolk(layout, links, decor), ...(count > 0 ? planCattle(meadowsFor(layout, decor)) : [])]), [layout, count, reduced, decor, links]);
   const [ready, setReady] = useState(false);
   const root = useRef<Group>(null);
   const herd = useMemo(() => new Herd(), []);
@@ -37,9 +37,9 @@ export function WalkAnimals({ layout }: { layout: LayoutModel }) {
   }, []);
 
   useEffect(() => {
-    if (root.current && ready) herd.build(root.current, animals);
+    if (root.current && ready) herd.build(root.current, animals, folk);
     return () => herd.dispose();
-  }, [ready, animals, herd]);
+  }, [ready, animals, herd, folk]);
 
   useFrame(({ clock }) => herd.frame(clock.elapsedTime));
   return <group ref={root} />;

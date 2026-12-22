@@ -1,3 +1,4 @@
+import { streetIndex } from "./streetIndex";
 import type { Pt } from "./types";
 
 interface StreetLike {
@@ -18,19 +19,9 @@ export const JOIN_REACH = 34;
  */
 export function joinStreets<T extends StreetLike>(roads: readonly T[], blocked?: (x: number, z: number, r: number) => boolean): T[] {
   const streets = roads.filter((r) => r.kind !== "path" && r.kind !== "bridge" && r.points.length >= 2);
-  // Each street's extent, so an end only measures itself against the streets within reach (a big town has thousands).
-  const boxes = new Map(
-    streets.map((o) => {
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const p of o.points) {
-        x0 = Math.min(x0, p.x);
-        x1 = Math.max(x1, p.x);
-        z0 = Math.min(z0, p.z);
-        z1 = Math.max(z1, p.z);
-      }
-      return [o, { x0: x0 - JOIN_REACH, x1: x1 + JOIN_REACH, z0: z0 - JOIN_REACH, z1: z1 + JOIN_REACH }] as const;
-    }),
-  );
+  // A grid of the streets' segments, so an end only measures itself against the streets within reach (a big town has thousands).
+  const near = streetIndex(streets);
+  const widest = Math.max(0, ...streets.map((r) => r.width));
   return roads.map((road) => {
     if (road.kind === "path" || road.kind === "bridge" || road.points.length < 2) return road;
     // A loop (the ring road) has no ends to carry on.
@@ -47,10 +38,8 @@ export function joinStreets<T extends StreetLike>(roads: readonly T[], blocked?:
       const ul = Math.hypot(ux, uz);
       if (ul < 1e-6) continue;
       let best: { d: number; q: Pt } | null = null;
-      for (const o of streets) {
+      for (const o of near(end.x, end.z, JOIN_REACH + widest / 2)) {
         if (o === road) continue;
-        const bb = boxes.get(o)!;
-        if (end.x < bb.x0 || end.x > bb.x1 || end.z < bb.z0 || end.z > bb.z1) continue;
         for (let i = 1; i < o.points.length; i++) {
           const a = o.points[i - 1];
           const b = o.points[i];

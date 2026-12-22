@@ -3,7 +3,7 @@ import { townStreets } from "./streetNetwork";
 import { planMarket } from "./marketPlan";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
-import { buildRoadGraph, shortestRoute, walkGraph, type RoadGraph } from "./roadGraph";
+import { buildRoadGraph, nearestOnGraph, shortestRoute, walkGraph, type RoadGraph } from "./roadGraph";
 import { planJunctions, ZEBRA_DEPTH, ZEBRA_REACH } from "./junctionPlan";
 import { roadProfile } from "@/lib/vehicles/profile";
 import { SIGNAL_AMBER, SIGNAL_CYCLE, SIGNAL_GREEN } from "@/lib/vehicles/signals";
@@ -226,12 +226,50 @@ export function populationFor(lots: number, cap: number): number {
   return Math.min(cap, Math.max(Math.min(5, cap), Math.round(lots / 4)));
 }
 
+/** Most townspeople a town plans, however big (planning stays quick); only those near the player are drawn. */
+export const RESIDENTS_MAX = 3000;
+/** How far around you the town is judged (the herd's drawing range), and how many people you should meet there. */
+const SEEN_R = 170;
+const SEEN_TARGET = 25;
+
+/**
+ * How many townspeople the town has out and about (D-096). People live in houses, so it is so many per house, and how many per house is
+ * set by how closely the houses stand: wherever you stand you should see about SEEN_TARGET people, in a 20-file hamlet, a compact
+ * 3000-file town or a 5000-file monorepo whose folders spread its houses thin. Between a quarter and 1.2 per house, at least a handful,
+ * at most RESIDENTS_MAX. No quality cap here: the tier only limits how many are drawn around the player.
+ */
+export function residentsFor(lots: ReadonlyArray<{ x: number; z: number }>): number {
+  const n = lots.length;
+  if (n === 0) return 0;
+  // Houses within SEEN_R of a house, on average over up to 200 houses spread through the list (a grid keeps it quick).
+  const grid = new Map<string, number>();
+  const key = (x: number, z: number) => `${Math.floor(x / SEEN_R)},${Math.floor(z / SEEN_R)}`;
+  for (const l of lots) grid.set(key(l.x, l.z), (grid.get(key(l.x, l.z)) ?? 0) + 1);
+  const cells = (x: number, z: number) => {
+    let c = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) c += grid.get(key(x + i * SEEN_R, z + j * SEEN_R)) ?? 0;
+    return c;
+  };
+  const step = Math.max(1, Math.floor(n / 200));
+  let sum = 0;
+  let k = 0;
+  for (let i = 0; i < n; i += step, k++) sum += cells(lots[i].x, lots[i].z);
+  // Nine cells hold about 9 / pi of the houses in a circle of radius SEEN_R.
+  const near = Math.max(1, (sum / Math.max(1, k)) * (Math.PI / 9));
+  const perHouse = Math.min(1.2, Math.max(0.25, SEEN_TARGET / near));
+  // A hamlet still has a few people about, but not more than its houses could hold (two to a house).
+  return Math.min(RESIDENTS_MAX, Math.max(Math.min(5, 2 * n), Math.round(n * perHouse)));
+}
+
+/** Most people on the square's promenade, so a big town's thousand residents do not all crowd the market. */
+const PLAZA_MAX = 14;
+
 /**
  * Townspeople on the pavements, spread evenly over the whole street network: villager i starts at the i-th of n evenly spaced points along the
  * total street length, then walks a long route that turns at junctions (so they cross the town, not one folder's street), on the footpath.
  * A few gather on the promenade round the square.
  */
-export function planVillagers(layout: Walkable, count: number, trips: readonly Trip[] = []): Animal[] {
+export function planVillagers(layout: Walkable, count: number, trips: readonly Trip[] = [], homes: readonly Point[] = []): Animal[] {
   if (count <= 0) return [];
   // The zebras of the signalled junctions, which townspeople cross on when the lights let them (D-092).
   const zebras =
@@ -244,7 +282,9 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
   const ring = plazaRing(layout);
   if (graph.edges.length === 0 && ring.length === 0) return [];
   const out: Animal[] = [];
-  const onStreets = Math.max(1, count - (ring.length ? Math.floor(count / 8) : 0));
+  const onPlaza = ring.length ? (graph.edges.length ? Math.min(PLAZA_MAX, Math.floor(count / 8)) : count) : 0;
+  const onStreets = Math.max(1, count - onPlaza);
+  let plazaUsed = 0;
   let street = 0;
   // About one street walker in three is on an errand instead (D-093): the total stays what `populationFor` gives.
   let trip = 0;
@@ -254,7 +294,8 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
     const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
     const shirt = pick(SHIRTS);
     const look = { scale: 1.1, color: shirt, species: pick(FOLK), outfit: [shirt, pick(HATS), pick(TROUSERS)] as [string, string, string] };
-    if (ring.length && (i % 8 === 0 || graph.edges.length === 0)) {
+    if (ring.length && plazaUsed < onPlaza && (i % 8 === 0 || graph.edges.length === 0)) {
+      plazaUsed++;
       const { cumulative, length } = measure(ring);
       out.push({ id, path: ring, cumulative, length, speed: 0.9 + rng() * 0.9, offset: rng() * length, lane: (rng() - 0.5) * 0.6, ...look });
       continue;
@@ -265,24 +306,32 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
       let v: Animal | null = null;
       while (!v && trip < trips.length) v = tripWalker(graph, trips[trip++], id, rng, look, layout.lots);
       if (v) {
-        if (zebras.length) {
-          const crossings = findCrossings(v, zebras);
-          if (crossings?.length) v.crossings = crossings;
-        }
+        if (zebras.length) lazyCrossings(v, zebras);
         out.push(v);
         continue;
       }
       street--;
     }
-    // The k-th of n evenly spaced points along all the streets, nudged a little so rows do not look ruled.
-    const at = (((street++ + 0.5) / onStreets + (rng() - 0.5) * 0.3 / onStreets) % 1) * graph.total;
-    let acc = 0;
     let ei = 0;
-    while (ei < graph.edges.length - 1 && acc + graph.edges[ei].length < at) acc += graph.edges[ei++].length;
+    let along = 0;
+    if (homes.length) {
+      // A resident (D-096): sets off from the street in front of their own house, so the streets are busiest where the houses are.
+      const home = homes[street++ % homes.length];
+      const near = nearestOnGraph(graph, home);
+      ei = near?.edge ?? 0;
+      along = (near?.t ?? 0) * graph.edges[ei].length;
+    } else {
+      // The k-th of n evenly spaced points along all the streets, nudged a little so rows do not look ruled.
+      const at = (((street++ + 0.5) / onStreets + (rng() - 0.5) * 0.3 / onStreets) % 1) * graph.total;
+      let acc = 0;
+      while (ei < graph.edges.length - 1 && acc + graph.edges[ei].length < at) acc += graph.edges[ei++].length;
+      along = at - acc;
+    }
     const e = graph.edges[ei];
     const side = rng() < 0.5 ? 1 : -1;
     const jitter = (rng() - 0.5) * 0.5;
-    const walk = walkGraph(graph, ei, rng() < 0.5 ? e.a : e.b, 220 + rng() * 260, rng);
+    const fromA = rng() < 0.5;
+    const walk = walkGraph(graph, ei, fromA ? e.a : e.b, 220 + rng() * 260, rng);
     const { cumulative, length } = measure(walk.points);
     const v: Animal = {
       id,
@@ -290,18 +339,43 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
       cumulative,
       length,
       speed: 0.9 + rng() * 0.9,
-      offset: Math.min(length, Math.max(0, at - acc)),
+      // Arc length from the node it sets off from (node a or node b of its first edge) to where it starts.
+      offset: Math.min(length, Math.max(0, fromA ? along : e.length - along)),
       lane: 0,
       lanes: walk.lanes.map((x) => x * side + jitter),
       ...look,
     };
-    if (zebras.length) {
-      const crossings = findCrossings(v, zebras);
-      if (crossings?.length) v.crossings = crossings;
-    }
+    if (zebras.length) lazyCrossings(v, zebras);
     out.push(v);
   }
   return out;
+}
+
+type Zebra = Parameters<typeof findCrossings>[1][number];
+
+/**
+ * A walker's zebra crossings, worked out the first time anything asks (D-096): a big town plans a thousand residents, but only those that
+ * come near the player are ever posed, so most never need theirs.
+ */
+function lazyCrossings(v: Animal, zebras: readonly Zebra[]): void {
+  let done = false;
+  let value: Animal["crossings"];
+  Object.defineProperty(v, "crossings", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      if (!done) {
+        done = true;
+        const found = findCrossings(v, zebras);
+        value = found?.length ? found : undefined;
+      }
+      return value;
+    },
+    set(x: Animal["crossings"]) {
+      done = true;
+      value = x;
+    },
+  });
 }
 
 /** Longest errand walked (one way); a farther trip is left out rather than sending someone across the whole map. */
@@ -312,7 +386,7 @@ export const TRIP_MAX = 700;
  * footpath on the door's side), across to the other door or stall, a pause there, and back again.
  */
 function tripWalker(graph: RoadGraph, trip: Trip, id: string, rng: () => number, look: Pick<Animal, "scale" | "color" | "species" | "outfit">, lots: Walkable["lots"]): Animal | null {
-  const route = shortestRoute(graph, trip.from, trip.to, lots?.length ? legClear(lots) : undefined);
+  const route = shortestRoute(graph, trip.from, trip.to, lots?.length ? legClear(lots) : undefined, TRIP_MAX);
   if (!route || route.length > TRIP_MAX) return null;
   const c = route.points;
   // Which side of the street the walker keeps to: the side its door is on.
@@ -332,7 +406,25 @@ function tripWalker(graph: RoadGraph, trip: Trip, id: string, rng: () => number,
  */
 const LEG_MAX = 36;
 
+const legChecks = new WeakMap<object, (p: Point, q: Point) => boolean>();
+
 function legClear(lots: NonNullable<Walkable["lots"]>) {
+  const hit = legChecks.get(lots);
+  if (hit) return hit;
+  // Lots bucketed by the cells their extent covers, so a leg is tested against the few houses beside it.
+  const CELL_L = 32;
+  const grid = new Map<string, Array<(typeof lots)[number]>>();
+  for (const l of lots) {
+    const r = Math.hypot(l.width, l.length) / 2;
+    for (let i = Math.floor((l.x - r) / CELL_L); i <= Math.floor((l.x + r) / CELL_L); i++)
+      for (let j = Math.floor((l.z - r) / CELL_L); j <= Math.floor((l.z + r) / CELL_L); j++) (grid.get(`${i},${j}`) ?? grid.set(`${i},${j}`, []).get(`${i},${j}`)!).push(l);
+  }
+  const around = (p: Point, r: number) => {
+    const out = new Set<(typeof lots)[number]>();
+    for (let i = Math.floor((p.x - r) / CELL_L); i <= Math.floor((p.x + r) / CELL_L); i++)
+      for (let j = Math.floor((p.z - r) / CELL_L); j <= Math.floor((p.z + r) / CELL_L); j++) for (const l of grid.get(`${i},${j}`) ?? []) out.add(l);
+    return [...out];
+  };
   const inside = (l: (typeof lots)[number], x: number, z: number, pad: number) => {
     const dx = x - l.x;
     const dz = z - l.z;
@@ -340,10 +432,10 @@ function legClear(lots: NonNullable<Walkable["lots"]>) {
     const s = Math.sin(l.rotationY);
     return Math.abs(dx * c - dz * s) < l.width / 2 - pad && Math.abs(dx * s + dz * c) < l.length / 2 - pad;
   };
-  return (p: Point, q: Point): boolean => {
+  const check = (p: Point, q: Point): boolean => {
     const len = Math.hypot(q.x - p.x, q.z - p.z);
     if (len > LEG_MAX) return false;
-    const near = lots.filter((l) => Math.hypot(l.x - p.x, l.z - p.z) < len + 1 + Math.hypot(l.width, l.length) / 2 && !inside(l, p.x, p.z, -0.5));
+    const near = around(p, len + 1).filter((l) => Math.hypot(l.x - p.x, l.z - p.z) < len + 1 + Math.hypot(l.width, l.length) / 2 && !inside(l, p.x, p.z, -0.5));
     for (let k = 0; k <= Math.ceil(len / 0.5); k++) {
       const t = len === 0 ? 0 : Math.min(1, (k * 0.5) / len);
       const x = p.x + (q.x - p.x) * t;
@@ -352,6 +444,8 @@ function legClear(lots: NonNullable<Walkable["lots"]>) {
     }
     return true;
   };
+  legChecks.set(lots, check);
+  return check;
 }
 
 /** A centreline moved sideways by each stretch's lane (to the right of travel for side 1), corners mitred so the footpath turns cleanly. */
@@ -455,6 +549,17 @@ const events = new WeakMap<Animal, Array<{ u: number; k: number }>>();
 /** The event index of a pause at an end of the route. */
 const END = -1;
 
+/** Where a walker is at time 0: its offset, unless that is out on a zebra, in which case it starts at that zebra's kerb (and waits for the lights). */
+function startOffCrossing(a: Animal, span: number): number {
+  const lap = Math.floor(a.offset / span);
+  const u = a.offset - lap * span;
+  for (const c of a.crossings ?? []) {
+    if (u > c.s0 && u < c.s1) return lap * span + c.s0 - 1e-6;
+    if (u > span - c.s1 && u < span - c.s0) return lap * span + span - c.s1 - 1e-6;
+  }
+  return a.offset;
+}
+
 function walkCursor(a: Animal, time: number): Cursor {
   const span = a.length * 2;
   let ev = events.get(a);
@@ -468,7 +573,7 @@ function walkCursor(a: Animal, time: number): Cursor {
   }
   let c = cursors.get(a);
   if (!c || time < c.t) {
-    c = { t: 0, d: a.offset, pend: false, at: 0, since: 0 };
+    c = { t: 0, d: startOffCrossing(a, span), pend: false, at: 0, since: 0 };
     cursors.set(a, c);
   }
   for (let guard = 0; guard < 10_000; guard++) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
-import { animalPose, planVillagers, populationFor, walkerProgress } from "@/world/life";
+import { animalPose, residentsFor, walkerProgress } from "@/world/life";
 import { buildRoadGraph, shortestRoute } from "@/world/roadGraph";
 import { doorStep, planTrips, townsfolk } from "@/world/walk/tripPlan";
 import { planVendors } from "@/world/walk/vendorPlan";
@@ -41,8 +41,8 @@ describe("trips with a purpose", () => {
   for (const [name, make] of [["medium", mediumRepo], ["large", largeRepo]] as const) {
     const layout = layoutRepo(make());
     const links = fakeLinks(layout);
-    const count = populationFor(layout.lots.length, 70);
-    const folk = townsfolk(layout, 70, links, 3000);
+    const count = residentsFor(layout.lots);
+    const folk = townsfolk(layout, links, 3000);
     const errands = folk.filter((a) => a.purpose);
 
     it(`${name}: errands run between the doors of files that import each other, and to stalls`, () => {
@@ -66,7 +66,10 @@ describe("trips with a purpose", () => {
       for (const a of errands) {
         const e0 = a.path[0];
         const e1 = a.path[a.path.length - 1];
-        const others = layout.lots.filter((l) => !inLot(l, e0.x, e0.z, -0.5) && !inLot(l, e1.x, e1.z, -0.5));
+        const xs = a.path.map((p) => p.x);
+        const zs = a.path.map((p) => p.z);
+        const [x0, x1, z0, z1] = [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30];
+        const others = layout.lots.filter((l) => l.x > x0 && l.x < x1 && l.z > z0 && l.z < z1 && !inLot(l, e0.x, e0.z, -0.5) && !inLot(l, e1.x, e1.z, -0.5));
         for (let i = 1; i < a.path.length; i++) {
           const p = a.path[i - 1];
           const q = a.path[i];
@@ -95,7 +98,7 @@ describe("trips with a purpose", () => {
     });
 
     it(`${name}: the same repo and links give the same errands`, () => {
-      const again = planVillagers(layout, count, planTrips(layout, fakeLinks(layout), planVendors(layout, 3000), count));
+      const again = townsfolk({ ...layout, lots: layout.lots }, fakeLinks(layout), 3000);
       expect(again.map((a) => [a.id, a.purpose, a.length.toFixed(3)])).toEqual(folk.map((a) => [a.id, a.purpose, a.length.toFixed(3)]));
     });
   }

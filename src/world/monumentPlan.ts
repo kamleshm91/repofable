@@ -79,6 +79,9 @@ function build(layout: LayoutModel, budget: number): Monument[] {
   const size = (j: TownJunction) => j.arms.reduce((s, a) => s + a.width, 0);
   const crosses = junctions.filter((j) => j.kind === "cross").sort((p, q) => size(q) - size(p) || (p.id < q.id ? -1 : 1));
   const out: Monument[] = [];
+  // Apart by at least a fair share of the town each (half the side of the square a monument would get if spread evenly), so a big town's
+  // monuments mark crossroads all over it rather than bunching where its widest streets meet (D-096).
+  const apart = Math.max(20, Math.sqrt((layout.bounds.width * layout.bounds.depth) / cap) / 2);
   for (const j of crosses) {
     if (out.length >= cap) break;
     // The folder honoured: the widest street at the crossroads that belongs to a folder (the ring road belongs to the whole town).
@@ -114,7 +117,7 @@ function build(layout: LayoutModel, budget: number): Monument[] {
       if (props(x, z, MONUMENT_R + 0.4)) continue;
       if (market && Math.hypot(x - market.x, z - market.z) < market.radius + MONUMENT_R + 3) continue;
       if (meadows.some((m) => Math.hypot(x - m.x, z - m.z) < 18)) continue;
-      if (out.some((m) => Math.hypot(m.x - x, m.z - z) < 20)) continue;
+      if (out.some((m) => Math.hypot(m.x - x, m.z - z) < apart)) continue;
       out.push({ id: `${j.id}#monument`, folderId, label: d.label, kind: kindFor(d.label, seed), x, z, rotationY: Math.atan2(j.x - x, j.z - z), color: ACCENTS[(seed >>> 3) % ACCENTS.length] });
       break;
     }

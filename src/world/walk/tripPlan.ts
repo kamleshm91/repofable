@@ -1,6 +1,6 @@
 import { hash32 } from "@/lib/layout/random";
 import type { LayoutModel, LotLayout } from "@/types";
-import { planVillagers, populationFor, type Animal, type Trip } from "../life";
+import { planVillagers, residentsFor, type Animal, type Trip } from "../life";
 import { doorWorld } from "./buildingKit";
 import { VENDOR_SIZE, planVendors, type Vendor } from "./vendorPlan";
 
@@ -102,23 +102,25 @@ const linkIds = new WeakMap<object, number>();
 let nextLinkId = 1;
 
 /**
- * The town's townspeople, trips included: one shared list per (layout, population cap, links, decor budget), so the herd that draws them
- * and the traffic that gives way to them see the very same walkers.
+ * The town's townspeople (D-096), trips included: `residentsFor` of them, each setting off from the street in front of their own house
+ * (houses spread over the whole town, in a seeded order). One shared list per (layout, links, decor budget), so the herd that draws them
+ * and the traffic that gives way to them see the very same walkers. How many are drawn at once is the herd's business (the quality tier).
  */
-export function townsfolk(layout: LayoutModel, cap: number, links: ImportLinks | null, decor: number): Animal[] {
+export function townsfolk(layout: LayoutModel, links: ImportLinks | null, decor: number): Animal[] {
   const per = folkCache.get(layout) ?? folkCache.set(layout, new Map()).get(layout)!;
   let lid = 0;
   if (links) {
     lid = linkIds.get(links) ?? nextLinkId++;
     linkIds.set(links, lid);
   }
-  const key = `${cap}|${lid}|${decor}`;
+  const key = `${lid}|${decor}`;
   const hit = per.get(key);
   if (hit) return hit;
-  const count = populationFor(layout.lots.length, cap);
+  const count = residentsFor(layout.lots);
   // Three candidates for each errand-runner, as some houses stand too far from a street to set off from.
   const trips = planTrips(layout, links, planVendors(layout, decor), count);
-  const out = planVillagers(layout, count, trips);
+  const homes = spreadPick(shuffled(layout.lots, (l) => `home:${l.fileId}`), count).map(doorStep);
+  const out = planVillagers(layout, count, trips, homes);
   per.set(key, out);
   return out;
 }

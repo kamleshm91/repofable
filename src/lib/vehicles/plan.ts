@@ -102,11 +102,39 @@ const HOME: readonly VehicleKind[] = ["bicycle", "scooter", "bicycle"];
  */
 export function planParked(routes: readonly Route[], lots: readonly LotRef[], plaza: { x: number; z: number; r: number } | null, blocked: Blocker, seed: number): ParkedSpec[] {
   const out: ParkedSpec[] = [];
-  const clearOf = (x: number, z: number) => !blocked(x, z, 2.4) && out.every((o) => Math.hypot(o.x - x, o.z - z) > 11);
+  // Placed carts and the houses bucketed in grids, so each spot looks at its neighbours only (a big town has thousands of both).
+  const GAP = 11;
+  const REACH = 26;
+  const key = (i: number, j: number) => i * 73856093 + j * 19349663;
+  const placed = new Map<number, ParkedSpec[]>();
+  const clearOf = (x: number, z: number) => {
+    if (blocked(x, z, 2.4)) return false;
+    const ci = Math.floor(x / GAP);
+    const cj = Math.floor(z / GAP);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const o of placed.get(key(i, j)) ?? []) if (Math.hypot(o.x - x, o.z - z) <= GAP) return false;
+    return true;
+  };
+  const place = (p: ParkedSpec) => {
+    out.push(p);
+    const k = key(Math.floor(p.x / GAP), Math.floor(p.z / GAP));
+    (placed.get(k) ?? placed.set(k, []).get(k)!).push(p);
+  };
+  const homes = new Map<number, number[]>();
+  lots.forEach((l, i) => {
+    const k = key(Math.floor(l.x / REACH), Math.floor(l.z / REACH));
+    (homes.get(k) ?? homes.set(k, []).get(k)!).push(i);
+  });
+  /** The nearest house within REACH (the first in list order on a tie, as a full scan would find). */
   const nearest = (x: number, z: number): { lot: LotRef | null; d: number } => {
+    const ci = Math.floor(x / REACH);
+    const cj = Math.floor(z / REACH);
+    const cand: number[] = [];
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) cand.push(...(homes.get(key(i, j)) ?? []));
+    cand.sort((a, b) => a - b);
     let best: LotRef | null = null;
     let bd = Infinity;
-    for (const l of lots) {
+    for (const li of cand) {
+      const l = lots[li];
       const d = Math.hypot(l.x - x, l.z - z);
       if (d < bd) {
         bd = d;
@@ -129,7 +157,7 @@ export function planParked(routes: readonly Route[], lots: readonly LotRef[], pl
       if (!lot || d > 26) continue;
       const kinds = BY_NEIGHBOUR[lot.archetype] ?? HOME;
       const kind = kinds[Math.floor(g() * kinds.length)];
-      out.push({ id: `parked:${ri}:${Math.round(s)}`, kind, x, z, rotationY: Math.atan2(p.tx, p.tz) + (g() < 0.5 ? 0 : Math.PI), colorway: Math.floor(g() * COLORWAYS), near: lot.archetype });
+      place({ id: `parked:${ri}:${Math.round(s)}`, kind, x, z, rotationY: Math.atan2(p.tx, p.tz) + (g() < 0.5 ? 0 : Math.PI), colorway: Math.floor(g() * COLORWAYS), near: lot.archetype });
     }
   });
   if (plaza) {
@@ -139,7 +167,7 @@ export function planParked(routes: readonly Route[], lots: readonly LotRef[], pl
       const x = plaza.x + Math.cos(a) * (plaza.r + 6);
       const z = plaza.z + Math.sin(a) * (plaza.r + 6);
       if (!clearOf(x, z)) continue;
-      out.push({ id: `parked:plaza:${i}`, kind: i === 1 ? "market-trike" : "handcart", x, z, rotationY: -a + Math.PI / 2, colorway: i * 2, near: "plaza" });
+      place({ id: `parked:plaza:${i}`, kind: i === 1 ? "market-trike" : "handcart", x, z, rotationY: -a + Math.PI / 2, colorway: i * 2, near: "plaza" });
     }
   }
   return out;

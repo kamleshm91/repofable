@@ -49,13 +49,14 @@ export interface HarborPlan {
 }
 
 export const MAX_MOORED = 12;
+// Look-dev placeholders only (never shown for a real repo): neutral names, no real project's dependencies.
 const DEMO_DEPS = [
-  { name: "flask-demo", uses: 30 },
-  { name: "werkzeug-demo", uses: 22 },
-  { name: "jinja2-demo", uses: 14 },
-  { name: "click-demo", uses: 9 },
-  { name: "typing-demo", uses: 5 },
-  { name: "os-demo", uses: 2 },
+  { name: "web-kit", uses: 30 },
+  { name: "http-tools", uses: 22 },
+  { name: "templates", uses: 14 },
+  { name: "cli-kit", uses: 9 },
+  { name: "typing", uses: 5 },
+  { name: "os", uses: 2 },
 ];
 const SLIP = 9;
 

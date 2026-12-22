@@ -208,7 +208,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
         {glb && <CourierTrikeLayer layout={layout} collision={collision} />}
-        {glb && !noVehicles && <VehicleLayer layout={layout} plan={vplan} debug={debug} />}
+        {glb && !noVehicles && <VehicleLayer plan={vplan} debug={debug} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
       </Suspense>
       <Stars />

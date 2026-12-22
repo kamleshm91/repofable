@@ -61,6 +61,8 @@ export const VENDOR_SIZE: Record<VendorKind, { w: number; d: number }> = {
 
 /** Ring-road spots: one every this many units of its length, up to a cap per tier. */
 export const RING_STEP = 44;
+/** Houses per ring-road stall or show. */
+export const RING_HOUSES = 10;
 export const ringCap = (budget: number): number => (budget >= 6000 ? 50 : budget >= 3000 ? 34 : budget > 0 ? 10 : 0);
 /** How far in front of a show its audience stands (local +z, from the show's centre). */
 const CROWD_Z = 1.5;
@@ -207,7 +209,8 @@ function ringVendors(layout: LayoutModel, budget: number, props: (x: number, z: 
   const cap = ringCap(budget);
   const out: Vendor[] = [];
   // Evenly all the way round: one every RING_STEP, or wider apart when the tier's cap is lower than that would give.
-  const n = Math.min(cap, Math.floor(length / RING_STEP));
+  // And no more than the town can keep busy: one for every RING_HOUSES houses, at least two (D-096).
+  const n = Math.min(cap, Math.floor(length / RING_STEP), Math.max(2, Math.ceil(layout.lots.length / RING_HOUSES)));
   const step = length / Math.max(1, n);
   const start = (hash32(`${layout.repoId}#ring`) % 1000) / 1000;
   for (let k = 0; k < n; k++) {

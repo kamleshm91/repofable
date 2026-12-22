@@ -3,7 +3,7 @@ import { roadProfile } from "@/lib/vehicles/profile";
 import { signalLight, type Light } from "@/lib/vehicles/signals";
 import type { LayoutModel, RoadSegment } from "@/types";
 import { plazaRadius } from "./decor";
-import { townStreets } from "./streetNetwork";
+import { streetIndex, townStreets } from "./streetNetwork";
 
 /**
  * The town's junctions as the walk world draws and drives them (D-089): where streets cross or one street meets another, which way
@@ -137,6 +137,9 @@ function pointAlong(points: ReadonlyArray<{ x: number; z: number }>, s: number):
 
 const cache = new WeakMap<LayoutModel["roads"], TownJunction[]>();
 
+/** Houses per signalled junction a town can have: below this a corner gives way. */
+export const LOTS_PER_SIGNAL = 25;
+
 export function planJunctions(layout: Pick<LayoutModel, "roads" | "bounds" | "lots" | "landmarks">): TownJunction[] {
   const hit = cache.get(layout.roads);
   if (hit) return hit;
@@ -157,15 +160,41 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
     return x < b.x0 + 1 - pad || x > b.x1 - 1 + pad || z < b.z0 + 1 - pad || z > b.z1 - 1 + pad;
   };
   const hits: Hit[] = [];
+  // Crossing points bucketed by MERGE-sized cells: a new one merges with the first earlier one within MERGE, as a scan of all would.
+  const hitCells = new Map<number, number[]>();
+  const hk = (i: number, j: number) => i * 73856093 + j * 19349663;
   const add = (x: number, z: number, a: number, b: number) => {
-    const h = hits.find((o) => Math.hypot(o.x - x, o.z - z) < MERGE);
-    if (h) {
-      h.roads.add(a);
-      h.roads.add(b);
-    } else hits.push({ x, z, roads: new Set([a, b]) });
+    const ci = Math.floor(x / MERGE);
+    const cj = Math.floor(z / MERGE);
+    let first = -1;
+    for (let i = ci - 1; i <= ci + 1; i++)
+      for (let j = cj - 1; j <= cj + 1; j++) for (const hi of hitCells.get(hk(i, j)) ?? []) if ((first < 0 || hi < first) && Math.hypot(hits[hi].x - x, hits[hi].z - z) < MERGE) first = hi;
+    if (first >= 0) {
+      hits[first].roads.add(a);
+      hits[first].roads.add(b);
+    } else {
+      const k = hk(ci, cj);
+      (hitCells.get(k) ?? hitCells.set(k, []).get(k)!).push(hits.length);
+      hits.push({ x, z, roads: new Set([a, b]) });
+    }
+  };
+  // Candidate pairs from a grid of the streets' extents (every pair would be millions in a big town), in the same order as a full scan.
+  const CELL_J = 64;
+  const cells = new Map<number, number[]>();
+  const ck = (i: number, j: number) => i * 73856093 + j * 19349663;
+  box.forEach((bx, si) => {
+    for (let i = Math.floor(bx.x0 / CELL_J); i <= Math.floor(bx.x1 / CELL_J); i++)
+      for (let j = Math.floor(bx.z0 / CELL_J); j <= Math.floor(bx.z1 / CELL_J); j++) (cells.get(ck(i, j)) ?? cells.set(ck(i, j), []).get(ck(i, j))!).push(si);
+  });
+  const partners = (a: number): number[] => {
+    const bx = box[a];
+    const seen = new Set<number>();
+    for (let i = Math.floor(bx.x0 / CELL_J); i <= Math.floor(bx.x1 / CELL_J); i++)
+      for (let j = Math.floor(bx.z0 / CELL_J); j <= Math.floor(bx.z1 / CELL_J); j++) for (const b of cells.get(ck(i, j)) ?? []) if (b > a) seen.add(b);
+    return [...seen].sort((p, q) => p - q);
   };
   for (let a = 0; a < streets.length; a++) {
-    for (let b = a + 1; b < streets.length; b++) {
+    for (const b of partners(a)) {
       const A = box[a];
       const B = box[b];
       if (A.x1 < B.x0 || B.x1 < A.x0 || A.z1 < B.z0 || B.z1 < A.z0) continue;
@@ -180,6 +209,17 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
   const square = layout.landmarks.find((l) => l.kind === "square");
   const plaza = square ? { x: square.x, z: square.z, r: plazaRadius(layout) } : null;
   const out: TownJunction[] = [];
+  const nearStreets = streetIndex(streets);
+  const widestStreet = Math.max(0, ...streets.map((r) => r.width));
+  // Lots by grid cell (of their extent), for the pole test.
+  const LOT_CELL = 32;
+  const lotCells = new Map<number, Array<(typeof layout.lots)[number]>>();
+  for (const l of layout.lots) {
+    const r = (l.width + l.length) / 2 + 1;
+    for (let i = Math.floor((l.x - r) / LOT_CELL); i <= Math.floor((l.x + r) / LOT_CELL); i++)
+      for (let j = Math.floor((l.z - r) / LOT_CELL); j <= Math.floor((l.z + r) / LOT_CELL); j++) (lotCells.get(hk(i, j)) ?? lotCells.set(hk(i, j), []).get(hk(i, j))!).push(l);
+  }
+  const lotsNear = (x: number, z: number) => lotCells.get(hk(Math.floor(x / LOT_CELL), Math.floor(z / LOT_CELL))) ?? [];
   for (const h of hits) {
     // Arms: each street through the point leaves it one way or both, if it runs on for long enough.
     const raw: Array<{ roadId: string; ux: number; uz: number; width: number; room: number }> = [];
@@ -223,7 +263,7 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
         const off = (a.width / 2 + 0.55) * side;
         const x = h.x + a.ux * a.stop + a.uz * off;
         const z = h.z + a.uz * a.stop - a.ux * off;
-        return streets.every((r, ri) => outside(ri, x, z, r.width / 2 + 0.3) || r.points.every((p, i) => i === 0 || segDistance(x, z, r.points[i - 1], p) > r.width / 2 + 0.3)) && !layout.lots.some((l) => insideLot(l, x, z, 0.4));
+        return nearStreets.indices(x, z, widestStreet / 2 + 0.3).every((ri) => outside(ri, x, z, streets[ri].width / 2 + 0.3) || streets[ri].points.every((p, i) => i === 0 || segDistance(x, z, streets[ri].points[i - 1], p) > streets[ri].width / 2 + 0.3)) && !lotsNear(x, z).some((l) => insideLot(l, x, z, 0.4));
       };
       a.pole = ok(1) ? 1 : ok(-1) ? -1 : 0;
     }
@@ -245,6 +285,15 @@ function buildJunctions(streets: readonly RoadSegment[], layout: Pick<LayoutMode
     });
     const signal = clean && (mains >= 2 || (arms.length >= 4 && mains >= 1)) && arms.every((a) => a.room > a.stop + 1.5);
     out.push({ id, x: h.x, z: h.z, arms, kind: arms.length >= 4 ? "cross" : "tee", signal, offset: hash32(id) % 26 });
+  }
+  // A hamlet gives way at every corner; a town signals only as many junctions as its size warrants, the busiest first (most and widest
+  // arms, ties by id), so a small repo is not a forest of lights and a big one keeps them where its main streets cross (D-096).
+  const allowed = Math.floor(layout.lots.length / LOTS_PER_SIGNAL);
+  const lit = out.filter((j) => j.signal);
+  if (lit.length > allowed) {
+    const weight = (j: TownJunction) => j.arms.reduce((t, a) => t + a.width, 0);
+    lit.sort((p, q) => weight(q) - weight(p) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
+    for (const j of lit.slice(allowed)) j.signal = false;
   }
   return out.sort((p, q) => p.x - q.x || p.z - q.z);
 }

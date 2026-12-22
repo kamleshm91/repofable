@@ -4,9 +4,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { Frustum, Matrix4, Vector3 } from "three";
 import { useWorldStore } from "@/store/world";
-import type { LayoutModel } from "@/types";
-import { animalPose } from "../../life";
-import { townsfolk } from "../tripPlan";
+import { animalPose, type Animal } from "../../life";
+import { drawnFolk } from "../herd";
 import { QUALITY_SETTINGS } from "../../quality";
 import { world as scene } from "../interactions";
 import { walkState } from "../state";
@@ -15,22 +14,19 @@ import { Fleet, fleetHandle, vehicleDebug } from "./Fleet";
 import { disposeVehicleAssets } from "./models";
 
 /** Ambient traffic and parked set dressing. Reads the plan, owns a Fleet, steps it every frame. */
-export function VehicleLayer({ layout, plan, debug }: { layout: LayoutModel; plan: VehiclePlan; debug: boolean }) {
+export function VehicleLayer({ plan, debug }: { plan: VehiclePlan; debug: boolean }) {
   const quality = useWorldStore((s) => s.quality);
   const reduced = useWorldStore((s) => s.reducedMotion);
   const settings = QUALITY_SETTINGS[quality];
-  const folk = settings.villagers;
   const fleet = useMemo(
     () => new Fleet(plan, { maxActive: reduced ? 0 : settings.vehicles, maxParked: settings.parkedVehicles, shadows: settings.shadows }),
     [plan, reduced, settings.vehicles, settings.parkedVehicles, settings.shadows],
   );
-  const links = useWorldStore((s) => s.deps?.links ?? null);
-  const villagers = useMemo(() => townsfolk(layout, folk, links, settings.decor), [layout, folk, links, settings.decor]);
   const camera = useThree((s) => s.camera);
   const frustum = useMemo(() => new Frustum(), []);
   const m4 = useMemo(() => new Matrix4(), []);
   const v3 = useMemo(() => new Vector3(), []);
-  const near = useRef<typeof villagers>([]);
+  const near = useRef<Animal[]>([]);
   const scanned = useRef(-9);
 
   useEffect(() => {
@@ -49,10 +45,10 @@ export function VehicleLayer({ layout, plan, debug }: { layout: LayoutModel; pla
     // Inside a building the courier stands on a stage far from the street: traffic follows the door.
     const px = scene.stage ? scene.outside.x : walkState.x;
     const pz = scene.stage ? scene.outside.z : walkState.z;
-    // Villagers near the player, refreshed twice a second.
+    // Villagers near the player, refreshed twice a second: the ones being drawn (D-096), so traffic never stops for someone you cannot see.
     if (t - scanned.current > 0.5) {
       scanned.current = t;
-      near.current = villagers.filter((a) => {
+      near.current = drawnFolk.list.filter((a) => {
         const p = animalPose(a, t);
         return Math.hypot(p.x - px, p.z - pz) < 90;
       });
