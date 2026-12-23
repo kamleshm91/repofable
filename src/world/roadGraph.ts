@@ -35,13 +35,15 @@ export function buildRoadGraph(roads: readonly Road[]): RoadGraph {
   // Split each street where another street's end lands on it.
   const polylines = usable.map((r) => r.points.map((p) => ({ ...p })));
   const links: Array<[Point, Point, number]> = [];
+  // Landing points per street: segment index (ending at that vertex) and how far along it.
+  const landings: Array<Array<{ at: number; t: number; q: Point }>> = [];
   // Only the streets near an end can take it (a grid of their segments).
   const near = streetIndex(usable);
   const widest = Math.max(0, ...usable.map((r) => r.width));
   usable.forEach((road, ri) => {
     for (const end of [road.points[0], road.points[road.points.length - 1]]) {
-      const hits: Array<{ d: number; q: Point; rj: number; at: number }> = [];
-      near.indices(end.x, end.z, widest / 2 + 1.5).forEach((rj) => {
+      const hits: Array<{ d: number; q: Point; rj: number; at: number; t: number }> = [];
+      near.indices(end.x, end.z, Math.max(widest / 2 + 1.5, (widest + road.width) / 2 + 0.5)).forEach((rj) => {
         const other = usable[rj];
         if (rj === ri) return;
         for (let i = 1; i < other.points.length; i++) {
@@ -52,22 +54,86 @@ export function buildRoadGraph(roads: readonly Road[]): RoadGraph {
           const t = Math.min(1, Math.max(0, ((end.x - a.x) * ex + (end.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
           const q = { x: a.x + ex * t, z: a.z + ez * t };
           const d = Math.hypot(end.x - q.x, end.z - q.z);
-          if (d < other.width / 2 + 1.5) hits.push({ d, q, rj, at: i });
+          // An end joins a street its paving reaches: within the other's half-width and a step, or where the two pavements overlap.
+          if (d < Math.max(other.width / 2 + 1.5, (other.width + road.width) / 2 + 0.5)) hits.push({ d, q, rj, at: i, t });
         }
       });
-      const found = hits.sort((x, y) => x.d - y.d)[0];
+      // Another street ending at the same spot is the same node already, not a junction: the end looks past it for a street to join.
+      const shared = (h: (typeof hits)[number]) => {
+        const P = usable[h.rj].points;
+        return h.d < 0.5 && [P[0], P[P.length - 1]].some((p) => Math.hypot(p.x - h.q.x, p.z - h.q.z) < 0.5);
+      };
+      const found = hits.filter((h) => !shared(h)).sort((x, y) => x.d - y.d)[0];
       if (found) {
         if (found.d > 0.05) links.push([end, found.q, ri]);
-        // Insert the landing point into the other street unless it is already one of its vertices.
-        const poly = polylines[found.rj];
-        if (!poly.some((p) => Math.hypot(p.x - found.q.x, p.z - found.q.z) < 0.5)) {
-          const idx = poly.findIndex((p, k) => k > 0 && Math.hypot(p.x - usable[found.rj].points[found.at].x, p.z - usable[found.rj].points[found.at].z) < 1e-6);
-          if (idx > 0) poly.splice(idx, 0, { ...found.q });
-        }
+        // The landing point goes into the other street (below), unless it is already one of its vertices.
+        if (!usable[found.rj].points.some((p) => Math.hypot(p.x - found.q.x, p.z - found.q.z) < 0.5)) (landings[found.rj] ??= []).push({ at: found.at, t: found.t, q: found.q });
       }
     }
   });
 
+  // Streets that cross part-way (neither ends there) meet at the crossing, and a street laid over another along a shared folder edge meets
+  // it at each of its corners: both take the point, so the walk can turn there.
+  const land = (rj: number, at: number, t: number, q: Point) => {
+    if (t <= 1e-4 || t >= 1 - 1e-4) return;
+    (landings[rj] ??= []).push({ at, t, q });
+  };
+  usable.forEach((road, ri) => {
+    const P = road.points;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1];
+      const b = P[i];
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const len = Math.hypot(ex, ez);
+      if (len < 1e-6) continue;
+      near.indices((a.x + b.x) / 2, (a.z + b.z) / 2, len / 2 + 1).forEach((rj) => {
+        if (rj <= ri) return;
+        const Q = usable[rj].points;
+        for (let j = 1; j < Q.length; j++) {
+          const c = Q[j - 1];
+          const d = Q[j];
+          const fx = d.x - c.x;
+          const fz = d.z - c.z;
+          const den = ex * fz - ez * fx;
+          if (Math.abs(den) > 1e-9 * len * Math.hypot(fx, fz)) {
+            const t = ((c.x - a.x) * fz - (c.z - a.z) * fx) / den;
+            const u = ((c.x - a.x) * ez - (c.z - a.z) * ex) / den;
+            if (t > 0 && t < 1 && u > 0 && u < 1) {
+              const q = { x: a.x + ex * t, z: a.z + ez * t };
+              land(ri, i, t, q);
+              land(rj, j, u, q);
+            }
+            continue;
+          }
+          // Parallel: on the same line, each takes the other's corners that lie inside it.
+          const flen2 = fx * fx + fz * fz || 1;
+          const off = Math.abs((c.x - a.x) * ez - (c.z - a.z) * ex) / len;
+          if (off > 0.6) continue;
+          for (const v of [c, d]) land(ri, i, ((v.x - a.x) * ex + (v.z - a.z) * ez) / (len * len), { x: v.x, z: v.z });
+          for (const v of [a, b]) land(rj, j, ((v.x - c.x) * fx + (v.z - c.z) * fz) / flen2, { x: v.x, z: v.z });
+        }
+      });
+    }
+  });
+  // Each street takes its landing points in order along it: several side streets meeting one long stretch must split it in the order they
+  // meet it, or the street would run back and forth between them.
+  landings.forEach((list, ri) => {
+    if (!list) return;
+    const src = usable[ri].points;
+    const out: Point[] = [{ ...src[0] }];
+    for (let i = 1; i < src.length; i++) {
+      const here = list.filter((l) => l.at === i).sort((a, b) => a.t - b.t);
+      let lastT = -1;
+      for (const l of here) {
+        if (l.t - lastT < 1e-6) continue;
+        lastT = l.t;
+        if (Math.hypot(l.q.x - out[out.length - 1].x, l.q.z - out[out.length - 1].z) >= 0.5) out.push({ ...l.q });
+      }
+      out.push({ ...src[i] });
+    }
+    polylines[ri] = out;
+  });
   const nodes: Point[] = [];
   const ids = new Map<string, number>();
   const node = (p: Point) => {

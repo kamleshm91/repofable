@@ -29,7 +29,7 @@ import { MarkerBeacon } from "./MarkerBeacon";
 import { GlbBuildings } from "./GlbBuildings";
 import { InteriorStage } from "./InteriorStage";
 import { world as scene } from "./interactions";
-import { useFocusTeleport } from "./teleport";
+import { arrivalAt, useFocusTeleport } from "./teleport";
 import { Fireflies } from "./Fireflies";
 import { AirLife } from "./AirLife";
 import { StringLights } from "./StringLights";
@@ -58,7 +58,7 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { marketProps, planDistrictSigns, planExtras, planStreetside } from "./propPlan";
+import { marketProps, planDistrictSigns, planExtras, planStreetside, planWindmill } from "./propPlan";
 import { Hills } from "./Hills";
 import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
@@ -68,6 +68,10 @@ import { HallClock } from "./HallClock";
 import { kerb, ride } from "./ride";
 import { PLAYER_SCALE, walkState, walkStats } from "./state";
 import { Water } from "./Water";
+import { setMapInfo } from "./mapInfo";
+import { planMapPois } from "../mapPois";
+import { buildRoadGraph } from "../roadGraph";
+import { legClear } from "../life";
 
 interface Props {
   repo: RepoModel;
@@ -142,6 +146,29 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     scene.addresses.clear();
     for (const [id, a] of addresses) scene.addresses.set(id, `${a.number} ${a.street}`);
   }, [layout, entries, addresses]);
+  // The maps (D-101): every icon comes from the plan the scene itself stands on; the street graph is what routes are found on.
+  useEffect(() => {
+    const market = planMarket(layout);
+    const hallLot = layout.lots.find((l) => l.fileId === hallId);
+    const door = hallLot ? arrivalAt(hallLot, true) : null;
+    const decor = QUALITY_SETTINGS[quality].decor;
+    const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
+    setMapInfo({
+      pois: planMapPois({
+        market,
+        hall: door && hallLot ? { x: door.x, z: door.z, name: entries.get(hallLot.fileId)?.name ?? hallLot.fileId } : null,
+        vendors,
+        monuments,
+        pads: vplan.pads,
+        pier: harbor.pier,
+        windmill: mill,
+      }),
+      graph: buildRoadGraph(townStreets(layout)),
+      leg: legClear(layout.lots),
+      island: { width: island.width, depth: island.depth, radius: island.radius },
+      market: market ? { x: market.x, z: market.z, r: market.radius } : null,
+    });
+  }, [layout, hallId, quality, glb, island, entries, vendors, monuments, vplan, harbor]);
   // Benches the courier can sit on: the same plan the PropLayer draws.
   useEffect(() => {
     const decor = QUALITY_SETTINGS[quality].decor;

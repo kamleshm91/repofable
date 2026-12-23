@@ -1,17 +1,55 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutModel } from "@/types";
 import { useWorldStore } from "@/store/world";
-import { marker } from "@/world/walk/marker";
+import { streetNames } from "@/world/addresses";
+import { nearestPois } from "@/world/mapPois";
+import { keepRoute, route } from "@/world/mapRoute";
+import { townStreets } from "@/world/streetNetwork";
+import { world } from "@/world/walk/interactions";
+import { mapInfo } from "@/world/walk/mapInfo";
+import { clearMarker, marker } from "@/world/walk/marker";
 import { walkState } from "@/world/walk/state";
+import { drawGround, drawPin, drawPoi, drawPlayer, drawRoute, streetBoxes, toScreen, type MapView, type TownMapData } from "./map/drawMap";
 
 const SIZE = 112;
+/** Metres from the courier to the minimap's rim. */
+const RADIUS_M = 70;
 
-/** Top-right map: districts, houses as dots, landmarks and the player. Drawn at 10 fps from the layout, never from the 3D scene. */
+/** Where the courier is on the town map: at the door they came in by while inside a building. */
+export function courierOnMap(): { x: number; z: number; yaw: number } {
+  return world.stage ? world.outside : { x: walkState.x, z: walkState.z, yaw: walkState.yaw };
+}
+
+/**
+ * Top-right radar (D-101): centred on the courier and turned with them, so ahead is always up, like a game's minimap. It shows the streets,
+ * houses and places around them, and the route to the marker in purple; a marker beyond the rim sits on the rim in its direction. Below it,
+ * the distance to the marker, or the nearest place.
+ */
 export function Minimap({ layout }: { layout: LayoutModel }) {
   const photo = useWorldStore((st) => st.photo.on);
   const ref = useRef<HTMLCanvasElement>(null);
+  const [info, setInfo] = useState<{ text: string; route: boolean } | null>(null);
+  const streets = useMemo(() => townStreets(layout), [layout]);
+  const boxes = useMemo(() => streetBoxes(streets), [streets]);
+  const names = useMemo(() => streetNames(layout), [layout]);
+
+  // The route keeper: always on in walk mode (photo mode included), whether or not the minimap is drawn.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const p = courierOnMap();
+      const target = marker.x !== null && marker.z !== null ? { x: marker.x, z: marker.z } : null;
+      const st = keepRoute(mapInfo.graph, p, target, mapInfo.leg);
+      if (st === "arrived") clearMarker();
+      if (st === "route") setInfo({ text: `${Math.round(route.length)} m · ${marker.label}`, route: true });
+      else {
+        const near = nearestPois(mapInfo.pois, p.x, p.z, 1, 30)[0];
+        setInfo(near ? { text: near.label, route: false } : null);
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const cv = ref.current;
@@ -21,85 +59,86 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = SIZE * dpr;
     cv.height = SIZE * dpr;
-    ctx.scale(dpr, dpr);
-    const { width, depth } = layout.bounds;
-    const k = (SIZE - 12) / Math.max(width, depth);
-    const sx = (x: number) => SIZE / 2 + x * k;
-    const sz = (z: number) => SIZE / 2 + z * k;
-
-    // The static part (districts, houses, landmarks) is drawn once to an offscreen canvas.
-    const base = document.createElement("canvas");
-    base.width = SIZE;
-    base.height = SIZE;
-    const b = base.getContext("2d")!;
-    b.fillStyle = "#bfe6ff";
-    b.fillRect(0, 0, SIZE, SIZE);
-    b.fillStyle = "#9ad66b";
-    b.fillRect(sx(-width / 2), sz(-depth / 2), width * k, depth * k);
-    for (const d of layout.districts) {
-      if (d.level === 0) continue;
-      b.fillStyle = "rgba(255,255,255,0.18)";
-      b.fillRect(sx(d.x - d.width / 2), sz(d.z - d.length / 2), d.width * k, d.length * k);
-    }
-    b.fillStyle = "#8f5e3c";
-    for (const l of layout.lots) b.fillRect(sx(l.x) - 0.6, sz(l.z) - 0.6, Math.max(1.2, l.width * k), Math.max(1.2, l.length * k));
-    for (const m of layout.landmarks) {
-      b.fillStyle = m.kind === "town_hall" ? "#e0402c" : "#2f78e0";
-      b.beginPath();
-      b.arc(sx(m.x), sz(m.z), m.kind === "town_hall" ? 3.5 : 2.5, 0, Math.PI * 2);
-      b.fill();
-    }
-
-    const id = window.setInterval(() => {
-      ctx.clearRect(0, 0, SIZE, SIZE);
-      ctx.drawImage(base, 0, 0);
-      if (marker.x !== null && marker.z !== null) {
-        ctx.fillStyle = "#ffd23f";
-        ctx.strokeStyle = "#7a5a00";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(sx(marker.x), sz(marker.z) - 4, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      const px = sx(walkState.x);
-      const pz = sz(walkState.z);
+    const draw = () => {
+      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois };
+      const p = courierOnMap();
+      const v: MapView = { cx: p.x, cz: p.z, s: SIZE / 2 / RADIUS_M, rot: p.yaw, w: SIZE, h: SIZE };
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.save();
-      ctx.translate(px, pz);
-      ctx.rotate(-walkState.yaw);
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#1f2937";
-      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(0, -6);
-      ctx.lineTo(4.5, 5);
-      ctx.lineTo(0, 2.5);
-      ctx.lineTo(-4.5, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2, 0, Math.PI * 2);
+      ctx.clip();
+      drawGround(ctx, v, data, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
+      if (route.points.length > 1) drawRoute(ctx, v, route.points, 4, !route.byRoad);
+      // Places as small icons, every kind (the radar is close in).
+      // Market stalls stay off the radar: the market's own icon stands for them.
+      for (const poi of data.pois) {
+        if (poi.kind === "stall") continue;
+        const [x, y] = toScreen(v, poi.x, poi.z);
+        if (Math.hypot(x - SIZE / 2, y - SIZE / 2) > SIZE / 2 - 6) continue;
+        drawPoi(ctx, x, y, poi.kind, 4.5);
+      }
+      if (marker.x !== null && marker.z !== null) {
+        let [x, y] = toScreen(v, marker.x, marker.z);
+        const dx = x - SIZE / 2;
+        const dy = y - SIZE / 2;
+        const d = Math.hypot(dx, dy);
+        const rim = SIZE / 2 - 9;
+        if (d > rim) {
+          x = SIZE / 2 + (dx / d) * rim;
+          y = SIZE / 2 + (dy / d) * rim + 6;
+        }
+        drawPin(ctx, x, y, 4.5);
+      }
+      drawPlayer(ctx, SIZE / 2, SIZE / 2, 0, 7);
       ctx.restore();
-      // north is up; the arrow shows the heading
+      // North on the rim, turning as the courier turns.
+      const [nx, ny] = toScreen(v, p.x, p.z - RADIUS_M);
+      const ang = Math.atan2(ny - SIZE / 2, nx - SIZE / 2);
+      const r = SIZE / 2 - 8;
+      const cx = SIZE / 2 + Math.cos(ang) * r;
+      const cy = SIZE / 2 + Math.sin(ang) * r;
       ctx.fillStyle = "rgba(15,23,42,0.85)";
-      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "800 9px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("N", SIZE / 2, 11);
-    }, 100);
+      ctx.textBaseline = "middle";
+      ctx.fillText("N", cx, cy + 0.5);
+    };
+    draw();
+    const id = window.setInterval(draw, 100);
     return () => window.clearInterval(id);
-  }, [layout]);
+  }, [layout, streets, boxes, names, photo]);
 
   if (photo) return null;
   return (
-    <button
-      type="button"
-      data-hud="minimap"
-      data-testid="minimap"
-      aria-label="Open town map (M)"
-      onClick={() => window.dispatchEvent(new CustomEvent("repofable:map"))}
-      style={{ right: 24, top: 24 }}
-      className="pointer-events-auto absolute z-20 h-[88px] w-[88px] overflow-hidden rounded-full border-2 border-white bg-white/80 p-0 shadow-lg sm:h-28 sm:w-28"
-    >
-      <canvas ref={ref} role="img" aria-label="Minimap" style={{ width: "100%", height: "100%" }} />
-    </button>
+    <>
+      <button
+        type="button"
+        data-hud="minimap"
+        data-testid="minimap"
+        aria-label="Open town map (M)"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => window.dispatchEvent(new CustomEvent("repofable:map"))}
+        style={{ right: 24, top: 24 }}
+        className="pointer-events-auto absolute z-20 h-[88px] w-[88px] overflow-hidden rounded-full border-[3px] border-white bg-white/80 p-0 shadow-lg sm:h-28 sm:w-28"
+      >
+        <canvas ref={ref} role="img" aria-label="Minimap" style={{ width: "100%", height: "100%" }} />
+      </button>
+      {info && (
+        <div
+          data-hud="route"
+          data-testid="route-info"
+          style={{ right: 24 }}
+          className={`pointer-events-none absolute top-[120px] z-20 max-w-[180px] truncate rounded-full px-2.5 py-1 text-[11px] font-semibold shadow sm:top-[144px] ${info.route ? "bg-purple-600 text-white" : "bg-white/85 text-slate-800"}`}
+        >
+          {info.route ? "➜ " : "Near: "}
+          {info.text}
+        </div>
+      )}
+    </>
   );
 }

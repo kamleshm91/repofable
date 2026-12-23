@@ -408,7 +408,7 @@ const LEG_MAX = 36;
 
 const legChecks = new WeakMap<object, (p: Point, q: Point) => boolean>();
 
-function legClear(lots: NonNullable<Walkable["lots"]>) {
+export function legClear(lots: NonNullable<Walkable["lots"]>) {
   const hit = legChecks.get(lots);
   if (hit) return hit;
   // Lots bucketed by the cells their extent covers, so a leg is tested against the few houses beside it.

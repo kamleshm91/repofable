@@ -78,6 +78,26 @@ for (const s of SIZES) {
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("photo-bar")).toBeHidden();
         await expect(page.locator('[data-hud="chip"]')).toBeVisible();
+
+        // The town map (D-101): M opens it; a nearby place sets the marker and a route by road; Esc closes it and the route pill under
+        // the minimap shows the distance, still within the HUD's layout rules; the marker clears from the map again.
+        await page.keyboard.press("KeyM");
+        const map = page.getByTestId("map-overlay");
+        await expect(map).toBeVisible();
+        await page.getByRole("button", { name: "Zoom in" }).click();
+        await page.getByRole("button", { name: "Zoom out" }).click();
+        await map.locator("aside li button").first().click();
+        await expect(map.getByText(/\d+ m (by road|straight)/)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(map).toBeHidden();
+        await expect(page.getByTestId("pause-menu")).toBeHidden();
+        await expect(page.getByTestId("route-info")).toContainText(/\d+ m ·/);
+        expect(layoutProblems(await rects(page), s.viewport.width, s.viewport.height), "with a route").toEqual([]);
+        await page.keyboard.press("KeyM");
+        await map.getByRole("button", { name: "Clear" }).click();
+        await page.keyboard.press("Escape");
+        // with no marker the pill names a nearby place, or is gone
+        await expect(page.getByTestId("route-info").filter({ hasText: /\d+ m ·/ })).toHaveCount(0);
       }
     });
   });

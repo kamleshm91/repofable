@@ -486,3 +486,27 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
 
 ## D-100 — Day mode is the default (2026-12-23)
 - The user asked for the town to open in day mode. The store starts with `noon: true`, and walk mode selects day mode on entry instead of starting the day cycle. The clock is held at 12:00, in full daylight. A shared night link still opens at night. The day cycle and night stay in the pause menu (Settings), and turning either on clears day mode as before. Checked in the browser: after 8 s the clock reads 12, and Settings shows Day mode ticked, Day cycle and Night off.
+
+## D-101 — A game-style town map with routes (2026-12-23)
+- **What the user asked for:** a map that behaves like a game's map: zoom in and out, landmarks, the shops and places nearby, and a route drawn on the map once a marker is set. The on-screen waypoint arrow is no longer wanted.
+- **Full map (M or the minimap):**
+  - Fills the screen and opens centred on the courier, a few streets across.
+  - Zoom with the wheel about the cursor, the +/− buttons, the +/- keys or a pinch, from the whole island down to about 10 px per metre. Pan by dragging or with WASD and the arrows.
+  - While the map is open it has the keyboard, so nothing reaches the courier. Esc and M close it.
+  - Names come in as you zoom: top folders first, then deeper folders, street names along their streets, place names, then house file names close up. Labels never overlap, and icons win over text.
+  - Hovering shows what is under the pointer: a place, or a house with its address.
+  - A side panel shows the destination with its road distance, the 8 nearest places with distance and compass direction (click one to route there), and a legend whose ticks hide or show each kind.
+- **Places (`world/mapPois.ts`):** every icon comes from a plan the world is built from: the market and its stalls, the town hall door, kiosks, ice-cream carts, flower barrows, street shows, monuments, car parks (not lay-bys), the harbour and the windmill. Each is named by kind and folder, e.g. "Bookshop kiosk · Docs".
+- **Route (`world/mapRoute.ts`):**
+  - Clicking a place or a house sets the marker. The route is the shortest way along the street graph: from the courier onto the nearest street, avoiding gardens where it can (`legClear`), along the streets, then off to the marker. Without a connecting street it is a dashed straight line.
+  - It is drawn in purple on both maps. It is re-planned after every 3 m the courier moves, so taking another turning gives a new route. Within 6 m the marker clears (arrival).
+  - Clicking the marker again clears it. The world beam stays. The on-screen arrow is removed.
+- **Minimap:** a radar centred on the courier and turned with them, so ahead is up. It shows about 70 m, with a north badge on the rim. It shows the route, the place icons (market stalls are left to the market's icon) and the marker, clamped to the rim when out of range. Below it a pill shows "➜ distance · destination" with a route, otherwise the nearest place within 30 m.
+- **Rendering (`ui/map/drawMap.ts`):** one 2D canvas renderer for both maps, drawn from the layout and plans in `mapInfo`, never from the 3D scene. It draws only what is in view.
+- **Road graph fixes, found while checking routes in every census town:**
+  1. Several side streets landing on one long stretch were spliced in out of order, so the street ran back and forth. Landings are now sorted along each street.
+  2. Streets that cross part-way, with neither ending there, are now joined at the crossing.
+  3. A street laid over another along a shared folder edge now meets it at each corner.
+  4. A dead end whose paving reaches another street joins it, looking past a twin street that ends at the same spot.
+  - The town walkers use the same graph, so their errands improve too.
+  - Mean detour (route length ÷ straight distance, 300 random pairs) went from 1.44–2.00 to 1.26–1.42 across all towns. The worst case went from up to 23× to under 2.8×, except one vscode case at 4× round a very large block. Every town is one connected graph.
