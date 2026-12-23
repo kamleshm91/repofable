@@ -80,7 +80,8 @@ const initial = {
   qualityLocked: false,
   buildingModels: "kit",
   night: false,
-  noon: false,
+  // Day mode by default (D-100): the town opens in full daylight; the cycle and night are a click away in the menu.
+  noon: true,
   cycle: false,
   deps: null,
   showDeps: false,

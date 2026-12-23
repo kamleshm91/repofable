@@ -127,9 +127,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   useEffect(() => {
     useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false });
     // A shared night link opens at night; the store is written here, not during render.
-    // The clock runs from the first frame, unless the link asked for night, which stays night until the visitor turns the cycle on.
+    // Day mode (full daylight) unless the link asked for night (D-100); the day cycle is a choice in the menu.
     if (parseWalkLink(new URLSearchParams(window.location.search)).night) useWorldStore.getState().setNight(true);
-    else useWorldStore.getState().setCycle(true);
+    else useWorldStore.getState().setNoon(true);
     scene.stage = null;
     scene.stageWorld = null;
     return () => {
