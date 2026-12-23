@@ -212,6 +212,9 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 | - | Watering the flowers: F by a flowerbed, it blooms (D-110) | done |
 | - | Several squares: a bigger town gets up to three neighbourhood squares, each with its folder's stalls (D-111) | done |
 | - | Fountains run: jet, spill and ripples on every fountain (D-112) | done |
+| - | Fewer, 3D butterflies at flower beds; detailed bench, lamp, folder sign, street-name posts and scooter (D-113) | done |
+| - | Every creature upgraded like the butterflies: fireflies, gulls, sheep, dogs, cats, hens, cart horses and donkeys; cows get their own model (D-114) | done |
+| - | Falling petals are cupped 3D petals that tumble, not flat bow-ties (D-115) | done |
 | 7 | Coach line on the ring road | next |
 | 8 | Daily rhythm | todo |
 | 9 | Street character by data | todo |
@@ -236,3 +239,6 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 - 2026-12-23 (book keys): Esc in the book used to release the mouse and leave the game running behind it. Now the book releases the mouse as it opens, takes every key, and keeps the courier still. Esc, F or Q close it; F and the button capture the mouse again. Checked on flask: holding W as the book opened did not move the courier, Esc closed the book without opening the pause menu, and F opened and closed it.
 - 2026-12-23 (squares): D-111 done, not yet committed (on `camera-vehicles-feeding`). 752 tests, lint, typecheck and `audit:world` pass; layout snapshots updated. The 5,000-file layout takes about 195 ms alone. Checked in the browser: pallets/flask has the Market square and Tests Square (stalls static, templates, test_apps, type_check; benches round its fountain; a street on every side). microsoft/vscode has the Market square plus Cli, Extensions and Platform Squares, all on the map. fps with four squares: needs manual check.
 - 2026-12-23 (fountains): D-112 done, not yet committed. Checked in the browser on pallets/flask: the Market square's fountain and the docs fountain at a crossroads both run. fps: needs manual check.
+- 2026-12-23 (detail): D-108 to D-112 committed as fe7a0e6 on branch plaza-book-squares-fountains and pushed. D-113 done, not yet committed. Rebuilt the bench, lamp and district-sign GLBs. Checked in the browser on pallets/flask: the bench, lamp, butterflies at a flower bed, folder sign, street-name posts and a parked scooter. The 5,000-file layout timing test fails under full-suite load but passes alone. fps: needs manual check.
+- 2026-12-23 (creatures): D-114 done, not yet committed (with D-113). Rebuilt the sheep, dog, cat and chicken GLBs and added cow.glb. Checked the Blender previews of all five, and in the browser on pallets/flask: cows in their paddock, a firefly at dusk, and a donkey cart side-on. The horse was only seen in shade. fps: needs manual check.
+- 2026-12-23 (petals): D-115 done, not yet committed. Checked in the browser on pallets/flask, where the falling petals show as cupped shapes. The user reverted a trial that turned the fountain, watering-can water and feeding hearts into streaks, a water sheet and 3D hearts, so those stay as D-112, D-110 and D-106 left them.

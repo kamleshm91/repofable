@@ -21,8 +21,8 @@ export const streetFolk: { list: Animal[]; version: number } = { list: [], versi
 
 export const SPECIES = ["sheep", "cow", "dog", "cat", "chicken", "villager-a", "villager-b", "villager-c", "villager-d"] as const;
 type Species = (typeof SPECIES)[number];
-/** Species that borrow another species' model (cattle are the sheep model, bigger, in cow coats). */
-const MODEL: Partial<Record<Species, string>> = { cow: "sheep" };
+/** Species that borrow another species' model (none now: cattle have their own since D-114). */
+const MODEL: Partial<Record<Species, string>> = {};
 const UP = new Vector3(0, 1, 0);
 const RIGHT = new Vector3(1, 0, 0);
 
@@ -30,7 +30,7 @@ const RIGHT = new Vector3(1, 0, 0);
 export const herdHandle: { current: Herd | null } = { current: null };
 const FRONT = new Vector3(0, 0, 1);
 /** Species size relative to the courier model's scale. */
-const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.5, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
+const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.3, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
 
 /**
  * The walk scene's creatures: one InstancedMesh per species, repositioned each frame from `animalPose` (a pure function of time). Plain

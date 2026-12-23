@@ -30,7 +30,7 @@ export function WalkAnimals({ layout }: { layout: LayoutModel }) {
 
   useEffect(() => {
     let live = true;
-    void Promise.all(SPECIES.filter((n) => n !== "cow").map((n) => loadGeometry(propPath(n)))).then(() => live && setReady(true), () => undefined);
+    void Promise.all(SPECIES.map((n) => loadGeometry(propPath(n)))).then(() => live && setReady(true), () => undefined);
     return () => {
       live = false;
     };

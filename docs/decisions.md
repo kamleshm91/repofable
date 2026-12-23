@@ -739,3 +739,43 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - Two instanced meshes: drops and rings.
   - Only the 14 fountains nearest the courier play, chosen twice a second.
 
+
+## D-113: Fewer butterflies, and more detail on street furniture and the scooter
+- **Why:** butterflies swarmed (22 at once) as flat bow-ties. The bench, lamp, folder sign, street-name posts and scooter were blocky.
+- **Butterflies (`AirLife`):**
+  - There are 8 now. Each has fore and hind wings shaded root to rim, and a body with a head and antennae. The wings flap about the body.
+  - Each one flutters round a real flower bed near the courier (`watering.index.beds`), so they gather where the flowers are.
+- **Kit models (`blender/scripts/nature.py`), with their outer sizes and key points unchanged:**
+  - Bench: cast-iron ends with splayed legs, armrests and feet; three seat slats and three tilted back slats. The seat top is still 0.41, so sitting lines up.
+  - Lamp: a stepped base, a post with collars, a ladder bar, and a four-paned lantern with a frame and cap. The light is still at 1.7.
+  - Folder sign: squared posts on stone footings, capped tops, corner brackets, an arched crest, and a window box of flowers. The board keeps its place and size, so the folder name still sits on it.
+  - `assets.ts` has the new triangle counts and sizes.
+- **Street-name posts (`AddressLayer`):** a stone step, a flared iron foot, gilt rings and collars, and a ball-and-spike finial. Each plate has end knobs, kept clear of the text.
+- **Scooter (`vehicles/models.ts`):** a rounded rear cowl, side panels with chrome strips, a tilted leg shield, a piped seat, a rear rack, a tail light, a number plate, an exhaust and a kickstand. The front has a fender, steering column, ringed headlight, grips and mirrors. Wheel size, wheelbase and rider pose are unchanged.
+
+## D-114: The butterflies' upgrade for every creature, and cows of their own
+- **Why:** the butterflies' upgrade (D-113) went down well, and every other creature was still a blob of a few primitives. Cows were the sheep model, scaled up, in a cow's coat.
+- **Fireflies (`Fireflies`):**
+  - There are 36 now, down from 70. Each is a small beetle with wing cases and antennae, a glowing tail that pulses, see-through wings beating fast, and a soft halo so the light still reads from across a street.
+  - Two in three hover over a flower bed near the courier; the rest drift in the cell round them.
+- **Birds (`AirLife`):** gulls with a white body, a grey back, a yellow beak and a fanned tail, on two hinged wings shaded white to black-tipped. They beat their wings for a while, then glide on a shallow V, banking into their circle.
+- **Shared shapes (`insects.ts`):** `tinted`/`mergeParts` (painted parts merged into one draw call), `insectWing`, `birdWing` and `birdBody`.
+- **Farm animals (`blender/scripts/nature.py`):** sheep (a fleece of puffs, a dark face with a woolly cap), dog (white socks, blaze, collar and tag, tongue, curled tail), cat (white bib and paws, pink-lined ears, slit-pupil eyes, whiskers, curling tail) and hen (wings, a tail fan, a three-lobed comb, a wattle, toes). Footprints are kept within the scale bible; the cat was trimmed to 0.38 tall to stay under its 0.4.
+- **Cows:**
+  - A model of their own (`cow.glb`): a deep barrel, hips and chest, cream patches, white stockings and dark hooves, an udder, a collar and bell, a broad head with a pink muzzle, horns, and a tufted tail.
+  - The herd scales it by 1.3, where the sheep stand-in was scaled by 1.5, so cows stay a little larger than before.
+  - `MODEL` in `herd.ts` has no borrowings left.
+- **Rules for any new animal model (in the script):**
+  - The trot shader swings fixed-colour parts below 0.2 from a hip at 0.2, so only legs, hooves and paws are fixed colour down there. Coat may go lower.
+  - Fixed colours avoid pale blue and gold, which glow at night as glass and lanterns.
+- **Cart horses and donkeys (`vehicles/models.ts`):**
+  - Rounded barrel, chest and rump; a paler belly; a donkey's dark cross; an arched neck with a tufted mane and forelock; a pale muzzle with nostrils; eyes with whites; ears (a donkey's long and dark-tipped); a horse's blaze and blinkers.
+  - Collar, hames, girth, saddle pad and bridle, and a horse's flowing tail or a donkey's tufted one.
+  - Jointed legs with a fetlock and hoof. The leg pivots are unchanged, so the gait is unchanged.
+
+## D-115: Falling petals as real petals
+- **Why:** the blossom petals drifting down over the town were still flat bow-ties of two triangles, the last flying thing not upgraded with the creatures (D-113, D-114).
+- **What (`AirLife`, `insects.ts` `petalGeometry`):**
+  - Each petal is a rounded teardrop, cupped across its width and curled along its length, deeper in colour at the base and pale at the tip.
+  - They tumble as they fall: spinning, rocking and flipping, with a side-to-side swoop like a falling leaf.
+  - There are 28, down from 40.
