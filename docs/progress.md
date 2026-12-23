@@ -206,6 +206,7 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 | - | Closer over-the-shoulder third-person camera; first-person view; V cycles views (D-104) | done |
 | - | Vehicles change hands: the courier rides in their own clothes, displaced drivers walk off, townspeople borrow and re-park vehicles (D-105) | done |
 | - | Feeding the animals: F near a hungry animal, it stops, eats and walks on (D-106) | done |
+| - | Fed animals follow the courier in their footsteps for a minute, then walk home to their path (D-107) | done |
 | 7 | Coach line on the ring road | next |
 | 8 | Daily rhythm | todo |
 | 9 | Street character by data | todo |
@@ -223,3 +224,5 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 - 2026-12-23 (vehicles change hands): D-105 done, not yet committed. 717 tests, lint and typecheck pass. Checked in the browser on pallets/flask: 3 borrows from the market car park in 40 s; taking a scooter left its driver on foot, who borrowed a parked vehicle. Also fixed a pre-existing junction-choice crash in the simulator (negative index from a signed shift).
 - 2026-12-23 (feeding): D-106 done, not yet committed. 721 tests, lint and typecheck pass. Checked in the browser on pallets/flask: F beside a goat, it stopped, ate from a pile of hay, a heart rose, `feeding.count` 1.
 - Next candidates from the same brief that fit the rules: bent or jogged lanes (keeping the 0/π door rule), a footpath across each green, and district character from folder role (tests, docs, assets), which is town-life item 9.
+- 2026-12-23 (branches): D-104 to D-106 had been committed on `courts-and-garden-walks` (unpushed); that branch was merged into master as PR #3. They now sit on `camera-vehicles-feeding`, made from the updated master. `courts-and-garden-walks` is back at its pushed commit.
+- 2026-12-23 (following): D-107 done, not yet committed. 724 tests, lint and typecheck pass; the 5,000-file layout perf test went 3 ms over budget once under load and passed alone. Checked in the browser on pallets/flask: a fed animal kept its place behind the courier along their line of walk, and walked back to its path when its time was up (`end` set about 10 s later). Headless frames are slow, so the feel of the pace needs a manual check on a real GPU.

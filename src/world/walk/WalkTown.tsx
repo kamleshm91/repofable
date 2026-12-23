@@ -137,6 +137,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false, view: "third" });
     // A new town's animals start hungry (D-106).
     feeding.entries.clear();
+    feeding.trail.length = 0;
     // A shared night link opens at night; the store is written here, not during render.
     // Day mode (full daylight) unless the link asked for night (D-100); the day cycle is a choice in the menu.
     if (parseWalkLink(new URLSearchParams(window.location.search)).night) useWorldStore.getState().setNight(true);
