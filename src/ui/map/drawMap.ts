@@ -125,11 +125,10 @@ const linePath = (ctx: CanvasRenderingContext2D, pts: readonly Point[]) => {
 
 /** Land, folders, the square, the streets and the houses, in world space under the view's transform. */
 export function drawGround(ctx: CanvasRenderingContext2D, v: MapView, d: TownMapData, hallId?: string) {
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // The caller's transform maps CSS pixels to the canvas (device pixel ratio included): the sea fills the whole view under it, so
+  // nothing from the last frame is left showing.
   ctx.fillStyle = COLORS.sea;
   ctx.fillRect(0, 0, v.w, v.h);
-  ctx.restore();
   ctx.save();
   ctx.translate(v.w / 2, v.h / 2);
   ctx.rotate(v.rot);

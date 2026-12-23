@@ -64,6 +64,7 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
       const p = courierOnMap();
       const v: MapView = { cx: p.x, cz: p.z, s: SIZE / 2 / RADIUS_M, rot: p.yaw, w: SIZE, h: SIZE };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, SIZE, SIZE);
       ctx.save();
       ctx.beginPath();
       ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2, 0, Math.PI * 2);

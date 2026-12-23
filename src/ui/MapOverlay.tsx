@@ -136,8 +136,13 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
     let baseKey = "";
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
-      const v = view.current;
+      let v = view.current;
       if (!v || (!dirty.current && t - last < 100)) return;
+      // The view's centre stays over the island, so a drag can never lose the town in open sea.
+      const isl = mapInfo.island ?? { width: layout.bounds.width, depth: layout.bounds.depth };
+      const cx = Math.max(-isl.width / 2, Math.min(isl.width / 2, v.cx));
+      const cz = Math.max(-isl.depth / 2, Math.min(isl.depth / 2, v.cz));
+      if (cx !== v.cx || cz !== v.cz) v = view.current = { ...v, cx, cz };
       dirty.current = false;
       last = t;
       const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois };
