@@ -90,10 +90,23 @@ export function wheelPair(name: string, key: string, r: number, track: number, x
 }
 
 /** A chibi person (big head, chunky body, beanie) like the courier. `pose` shapes the arms and legs; legs are separate groups so they can swing. */
-export function person(name: string, cw: number, pose: "sit" | "ride" | "stand" | "push", look?: { shirt: string; hat: string; hair: string }): { g: Group; legs: Group[] } {
-  const clothes = look?.shirt ?? V.clothes[(cw * 3 + 1) % V.clothes.length];
-  const hat = look?.hat ?? V.hats[cw % V.hats.length];
-  const hair = look?.hair ?? V.hair[(cw + 2) % V.hair.length];
+export interface PersonLook {
+  shirt: string;
+  hat: string;
+  hair: string;
+}
+
+/** What the driver of a vehicle of colorway `cw` wears: the same person walks off in it when they leave the vehicle (D-105). */
+export function driverLook(cw: number): PersonLook & { trousers: string } {
+  return { shirt: V.clothes[(cw * 3 + 1) % V.clothes.length], hat: V.hats[cw % V.hats.length], hair: V.hair[(cw + 2) % V.hair.length], trousers: TROUSERS };
+}
+const TROUSERS = "#3a4a7a";
+
+export function person(name: string, cw: number, pose: "sit" | "ride" | "stand" | "push", look?: PersonLook): { g: Group; legs: Group[] } {
+  const own = driverLook(cw);
+  const clothes = look?.shirt ?? own.shirt;
+  const hat = look?.hat ?? own.hat;
+  const hair = look?.hair ?? own.hair;
   const g = group(name);
   const sitting = pose === "sit";
   const hipY = sitting ? 0 : 0.44;
@@ -186,7 +199,8 @@ function bed(m: Mesher, w: number, d: number, y: number, body: string, trim: str
   }
 }
 
-export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): Rig {
+/** A vehicle of a kind and colorway: with its driver unless `parked`, dressed as `look` when given (the courier, when they ride it). */
+export function buildRig(kind: VehicleKind, colorway: number, parked: boolean, look?: PersonLook): Rig {
   const cw = colorway % COLORWAYS;
   const body = V.bodies[cw];
   const trim = V.trims[cw];
@@ -222,7 +236,7 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       rig.legsA.push(a.legsA);
       rig.legsB.push(a.legsB);
       if (!parked) {
-        const p = person("driver", cw, "sit");
+        const p = person("driver", cw, "sit", look);
         p.g.position.set(0, 1.04, L * 0.42);
         rig.sockets.seat = p.g;
         b.add(p.g);
@@ -240,7 +254,7 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       })));
       addAxle(wheelPair("axle0", "hand", 0.36, 0.46, 0, 0.36, 0.05), 0.36);
       if (!parked) {
-        const p = person("pusher", cw, "push");
+        const p = person("pusher", cw, "push", look);
         p.g.position.set(0, 0, -1.55);
         b.add(p.g);
         rig.pedals.push(...p.legs);
@@ -284,7 +298,7 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       addAxle(wheelPair("axle0", `${kind}:b`, r, 0.0, 0, r, -wb / 2, 0.06), r);
       if (!parked) {
         // A scooter rider sits on the seat with still legs (a standing pose would swing them like a walker); a cyclist pedals.
-        const p = person("rider", cw, bike ? "ride" : "sit");
+        const p = person("rider", cw, bike ? "ride" : "sit", look);
         // Bike: hips on the saddle (0.44 up the rider = saddle height) and feet at pedal height. Scooter: standing on the deck.
         p.g.position.set(0, bike ? r + 0.02 : r + 0.72, bike ? -0.3 : -0.34);
         b.add(p.g);
@@ -320,7 +334,7 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
       b.add(steer);
       rig.steer = steer;
       if (!parked) {
-        const p = person("rider", cw, "ride");
+        const p = person("rider", cw, "ride", look);
         // Hips (0.44 up the rider) on the saddle top at 0.74, so the legs hang to the pedal level instead of the seller standing on the saddle.
         p.g.position.set(0, 0.3, 0.18);
         b.add(p.g);
@@ -354,7 +368,7 @@ export function buildRig(kind: VehicleKind, colorway: number, parked: boolean): 
         rig.legsB.push(a.legsB);
       }
       if (!parked) {
-        const p = person("driver", cw, "sit");
+        const p = person("driver", cw, "sit", look);
         p.g.position.set(0, 1.1, 0.82);
         rig.sockets.seat = p.g;
         b.add(p.g);

@@ -54,6 +54,9 @@ import { VehicleLayer } from "./vehicles/VehicleLayer";
 import { CourierTrikeLayer } from "./vehicles/CourierTrikeLayer";
 import { planWalkScene } from "./scenePlan";
 import { WalkAnimals } from "./WalkAnimals";
+import { FeedFx } from "./FeedFx";
+import { feeding } from "./feeding";
+import { herdHandle } from "./herd";
 import type { Mesh } from "three";
 import { hour } from "../daynight";
 import { Stars } from "./Stars";
@@ -131,7 +134,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   useMemo(() => startPose(layout), [layout]);
   const inside = useWorldStore((s) => s.walk.inside);
   useEffect(() => {
-    useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false });
+    useWorldStore.getState().setWalk({ mode: true, prompt: null, entering: null, inside: null, aerial: false, view: "third" });
+    // A new town's animals start hungry (D-106).
+    feeding.entries.clear();
     // A shared night link opens at night; the store is written here, not during render.
     // Day mode (full daylight) unless the link asked for night (D-100); the day cycle is a choice in the menu.
     if (parseWalkLink(new URLSearchParams(window.location.search)).night) useWorldStore.getState().setNight(true);
@@ -191,7 +196,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, herd: herdHandle, pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout, harbor, boards, addresses, hallId, vplan]);
 
@@ -246,8 +251,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
+        {glb && <FeedFx />}
         {glb && <CourierTrikeLayer layout={layout} collision={collision} />}
-        {glb && !noVehicles && <VehicleLayer plan={vplan} debug={debug} />}
+        {glb && !noVehicles && <VehicleLayer plan={vplan} debug={debug} layout={layout} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
       </Suspense>
       <Stars />

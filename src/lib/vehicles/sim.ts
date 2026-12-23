@@ -278,7 +278,7 @@ export function laneOffsetFor(kindName: VehicleSpec["kind"], width: number): num
 }
 
 /** Does a vehicle of this kind fit a lane of this route? (A two-lane street's lane is half its carriageway.) */
-function fitsRoute(kindName: VehicleSpec["kind"], route: Route): boolean {
+export function fitsRoute(kindName: VehicleSpec["kind"], route: Route): boolean {
   return KINDS[kindName].halfWidth * 2 + 0.2 <= roadProfile(route.width).laneWidth;
 }
 
@@ -305,10 +305,10 @@ function takeJunction(l: Live, s0: number, ctx: StepContext): boolean {
       return world.onRoute[r].some((e) => e.j === j);
     });
     if (options.length === 0) return false;
-    const r = options[(h >> 8) % options.length];
+    const r = options[(h >>> 8) % options.length];
     const target = world.routes[r];
     const at = world.onRoute[r].find((e) => e.j === j)!.s;
-    const dir: 1 | -1 = at < 2 ? 1 : at > target.length - 2 ? -1 : (h >> 4) % 2 === 0 ? 1 : -1;
+    const dir: 1 | -1 = at < 2 ? 1 : at > target.length - 2 ? -1 : (h >>> 4) % 2 === 0 ? 1 : -1;
     const ox = l.x;
     const oz = l.z;
     l.route = r;

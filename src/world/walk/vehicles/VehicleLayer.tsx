@@ -12,15 +12,23 @@ import { walkState } from "../state";
 import type { VehiclePlan } from "../vehiclePlan";
 import { Fleet, fleetHandle, vehicleDebug } from "./Fleet";
 import { disposeVehicleAssets } from "./models";
+import type { LayoutModel } from "@/types";
+import { buildRoadGraph } from "../../roadGraph";
+import { townStreets } from "../../streetNetwork";
+
+/** Townspeople out borrowing a parked vehicle at once (D-105): enough to notice now and then, never a stampede to the car park. */
+const BORROWERS = 3;
 
 /** Ambient traffic and parked set dressing. Reads the plan, owns a Fleet, steps it every frame. */
-export function VehicleLayer({ plan, debug }: { plan: VehiclePlan; debug: boolean }) {
+export function VehicleLayer({ plan, debug, layout }: { plan: VehiclePlan; debug: boolean; layout?: LayoutModel }) {
   const quality = useWorldStore((s) => s.quality);
   const reduced = useWorldStore((s) => s.reducedMotion);
   const settings = QUALITY_SETTINGS[quality];
+  // The streets people walk and the houses they live in, for the townspeople who borrow parked vehicles (D-105).
+  const town = useMemo(() => (layout ? { graph: buildRoadGraph(townStreets(layout)), lots: layout.lots } : null), [layout]);
   const fleet = useMemo(
-    () => new Fleet(plan, { maxActive: reduced ? 0 : settings.vehicles, maxParked: settings.parkedVehicles, shadows: settings.shadows }),
-    [plan, reduced, settings.vehicles, settings.parkedVehicles, settings.shadows],
+    () => new Fleet(plan, { maxActive: reduced ? 0 : settings.vehicles, maxParked: settings.parkedVehicles, shadows: settings.shadows, borrowers: reduced ? 0 : BORROWERS }, town),
+    [plan, reduced, settings.vehicles, settings.parkedVehicles, settings.shadows, town],
   );
   const camera = useThree((s) => s.camera);
   const frustum = useMemo(() => new Frustum(), []);
@@ -30,7 +38,7 @@ export function VehicleLayer({ plan, debug }: { plan: VehiclePlan; debug: boolea
   const scanned = useRef(-9);
 
   useEffect(() => {
-    if (debug) (window as unknown as { __vehicles: unknown }).__vehicles = { debug: vehicleDebug, plan, positions: () => fleet.positions() };
+    if (debug) (window as unknown as { __vehicles: unknown }).__vehicles = { debug: vehicleDebug, plan, positions: () => fleet.positions(), fleet };
     fleetHandle.current = fleet;
     return () => {
       if (fleetHandle.current === fleet) fleetHandle.current = null;

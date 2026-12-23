@@ -7,6 +7,9 @@ import { nearestSeat, type Seat } from "./bench";
 import { dismount, mountVehicle, ride, deliver, type MountPick } from "./ride";
 import { fleetHandle } from "./vehicles/Fleet";
 import { PLAYER_SCALE, walkState } from "./state";
+import { feedLabel, feeding, startFeed, type Food } from "./feeding";
+import { herdHandle } from "./herd";
+import { playMunch } from "./sound";
 import type { Stage } from "./walkInterior";
 
 /** Module state shared by the player, the buildings and the interior: plain data, written outside React's render. */
@@ -42,7 +45,10 @@ export const SIT_REACH = 2.2 * PLAYER_SCALE;
 /** How close to the parked tricycle the courier must be to climb on. */
 export const MOUNT_REACH = 3.2 * PLAYER_SCALE;
 
-export type Target = { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string };
+/** How close to an animal the courier must be to feed it (centre to centre: the walk world's animals are about 2.4 across). */
+export const FEED_REACH = 2.8 * PLAYER_SCALE;
+
+export type Target = { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
 
 const KIND_NAME: Record<string, string> = { "market-trike": "market trike", "donkey-cart": "donkey cart", "horse-wagon": "horse wagon", stagecoach: "stagecoach", handcart: "handcart", bicycle: "bicycle", scooter: "scooter" };
 
@@ -96,6 +102,9 @@ export function nearestTarget(): Target | null {
     const pick = nearestMount(x, z);
     if (pick && pick.d < bd) return { kind: "mount", label: pick.label, pick: pick.pick };
   }
+  // A hungry animal within reach, nearer than any door (D-106).
+  const pet = st.inside ? null : herdHandle.current?.nearestHungry(x, z, Math.min(bd, FEED_REACH), feeding.now);
+  if (pet) return { kind: "feed", id: pet.animal.id, food: pet.food, x: pet.x, z: pet.z, size: pet.size, label: feedLabel(pet.food) };
   const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
   if (seat) return { kind: "sit", seat, label: "Sit on the bench" };
   return best;
@@ -122,6 +131,14 @@ export function interact() {
     s.setWalk({ entering: t.fileId, prompt: "Opening…" });
   }
   else if (t.kind === "book") s.focusOn({ kind: "room", id: t.roomId, fileId: t.fileId });
+  else if (t.kind === "feed") {
+    // The animal stops and turns to the courier; the courier turns to it and holds out the food (the "interact" gesture).
+    const { x, z } = walkState;
+    if (startFeed(t.id, t.food, feeding.now, Math.atan2(x - t.x, z - t.z), { x: t.x, z: t.z, size: t.size })) {
+      walkState.facing = Math.atan2(t.x - x, t.z - z);
+      playMunch();
+    }
+  }
   else leaveBuilding();
 }
 

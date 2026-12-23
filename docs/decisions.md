@@ -564,3 +564,52 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - A plot fence leaves a gap where a neighbour's walk crosses it.
   - Lay-bys, parked dressing and street name posts treat walks as taken.
 - **Not done:** walks are not routes for townspeople or vehicles; walkers already reach doors across the grass. Walks are not in `LayoutModel`, since they are derived in the world layer like turning circles.
+
+## D-104 — A closer third-person camera, and a first-person view (2026-12-23)
+- **Why:** the user found the walk camera too far from the courier. It sat 7 courier scales back (about 5.4 courier heights) and high up, with a strong tilt-shift blur, so the town read as a miniature and sizes felt wrong.
+- **Third person (default):** an over-the-shoulder action-game camera.
+  - It sits 3.4 courier scales back (about 2.6 heights), 4 when running and 5 on a vehicle. Default pitch is 0.22, so it stands under 2 courier heights up.
+  - It aims at the courier's shoulders, 0.42 scales to the right; the offset eases to centre on a vehicle.
+  - Walls pull it in as before. It follows a little more tightly than before.
+  - Wheel zoom runs from 0.6 to 3, so the old far view is still available.
+- **First person:** the camera sits at eye height, a little ahead of the face, with no lag.
+  - The mouse looks up and down (±1.3 rad) and there is a slight head bob while walking. FOV is 72.
+  - The courier is hidden. On a vehicle the view is from the saddle.
+- **Switching:** V cycles third person → first person → aerial (no aerial indoors). Scrolling all the way in goes to first person and scrolling out comes back. The pause menu has a Camera selector. The rules are pure in `cameraRig.ts` (`nextView`, `wheelView`, `eyeRig`) and tested.
+- **Depth of field:** off in first person, because the focus would be the eye. Lighter in third person (bokeh 2.4 → 1.4), so the street reads at full size rather than as a diorama.
+- **Not changed:** asset scales. The courier (×2.4) and kit houses (×2.6–4.2) were sized together (D-029, D-031). The far, high camera made them look mismatched, not the scales themselves.
+
+## D-105 — Vehicles change hands: drivers on foot, townspeople borrowing parked vehicles (2026-12-23)
+- **Why:** taking a vehicle that someone was driving made the courier look like that driver. The claimed vehicle's rig was built with its stranger driver. The user also asked for the town to react: the driver should be left on the footpath, and townspeople should borrow parked vehicles and park them again elsewhere.
+- **Rider look:** `buildRig` takes an optional `look`. A vehicle the courier rides wears `COURIER_LOOK`. A driver's clothes come from `driverLook(colorway)`, so the person who gets out of a vehicle wears what they wore driving it.
+- **Bays (`lib/vehicles/bays.ts`, pure):** the D-099 pads are cut into bays.
+  - Each bay has a door on the footpath side and the length it fits, plus a map of which vehicle stands in it.
+  - Pure choices:
+    - `pickBorrow`: hashed from a counter, nearer bays likelier, 25–140 units from the player.
+    - `freeBayNear` and `takenBayNear`.
+    - `routeEntry`: the nearest street the vehicle fits, driving with the bay on its right (traffic keeps right).
+- **Trips (`Fleet`):**
+  - **Borrowing:** every 7 s, while fewer than 3 trips are under way, a townsperson walks from the nearest door to a parked vehicle (brisk pace). The bay is reserved for them.
+  - **Pull out:** the vehicle eases out of the bay into its lane (2.4 s) and drives with the ordinary traffic for 30–80 s.
+  - **Pull in:** it then takes the first free bay it passes (2.4 s), and the driver walks to the nearest door. A borrowed vehicle out of sight long after its time parks in a free bay out of sight.
+  - **Displaced driver:** taking a vehicle that is being driven puts its driver on the kerb side of the footpath, in the same clothes. They walk to the nearest parked vehicle (within 160) and borrow it, or home if there is none.
+  - **Walkers:** routed like errands (`oneWayWalker` in `life.ts`, keeping to footpaths) and listed in `streetFolk`. The herd draws them first among the townspeople, in a species it has. Traffic gives way to them like any drawn walker.
+  - **Clothes:** a borrower keeps their own clothes in a vehicle of another colour; the rig pool key includes the driver.
+- **Collision:** parked vehicles are live (`vehicles/parkedBoxes.ts`, joined to the walk collision by `withParked`). A vehicle that drove off, or one the courier took, no longer leaves an invisible wall; this was already true of vehicles the courier took. One that parked is solid.
+- **Fixed, pre-existing:** the simulator picked a turn at a junction with `options[(h >> 8) % n]` on an unsigned hash. For hashes of 2³¹ and up that index is negative, and it crashed on `world.onRoute[undefined]`. Borrowed vehicles' ids hit it at once; planned ones could too. Now `>>>`.
+- **Not done:** borrowers don't use the courier's stashed vehicles. Walkers on foot don't wait at zebra crossings: they are unpaced, so their pose is a plain function of time. No borrowing on reduced motion.
+
+## D-106 — Feeding the animals (2026-12-23)
+- **Why:** the user asked to be able to feed an animal they are near.
+- **Prompt:** within 2.8 courier scales of a hungry animal, and nearer than any door, F offers its food:
+  - "Feed the sheep some hay"; goats (the tan sheep) and cows get hay too.
+  - "the hen some grain", "the dog a biscuit", "the cat a fish".
+  - Townspeople are not fed.
+- **How it fits the pure animal walks (`walk/feeding.ts`):** an animal's pose is `animalPose(a, t)`, a function of time. A meal pauses the animal's own clock, `tau = t − base − held`, for FEED_TIME (4.5 s). It stops where it stands, turns to the courier, and afterwards walks on from that same spot with no jump. It then runs FEED_TIME behind the town's clock for good. It stays full for 40 s (no prompt).
+- **Look:**
+  - The courier turns to the animal and does the "interact" gesture.
+  - The animal lowers its head, nods as it chews, and gives a small hop at the end. Its legs stop trotting: `aStill` now works in the animal shader too.
+  - A pile of its food lies at its mouth and shrinks as it eats. Three hearts float up as it finishes (`FeedFx`).
+  - With sound on: three soft crunches and a chirp.
+- **State:** module state like `ride` (`feeding.entries`, cleared for a new town; `feeding.count`). The herd keeps each eating animal's place for the effects layer.
+- **Not done:** animals don't follow the courier after a meal, and there is no food to buy or carry. Both would need a free-moving animal, not a path of time.

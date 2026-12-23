@@ -402,6 +402,22 @@ function tripWalker(graph: RoadGraph, trip: Trip, id: string, rng: () => number,
 }
 
 /**
+ * Someone walking one way, starting at time `t0` (D-105): a driver who lost their vehicle heading off along the footpath, or a
+ * townsperson walking from their door to a parked vehicle and back home after parking it. Routed like an errand (out to the nearest
+ * street's footpath, along the streets keeping to it, across to the end), but walked once: `walkDone` says when they are there.
+ * No zebra waits (unpaced), so the pose is a plain function of time. Null when no route is found.
+ */
+export function oneWayWalker(graph: RoadGraph, from: Point, to: Point, id: string, look: Pick<Animal, "scale" | "color" | "species" | "outfit">, lots: Walkable["lots"], t0: number, speed = 2.4): Animal | null {
+  const a = tripWalker(graph, { id, purpose: "neighbour", from, to }, id, () => 0.5, look, lots);
+  if (!a) return null;
+  // A brisk pace (an errand's 0.9 to 1.6 units a second is a stroll): someone off to fetch a cart. Position = offset + t x speed is s = 0 at t0.
+  return { ...a, dwell: undefined, purpose: undefined, crossings: undefined, speed, offset: -t0 * speed };
+}
+
+/** Whether a one-way walker has reached the end of their walk by time t. */
+export const walkDone = (a: Animal, t: number): boolean => a.offset + t * a.speed >= a.length;
+
+/**
  * Whether the straight walk from a door to a street point is short and keeps out of every house's lot but the one it starts in (the
  * walker's own front yard). A lot counts as a little smaller than its plot, as fences and hedges stand on the edge.
  */

@@ -8,6 +8,7 @@ import { buildCollision, type Footprint } from "../stream/collision";
 import { circleKeepOut, planTurningCircles } from "../turningCircles";
 import { fitBuildingsToStreets } from "./buildingFit";
 import { onDoorPath } from "../doorPaths";
+import { parkedBoxes, withParked } from "./vehicles/parkedBoxes";
 import { buildingFootprints, decorFootprints } from "./footprints";
 import { allProps, DISTRICT_SIGN_BLOCK, planDistrictSigns, planPlotFences, planStreetside, planWindmill, plotFenceEvery, propKeepOut, STREETSIDE_BLOCK, walkDecor, yardFootprints, yardPropsFor } from "./propPlan";
 import { PLAYER_SCALE } from "./state";
@@ -64,6 +65,8 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
     });
   const boards = planNameBoards(layout, PLAYER_SCALE, (x, z, r) => props(x, z, r) || inCircle(x, z, r) || onPad(x, z, r) || onWalk(x, z, r));
   const posts: Footprint[] = boards.map((b) => ({ x: b.x, z: b.z, hw: BOARD.radius * 1.3 * PLAYER_SCALE, hd: BOARD.radius * 1.3 * PLAYER_SCALE, rotationY: 0, kind: "tree" }));
-  const collision = buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions), ...posts], houses);
+  // Parked vehicles are live (D-105): their boxes come and go as bays fill and empty, so they are kept apart from the fixed world.
+  parkedBoxes.reset(vplan.parked);
+  const collision = withParked(buildCollision(layout, [...extra, ...poleFootprints(junctions), ...posts], houses));
   return { collision, vplan, vendors, monuments, circles, boards };
 }

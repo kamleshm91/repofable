@@ -71,3 +71,32 @@ export function playCreak(strength: number): void {
   o.start(now);
   o.stop(now + 0.25);
 }
+
+/** Feeding an animal (D-106): three soft crunches, then a bright little chirp of thanks. Silent unless sound is on. */
+export function playMunch(): void {
+  if (!sound.enabled || !ctx || !noise) return;
+  const now = ctx.currentTime;
+  for (let k = 0; k < 3; k++) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.playbackRate.value = 1.3 + k * 0.12;
+    const f = ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.frequency.value = 1400;
+    const g = ctx.createGain();
+    g.gain.value = 0.07;
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start(now + 0.35 + k * 0.28);
+  }
+  const o = ctx.createOscillator();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(880, now + 1.4);
+  o.frequency.exponentialRampToValueAtTime(1320, now + 1.55);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now + 1.4);
+  g.gain.exponentialRampToValueAtTime(0.08, now + 1.43);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 1.7);
+  o.connect(g).connect(ctx.destination);
+  o.start(now + 1.4);
+  o.stop(now + 1.75);
+}
