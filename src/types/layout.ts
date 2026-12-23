@@ -68,11 +68,14 @@ export interface RoadSegment {
 
 export interface Landmark {
   id: string;
-  kind: "square" | "town_hall" | "well" | "fountain";
+  kind: "square" | "town_hall" | "well" | "fountain" | "green";
   x: number;
   z: number;
   /** The square only: radius of its paved circle, inside the market's own field (D-098). */
   radius?: number;
+  /** A green only (D-102): its open ground, axis-aligned, clear of every street and house. */
+  width?: number;
+  length?: number;
   refId?: string;
 }
 

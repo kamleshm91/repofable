@@ -102,7 +102,8 @@ export function obstacleIndex(layout: Walkable, margin = ROAM_MARGIN, withRoads 
     put({ x: l.x, z: l.z, hw, hl, c: Math.cos(l.rotationY), s: Math.sin(l.rotationY) }, Math.hypot(hw, hl));
   }
   for (const d of layout.decor ?? []) put({ x: d.x, z: d.z, r: 1.2 * d.scale + margin * 0.6 }, 1.2 * d.scale + margin);
-  for (const m of layout.landmarks) if (m.kind !== "square") put({ x: m.x, z: m.z, r: 5 }, 5);
+  // The square and the greens are open ground (their own planners dress them), not something to keep clear of.
+  for (const m of layout.landmarks) if (m.kind !== "square" && m.kind !== "green") put({ x: m.x, z: m.z, r: 5 }, 5);
   if (withRoads) {
     // Roads become a string of discs, one every 3 units, so a point near any street counts as blocked.
     for (const r of townStreets(layout))

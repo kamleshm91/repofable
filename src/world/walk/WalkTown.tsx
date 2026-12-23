@@ -17,6 +17,7 @@ import { isOnIsland, planIsland } from "../island";
 import { LifeLayer } from "../LifeLayer";
 import { QUALITY_SETTINGS } from "../quality";
 import { Roads } from "../Roads";
+import { townDoorPaths } from "../doorPaths";
 import { DayNight, Lighting, QualityGovernor, RenderStats, SkyDome } from "../Rig";
 import { hash32 } from "@/lib/layout/random";
 import type { TownEntry } from "../townIndex";
@@ -125,6 +126,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   }, [layout, collision, island]);
   const addresses = useMemo(() => planAddresses(layout), [layout]);
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
+  const doorPaths = useMemo(() => townDoorPaths(layout), [layout]);
   const smokeSources = useMemo(() => (glb ? nearLots.flatMap((l) => chimneyWorld(l, l.fileId === hallId) ?? []) : undefined), [glb, nearLots, hallId]);
   useMemo(() => startPose(layout), [layout]);
   const inside = useWorldStore((s) => s.walk.inside);
@@ -162,6 +164,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         pads: vplan.pads,
         pier: harbor.pier,
         windmill: mill,
+        greens: layout.landmarks
+          .filter((l) => l.kind === "green")
+          .map((l) => ({ id: l.id, x: l.x, z: l.z, folder: layout.districts.find((d) => d.folderId === l.refId)?.label ?? "" })),
       }),
       graph: buildRoadGraph(townStreets(layout)),
       leg: legClear(layout.lots),
@@ -215,7 +220,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Districts districts={layout.districts} interactive={false} />
       <MarketLayer layout={layout} />
       <VendorLayer vendors={vendors} />
-      <Roads roads={townStreets(layout)} junctions={junctions} circles={circles} pads={vplan.pads} />
+      <Roads roads={townStreets(layout)} junctions={junctions} circles={circles} pads={vplan.pads} doorPaths={doorPaths} />
       <TurningCircleLayer circles={circles} />
       <JunctionLayer junctions={junctions} monuments={monuments} />
       <AddressLayer boards={boards} addresses={addresses} lots={layout.lots} hallId={hallId} scale={PLAYER_SCALE} />

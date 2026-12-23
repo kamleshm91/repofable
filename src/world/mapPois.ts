@@ -7,7 +7,7 @@ import type { Monument } from "./monumentPlan";
  * standing under it. Pure: the walk scene hands its plans in, the map draws what comes out.
  */
 
-export type PoiKind = "market" | "hall" | "stall" | "shop" | "treat" | "flowers" | "show" | "carpark" | "monument" | "harbour" | "windmill";
+export type PoiKind = "market" | "hall" | "stall" | "shop" | "treat" | "flowers" | "show" | "carpark" | "monument" | "park" | "harbour" | "windmill";
 
 export interface MapPoi {
   id: string;
@@ -25,11 +25,13 @@ export const POI_STYLE: Record<PoiKind, { name: string; color: string; glyph: st
   harbour: { name: "Harbour", color: "#1f6fb2", glyph: "⚓", zoom: 0 },
   windmill: { name: "Windmill", color: "#8a5a2b", glyph: "W", zoom: 0 },
   carpark: { name: "Car park", color: "#2563eb", glyph: "P", zoom: 0, square: true },
+  park: { name: "Green", color: "#2f8a3a", glyph: "♣", zoom: 0.5 },
   monument: { name: "Monument", color: "#64748b", glyph: "◆", zoom: 0.6 },
-  shop: { name: "Kiosk", color: "#16a34a", glyph: "$", zoom: 1.1 },
-  treat: { name: "Ice-cream cart", color: "#ec4899", glyph: "I", zoom: 1.1 },
-  flowers: { name: "Flower barrow", color: "#c026d3", glyph: "F", zoom: 1.1 },
-  show: { name: "Street show", color: "#7c3aed", glyph: "♪", zoom: 1.1 },
+  // Street trade shows once the map is zoomed in on a neighbourhood: at the whole-town view it buried the landmarks (D-102).
+  shop: { name: "Kiosk", color: "#16a34a", glyph: "$", zoom: 1.8 },
+  treat: { name: "Ice-cream cart", color: "#ec4899", glyph: "I", zoom: 1.8 },
+  flowers: { name: "Flower barrow", color: "#c026d3", glyph: "F", zoom: 1.8 },
+  show: { name: "Street show", color: "#7c3aed", glyph: "♪", zoom: 1.8 },
   stall: { name: "Market stall", color: "#ea580c", glyph: "S", zoom: 3 },
 };
 
@@ -65,6 +67,8 @@ export interface PoiInput {
   pads: ReadonlyArray<{ id: string; kind: string; x: number; z: number; bays: number }>;
   pier: { x: number; z0: number } | null;
   windmill: { x: number; z: number } | null;
+  /** The courts' greens (D-102), with their folder's name. */
+  greens?: ReadonlyArray<{ id: string; x: number; z: number; folder: string }>;
 }
 
 export function planMapPois(input: PoiInput): MapPoi[] {
@@ -80,6 +84,7 @@ export function planMapPois(input: PoiInput): MapPoi[] {
     if (t) out.push({ id: `vendor:${v.id}`, kind: t.kind, x: v.x, z: v.z, label: `${t.name(v.trade)} · ${own(v.label)}` });
   }
   for (const m of input.monuments) out.push({ id: `monument:${m.id}`, kind: "monument", x: m.x, z: m.z, label: `${MONUMENT[m.kind]} · ${own(m.label)}` });
+  for (const g of input.greens ?? []) out.push({ id: `green:${g.id}`, kind: "park", x: g.x, z: g.z, label: `${own(g.folder)} Green` });
   for (const p of input.pads) if (p.kind === "carpark") out.push({ id: `pad:${p.id}`, kind: "carpark", x: p.x, z: p.z, label: `Car park · ${p.bays} spaces` });
   if (input.pier) out.push({ id: "harbour", kind: "harbour", x: input.pier.x, z: input.pier.z0, label: "Harbour" });
   if (input.windmill) out.push({ id: "windmill", kind: "windmill", x: input.windmill.x, z: input.windmill.z, label: "Windmill" });

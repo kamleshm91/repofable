@@ -201,6 +201,8 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 | 6 | Lay-bys and car parks (D-099) | done |
 | - | Day mode by default (D-100) | done |
 | - | Game-style town map: zoom, pan, landmarks, nearby places, street route on both maps, rotating radar; road graph joins fixed (D-101) | done |
+| - | Courts: big folders get lanes, front gardens and a green; map declutter; compact fit loop (D-102) | done |
+| - | Garden walks: a stone path from every door to the street, in 3D and on the map (D-103) | done |
 | 7 | Coach line on the ring road | next |
 | 8 | Daily rhythm | todo |
 | 9 | Street character by data | todo |
@@ -212,3 +214,6 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 - 2026-12-23 (map): D-100 and D-101 committed. 688 tests, lint, typecheck, `audit:world` and e2e (6/6, the HUD test now opens the map, routes to a nearby place, checks the route pill and clears it) pass. Map checked on flask, vscode and a phone viewport. Map frame time on a real GPU: needs manual check (the town layer is cached per view).
 - Shots: `CAM=pitch,zoom` (a raised view, e.g. `CAM=1.25,1.9`) and `PAD=carpark` or `PAD=layby` with `scripts/vshot.ts`.
 - Shots: `BOARD=1` or `BOARD=plaque` with `scripts/vshot.ts` stands by the nearest name board or house number. fps: needs manual check.
+- 2026-12-23 (courts): D-102 done, not yet committed. 700 tests, lint, typecheck and `audit:world` pass. The 5,000-file layout takes about 175 ms alone (budget 500); under heavy machine load (load average 46 from a system process) heavy tests can time out in the full parallel suite and pass alone. Checked in the browser on kamleshm91/repofable: lanes with footpaths and names ("10 Little Models Court"), a green with its tree ring, benches and flower beds, the map with greens and a decluttered overview. fps: needs manual check. e2e 6/6 pass. Also checked in the browser on vuejs/core (map).
+- 2026-12-23 (garden walks): D-103 done, not yet committed. 706 tests, lint, typecheck and `audit:world` pass. The 5,000-file layout perf test can fail in the full parallel suite under machine load and passes alone; D-103 does not touch layout. Checked in the browser on pallets/flask: a stone walk from a door to the ring road footpath, and the zoomed map with walks from every house in view. fps: needs manual check.
+- Next candidates from the same brief that fit the rules: bent or jogged lanes (keeping the 0/π door rule), a footpath across each green, and district character from folder role (tests, docs, assets), which is town-life item 9.

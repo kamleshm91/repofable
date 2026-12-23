@@ -111,15 +111,22 @@ export { streetIndex } from "@/lib/vehicles/streetIndex";
  * Does an oriented box (a parked cart, a board) reach onto a street, footpaths included, plus `pad`? Checked on a grid over the box,
  * so a long cart's ends count as well as its middle.
  */
+/** Largest gap between the points boxOnStreet samples: under half the narrowest street (6.5), so no street fits between two. */
+const SAMPLE_STEP = 3;
+
 export function boxOnStreet(box: { x: number; z: number; hw: number; hd: number; rotationY: number }, streets: readonly Pick<RoadSegment, "points" | "width">[], pad = 0): boolean {
   const c = Math.cos(box.rotationY);
   const s = Math.sin(box.rotationY);
   const reach = Math.hypot(box.hw, box.hd);
+  // Samples no more than SAMPLE_STEP apart (at least a 5 by 5 grid): a fixed grid let a long box (a 35 m car park) step over a narrow
+  // street that ran across it between two samples.
+  const ni = Math.max(4, Math.ceil((2 * box.hw) / SAMPLE_STEP));
+  const nk = Math.max(4, Math.ceil((2 * box.hd) / SAMPLE_STEP));
   for (const r of streets) {
     if (distToStreet(r, box.x, box.z) > r.width / 2 + pad + reach) continue;
-    for (let i = 0; i <= 4; i++) for (let k = 0; k <= 4; k++) {
-      const lx = -box.hw + (box.hw * i) / 2;
-      const lz = -box.hd + (box.hd * k) / 2;
+    for (let i = 0; i <= ni; i++) for (let k = 0; k <= nk; k++) {
+      const lx = -box.hw + (2 * box.hw * i) / ni;
+      const lz = -box.hd + (2 * box.hd * k) / nk;
       if (distToStreet(r, box.x + lx * c + lz * s, box.z - lx * s + lz * c) < r.width / 2 + pad) return true;
     }
   }

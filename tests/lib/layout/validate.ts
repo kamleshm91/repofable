@@ -129,6 +129,33 @@ export function validateLayout(layout: LayoutModel, repo: RepoModel): void {
     expect(lot?.style.archetype).toBe("hall");
   }
   for (const l of layout.landmarks) expect(finite(l.x) && finite(l.z)).toBe(true);
+  // Greens (D-102): open ground, clear of every house and of every street's carriageway. Checked as plain booleans (one expect per green):
+  // an expect per sample made the huge fixture's check take tens of seconds.
+  for (const g of layout.landmarks.filter((l) => l.kind === "green")) {
+    expect(finite(g.width) && finite(g.length) && (g.width ?? 0) > 0 && (g.length ?? 0) > 0, `green ${g.id} has a size`).toBe(true);
+    const gw = (g.width ?? 0) / 2;
+    const gl = (g.length ?? 0) / 2;
+    const onLot = layout.lots.find((lot) => {
+      const ox = Math.min(g.x + gw, lot.x + lot.width / 2) - Math.max(g.x - gw, lot.x - lot.width / 2);
+      const oz = Math.min(g.z + gl, lot.z + lot.length / 2) - Math.max(g.z - gl, lot.z - lot.length / 2);
+      return ox > EPS && oz > EPS;
+    });
+    expect(onLot?.fileId, `green ${g.id} clear of houses`).toBeUndefined();
+    const through = layout.roads.find((r) =>
+      r.points.slice(1).some((b, i) => {
+        const a = r.points[i];
+        if (Math.max(a.x, b.x) < g.x - gw || Math.min(a.x, b.x) > g.x + gw || Math.max(a.z, b.z) < g.z - gl || Math.min(a.z, b.z) > g.z + gl) return false;
+        const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2);
+        for (let k = 0; k <= n; k++) {
+          const x = a.x + ((b.x - a.x) * k) / n;
+          const z = a.z + ((b.z - a.z) * k) / n;
+          if (Math.abs(x - g.x) < gw - r.width / 2 && Math.abs(z - g.z) < gl - r.width / 2) return true;
+        }
+        return false;
+      }),
+    );
+    expect(through?.id, `no street runs through green ${g.id}`).toBeUndefined();
+  }
 }
 
 /** Every file and collection in the repo must have exactly one lot. */
