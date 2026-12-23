@@ -62,7 +62,7 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
     cv.width = SIZE * dpr;
     cv.height = SIZE * dpr;
     const draw = () => {
-      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois, doorPaths };
+      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, squares: mapInfo.squares, pois: mapInfo.pois, doorPaths };
       const p = courierOnMap();
       const v: MapView = { cx: p.x, cz: p.z, s: SIZE / 2 / RADIUS_M, rot: p.yaw, w: SIZE, h: SIZE };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

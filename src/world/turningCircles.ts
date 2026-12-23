@@ -2,6 +2,7 @@ import { roadProfile } from "@/lib/vehicles/profile";
 import type { LayoutModel } from "@/types";
 import { distToStreet, isClosed, streetIndex, townStreets } from "./streetNetwork";
 import { plazaRadius } from "./decor";
+import { inSquareField } from "./plazaShape";
 import { isOnIsland, planIsland } from "./island";
 import { fitBuildingsToStreets } from "./walk/buildingFit";
 import { buildingFootprints } from "./walk/footprints";
@@ -106,7 +107,7 @@ function buildCircles(layout: CircleLayout, bounds: LayoutModel["bounds"]): Turn
     const outer = carriage + walk;
     const x = d.end.x + d.ux * TURN.drive;
     const z = d.end.z + d.uz * TURN.drive;
-    if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + outer + 2) continue;
+    if (plaza && inSquareField({ lots: layout.lots, landmarks: layout.landmarks }, x, z, outer + 2)) continue;
     let ok = true;
     for (let k = 0; k < 12 && ok; k++) {
       const a = (k / 12) * Math.PI * 2;

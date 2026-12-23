@@ -1,7 +1,7 @@
 import { PLAZA_MIN_RADIUS, hash32 } from "@/lib/layout";
 import { townStreets } from "./streetNetwork";
 import { clamp } from "@/lib/layout/random";
-import type { LayoutModel } from "@/types";
+import type { Landmark, LayoutModel } from "@/types";
 import type { DecorPiece } from "./kit";
 import { PALETTE } from "./palette";
 
@@ -57,8 +57,8 @@ export const PLAZA_MAX_RADIUS = 22;
  * The market square's radius: the clear ground the layout left around the square (it guarantees at least
  * PLAZA_MIN_RADIUS), up to PLAZA_MAX_RADIUS, with half a unit to spare so stalls never touch a house.
  */
-export function plazaRadius(layout: Pick<LayoutModel, "lots" | "landmarks">): number {
-  const square = layout.landmarks.find((l) => l.kind === "square");
+export function plazaRadius(layout: Pick<LayoutModel, "lots" | "landmarks">, which?: Pick<Landmark, "x" | "z"> & { radius?: number }): number {
+  const square = which ?? layout.landmarks.find((l) => l.kind === "square");
   if (!square) return PLAZA_MIN_RADIUS;
   // A town laid out with a market field (D-098) says how big its square is.
   if (square.radius !== undefined) return square.radius;

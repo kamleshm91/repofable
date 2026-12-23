@@ -121,7 +121,7 @@ export interface LayoutModel {
   districts: DistrictLayout[];
   lots: LotLayout[];
   roads: RoadSegment[];
-  landmarks: Landmark[];                       // town square, town hall
+  landmarks: Landmark[];                       // town squares (the market square first), town hall, greens
   decor: DecorPlacement[];                     // Phase 9
 }
 
@@ -174,9 +174,9 @@ export interface Landmark {
   id: string;
   kind: 'square' | 'town_hall' | 'well' | 'fountain' | 'green';
   x: number; z: number;                        // square: centre of the market's own field (D-098); green: centre of its ground
-  radius?: number;                             // square only: radius of its paved circle, clear of every street and house
-  width?: number; length?: number;             // green only: its open ground, axis-aligned, clear of every street and house (D-102)
-  refId?: string;                              // e.g. entry point file id; green: the folder whose court it is
+  radius?: number;                             // square only: its size as a round square (the fountain and older layouts follow it); the paving's shape comes from width and length (D-108)
+  width?: number; length?: number;             // green: its open ground (D-102); square: its whole field inside its streets, which the paving fills (D-108). Axis-aligned, clear of every street and house
+  refId?: string;                              // e.g. entry point file id; green: the folder whose court it is; a neighbourhood square (D-111): the folder it belongs to (the market square has none)
 }
 
 export interface DecorPlacement {

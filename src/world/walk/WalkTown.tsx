@@ -44,7 +44,7 @@ import { TurningCircleLayer } from "./TurningCircleLayer";
 import { planJunctions } from "../junctionPlan";
 import { planMonuments } from "../monumentPlan";
 import { planVendors } from "./vendorPlan";
-import { planMarket } from "../marketPlan";
+import { planMarket, planMarkets } from "../marketPlan";
 import { HarborLayer, harborDebug } from "./HarborLayer";
 import { planHarbor } from "./harborPlan";
 import { parseWalkLink, writeWalkLink } from "./shareLink";
@@ -55,6 +55,10 @@ import { CourierTrikeLayer } from "./vehicles/CourierTrikeLayer";
 import { planWalkScene } from "./scenePlan";
 import { WalkAnimals } from "./WalkAnimals";
 import { FeedFx } from "./FeedFx";
+import { WaterFx } from "./WaterFx";
+import { FountainWater } from "./FountainWater";
+import { planFountains } from "./fountains";
+import { indexBeds, watering } from "./watering";
 import { feeding } from "./feeding";
 import { herdHandle } from "./herd";
 import type { Mesh } from "three";
@@ -62,7 +66,7 @@ import { hour } from "../daynight";
 import { Stars } from "./Stars";
 import { SkyClouds } from "./SkyClouds";
 import { SunSky } from "./SunSky";
-import { marketProps, planDistrictSigns, planExtras, planStreetside, planWindmill } from "./propPlan";
+import { allProps, marketProps, planDistrictSigns, planExtras, planStreetside, planWindmill } from "./propPlan";
 import { Hills } from "./Hills";
 import { benchSeats } from "./bench";
 import { clickTarget } from "./input";
@@ -119,6 +123,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   // The scenery that blocks the player is the same plan the renderer draws, so what you see is what you bump into.
   const junctions = useMemo(() => planJunctions(layout), [layout]);
   const { collision, vplan, vendors, monuments, circles, boards } = useMemo(() => planWalkScene(layout, QUALITY_SETTINGS[quality].decor, glb, island), [layout, quality, glb, island]);
+  // Every fountain's running water (D-112): the kit's fountains among the props, and the docs and examples monuments at crossroads.
+  const fountains = useMemo(() => planFountains(glb && QUALITY_SETTINGS[quality].decor > 0 ? allProps(layout, QUALITY_SETTINGS[quality].decor) : [], monuments), [layout, quality, glb, monuments]);
   // A vehicle the courier hops off on a carriageway pulls over to the kerb, clear of houses and scenery.
   useEffect(() => {
     const streets = townStreets(layout);
@@ -156,7 +162,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   }, [layout, entries, addresses]);
   // The maps (D-101): every icon comes from the plan the scene itself stands on; the street graph is what routes are found on.
   useEffect(() => {
-    const market = planMarket(layout);
+    const [market = null, ...squares] = planMarkets(layout);
     const hallLot = layout.lots.find((l) => l.fileId === hallId);
     const door = hallLot ? arrivalAt(hallLot, true) : null;
     const decor = QUALITY_SETTINGS[quality].decor;
@@ -164,6 +170,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     setMapInfo({
       pois: planMapPois({
         market,
+        squares,
         hall: door && hallLot ? { x: door.x, z: door.z, name: entries.get(hallLot.fileId)?.name ?? hallLot.fileId } : null,
         vendors,
         monuments,
@@ -177,7 +184,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       graph: buildRoadGraph(townStreets(layout)),
       leg: legClear(layout.lots),
       island: { width: island.width, depth: island.depth, radius: island.radius },
-      market: market ? { x: market.x, z: market.z, r: market.radius } : null,
+      market: market ? { x: market.x, z: market.z, r: market.radius, outline: market.outline } : null,
+      squares: squares.map((q) => ({ x: q.x, z: q.z, r: q.radius, outline: q.outline })),
     });
   }, [layout, hallId, quality, glb, island, entries, vendors, monuments, vplan, harbor]);
   // Benches the courier can sit on: the same plan the PropLayer draws.
@@ -185,6 +193,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     const decor = QUALITY_SETTINGS[quality].decor;
     scene.seats = glb && decor > 0 ? benchSeats([...marketProps(layout), ...planExtras(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(decor / 8))]) : [];
     scene.seated = null;
+    // Flowerbeds the courier can water: every bed the PropLayer draws at this quality (D-110).
+    watering.index = indexBeds(glb && decor > 0 ? allProps(layout, decor) : []);
+    watering.entries.clear();
   }, [layout, quality, glb]);
   useFocusTeleport(layout);
 
@@ -197,7 +208,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, herd: herdHandle, pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, watering, herd: herdHandle, market: planMarket(layout), markets: planMarkets(layout), pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout, harbor, boards, addresses, hallId, vplan]);
 
@@ -253,6 +264,8 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
         {glb && <WalkAnimals layout={layout} />}
         {glb && <FeedFx />}
+        {glb && <WaterFx />}
+        {glb && <FountainWater spots={fountains} />}
         {glb && <CourierTrikeLayer layout={layout} collision={collision} />}
         {glb && !noVehicles && <VehicleLayer plan={vplan} debug={debug} layout={layout} />}
         <LifeLayer layout={layout} entries={entries} smokeSources={smokeSources} skipAnimals={glb} skipClouds />
@@ -262,7 +275,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <SunSky onSun={setSun} />
       <Fireflies />
       <AirLife />
-      <StringLights layout={layout} posts={planMarket(layout)?.poles} />
+      {planMarkets(layout).map((p) => (
+        <StringLights key={`${p.x},${p.z}`} layout={layout} posts={p.poles} at={p} />
+      ))}
       <HarborLayer plan={harbor} />
       <Dust />
       <MarkerBeacon />

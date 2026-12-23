@@ -120,10 +120,7 @@ export function monumentGeometry(mo: Monument, seed: number): BufferGeometry {
     m.cyl(0.75, 0.75, 0.04, WATER, [0, 2.78, 0], [0, 0, 0], 14);
     m.cyl(0.07, 0.14, 0.9, shade(WATER, 0.3), [0, 3.2, 0], [0, 0, 0], 8);
     m.bead(0.16, shade(WATER, 0.45), [0, 3.68, 0]);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      m.bead(0.09, shade(WATER, 0.35), [Math.cos(a) * 0.9, 2.45 - (k % 2) * 0.35, Math.sin(a) * 0.9]);
-    }
+    // Its running water (the jet, the spill round the bowl, ripples) is drawn live by `FountainWater` (D-112), from MONUMENT_FOUNTAIN.
     // The plaque stands on a little stone stele at the front of the bed.
     m.box(1.45, 0.62, 0.16, STONE_DARK, [0, 0.66, PLAQUE.fountain.z - 0.12], [0, 0, 0], 0.04);
   }

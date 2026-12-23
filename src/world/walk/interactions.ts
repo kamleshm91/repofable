@@ -9,7 +9,8 @@ import { fleetHandle } from "./vehicles/Fleet";
 import { PLAYER_SCALE, walkState } from "./state";
 import { feedLabel, feeding, startFeed, type Food } from "./feeding";
 import { herdHandle } from "./herd";
-import { playMunch } from "./sound";
+import { playMunch, playPour } from "./sound";
+import { nearestBed, startWatering, watering, type FlowerBed } from "./watering";
 import type { Stage } from "./walkInterior";
 
 /** Module state shared by the player, the buildings and the interior: plain data, written outside React's render. */
@@ -48,7 +49,10 @@ export const MOUNT_REACH = 3.2 * PLAYER_SCALE;
 /** How close to an animal the courier must be to feed it (centre to centre: the walk world's animals are about 2.4 across). */
 export const FEED_REACH = 2.8 * PLAYER_SCALE;
 
-export type Target = { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
+/** How close to a flowerbed's edge the courier must be to water it. */
+export const WATER_REACH = 1.6 * PLAYER_SCALE;
+
+export type Target = { kind: "water"; bed: FlowerBed; label: string } | { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
 
 const KIND_NAME: Record<string, string> = { "market-trike": "market trike", "donkey-cart": "donkey cart", "horse-wagon": "horse wagon", stagecoach: "stagecoach", handcart: "handcart", bicycle: "bicycle", scooter: "scooter" };
 
@@ -105,6 +109,11 @@ export function nearestTarget(): Target | null {
   // A hungry animal within reach, nearer than any door (D-106).
   const pet = st.inside ? null : herdHandle.current?.nearestHungry(x, z, Math.min(bd, FEED_REACH), feeding.now);
   if (pet) return { kind: "feed", id: pet.animal.id, food: pet.food, x: pet.x, z: pet.z, size: pet.size, label: feedLabel(pet.food) };
+  // A flowerbed that wants water (D-110); a bench right beside it still wins, so sitting is never blocked by planting.
+  const bench = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH * 0.6));
+  if (bench) return { kind: "sit", seat: bench, label: "Sit on the bench" };
+  const bed = st.inside ? null : nearestBed(watering.index, x, z, Math.min(bd, WATER_REACH), watering.now);
+  if (bed) return { kind: "water", bed, label: "Water the flowers" };
   const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
   if (seat) return { kind: "sit", seat, label: "Sit on the bench" };
   return best;
@@ -137,6 +146,14 @@ export function interact() {
     if (startFeed(t.id, t.food, feeding.now, Math.atan2(x - t.x, z - t.z), { x: t.x, z: t.z, size: t.size })) {
       walkState.facing = Math.atan2(t.x - x, t.z - z);
       playMunch();
+    }
+  }
+  else if (t.kind === "water") {
+    const { x, z } = walkState;
+    if (startWatering(t.bed, watering.now, x, z)) {
+      walkState.facing = Math.atan2(t.bed.x - x, t.bed.z - z);
+      walkState.vx = walkState.vz = 0;
+      playPour();
     }
   }
   else leaveBuilding();

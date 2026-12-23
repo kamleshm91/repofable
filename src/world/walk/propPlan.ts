@@ -1,10 +1,11 @@
 import { hash32 } from "@/lib/layout/random";
 import { boxOnStreet, RING_WIDTH, ringRoad, streetIndex, townStreets } from "../streetNetwork";
-import { planMarket } from "../marketPlan";
+import { planMarket, planMarkets, type MarketPlan } from "../marketPlan";
 import type { LayoutModel } from "@/types";
 import { PROP_ASSETS } from "../assets";
 import { PALETTE } from "../palette";
 import { planDecor, plazaRadius, type DecorItem } from "../decor";
+import { inSquareField } from "../plazaShape";
 import { PADDOCK, obstacleIndex, paddockToWorld, planMeadows, type Meadow } from "../life";
 import { isOnIsland, type IslandPlan } from "../island";
 import { indexFootprints, pushOut, type Footprint } from "../stream/collision";
@@ -252,7 +253,7 @@ function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: n
       if (shift === undefined) continue;
       const x = cx + dx * shift + -dz * sd * verge;
       const z = cz + dz * shift + dx * sd * verge;
-      if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r) continue;
+      if (plaza && inSquareField({ lots: layout.lots, landmarks: landmarks! }, x, z, 1.5)) continue;
       if (onLot(x, z) || onOtherRoad(x, z, road.id) || tooClose(x, z, asset === "lamp" ? 0.8 * spacing : 1.4 * scale)) continue;
       // Faces the street: the model's front is +Z.
       const rotationY = Math.atan2(cx + dx * shift - x, cz + dz * shift - z);
@@ -530,26 +531,67 @@ export function walkDecor(layout: LayoutModel, budget: number): ReturnType<typeo
   const m = planMarket(layout);
   const inCircle = circleKeepOut(planTurningCircles(layout));
   const onWalk = onDoorPath(layout);
-  return planDecor(layout, budget).filter(
+  const kept = planDecor(layout, budget).filter(
     (i) =>
       i.piece !== "stall" &&
-      !(m && i.piece === "lamp" && Math.hypot(i.x - m.x, i.z - m.z) < m.radius + 1) &&
+      // The market plans its own field (D-108): of the town's decor only its fountain stands there.
+      !(m && i.piece !== "fountain" && inSquareField(layout, i.x, i.z, 1)) &&
       !inCircle(i.x, i.z, 1.2 * Math.max(i.scale[0], i.scale[2], 1)) &&
       // A green is planted as a park of its own (planGreenProps).
       !inGreen(layout, i.x, i.z, Math.max(i.scale[0], i.scale[2], 1)) &&
       !onWalk(i.x, i.z, 0.6 * Math.max(i.scale[0], i.scale[2], 1)),
   );
+  // Each neighbourhood square (D-111) has a fountain of its own in its round, sized like the market's.
+  if (budget <= 0) return kept;
+  const more = planMarkets(layout)
+    .slice(1)
+    .map((p) => ({ piece: "fountain" as const, x: p.x, z: p.z, rotationY: 0, scale: [p.fountainR * 2, p.fountainR * 2 * 0.55, p.fountainR * 2] as [number, number, number], color: WHITE }));
+  return [...kept, ...more];
 }
 
-/** The market's benches (facing the fountain) and aisle lamps, as props from the shared kit. */
+/**
+ * The market's furniture and planting as props from the shared kit (D-108): benches, lamps, the trees and flowers of its raised beds,
+ * and the trees, shrubs and flower beds of its verge.
+ */
 export function marketProps(layout: LayoutModel): PropItem[] {
-  const m = planMarket(layout);
-  if (!m) return [];
+  return planMarkets(layout).flatMap((m, n) => squareProps(m, n === 0 ? "market" : `market${n}`));
+}
+
+function squareProps(m: MarketPlan, tag: string): PropItem[] {
   const lampScale = (3.2 * 1.6) / size("lamp").height;
-  return [
+  const foliage = (seed: string) => PALETTE.foliage[hash32(seed) % PALETTE.foliage.length];
+  const tree = (x: number, z: number, seed: string, canopy: number): PropItem => {
+    const asset = pick(["tree-oak-a", "tree-oak-b", "tree-oak-c"], seed);
+    return { asset, x, z, rotationY: (hash32(seed) % 628) / 100, scale: canopy / size(asset).width, wall: foliage(seed), roof: WHITE, accent: WHITE };
+  };
+  const flowers = (x: number, z: number, seed: string, toward: number): PropItem => ({ asset: "flowers-a", x, z, rotationY: toward, scale: PLAYER_SCALE, wall: WHITE, roof: WHITE, accent: ACCENTS[hash32(seed) % ACCENTS.length] });
+  const out: PropItem[] = [
     ...m.benches.map((b) => ({ asset: "bench", x: b.x, z: b.z, rotationY: b.rotationY, scale: PLAYER_SCALE, wall: WHITE, roof: WHITE, accent: WHITE })),
     ...m.lamps.map((l) => ({ asset: "lamp", x: l.x, z: l.z, rotationY: 0, scale: lampScale, wall: WHITE, roof: WHITE, accent: WHITE })),
   ];
+  m.islands.forEach((b, i) => {
+    const seed = `${tag}:bed:${i}`;
+    const toward = Math.atan2(m.x - b.x, m.z - b.z);
+    if (b.kind === "tree") out.push(tree(b.x, b.z, seed, Math.min(7, b.r * 1.7)));
+    if (b.kind === "sculpture") return;
+    // Flowers round the bed's edge (all of a flower bed, a ring under a tree).
+    const ring = b.kind === "tree" ? b.r - 0.7 : b.r * 0.55;
+    const n = Math.max(3, Math.round((2 * Math.PI * ring) / 2.6));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + i;
+      out.push(flowers(b.x + Math.cos(a) * ring, b.z + Math.sin(a) * ring, `${seed}:${k % 2}`, a));
+    }
+    if (b.kind === "flowers") out.push(flowers(b.x, b.z, `${seed}:mid`, toward));
+  });
+  m.verge.forEach((v, i) => {
+    const seed = `${tag}:verge:${i}`;
+    if (v.kind === "tree") out.push(tree(v.x, v.z, seed, 5.6 + (hash32(seed) % 3) * 0.5));
+    else if (v.kind === "bush") {
+      const asset = pick(["bush-a", "bush-b"], seed);
+      out.push({ asset, x: v.x, z: v.z, rotationY: (hash32(seed) % 628) / 100, scale: 2.2 / size(asset).width, wall: foliage(seed), roof: WHITE, accent: WHITE });
+    } else out.push(flowers(v.x, v.z, seed, Math.atan2(m.x - v.x, m.z - v.z)));
+  });
+  return out;
 }
 
 /** The greens of a town's courts (D-102). */
@@ -665,7 +707,7 @@ function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[
     // A garden walk (D-103) stays open: a canopy may lean over it, a trunk or shrub may not stand on it.
     if (onWalk(it.x, it.z, r * 0.6)) return false;
     if (Math.abs(it.x) > halfW || Math.abs(it.z) > halfD) return false;
-    if (plaza && Math.hypot(it.x - square!.x, it.z - square!.z) < plaza + r) return false;
+    if (plaza && inSquareField(layout, it.x, it.z, r + 1)) return false;
     // Walls: the canopy may overhang a roof edge a little, a trunk may not touch the wall.
     if (houseWorld.near(it.x, it.z, r * 0.7 + 1.2).some((f) => pushOut(f, it.x, it.z, r * 0.7 + 1.2) !== null)) return false;
     if (streets(it.x, it.z) || props(it.x, it.z, r * 0.8)) return false;

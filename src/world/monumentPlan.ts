@@ -1,6 +1,6 @@
 import { hash32 } from "@/lib/layout/random";
 import type { LayoutModel } from "@/types";
-import { planMarket } from "./marketPlan";
+import { inMarket, planMarket } from "./marketPlan";
 import { planJunctions, signalPoles, type TownJunction } from "./junctionPlan";
 import { townStreets } from "./streetNetwork";
 import { allProps, meadowsFor, propKeepOut } from "./walk/propPlan";
@@ -115,7 +115,7 @@ function build(layout: LayoutModel, budget: number): Monument[] {
       })) continue;
       if (poles.some((p) => Math.hypot(p.x - x, p.z - z) < MONUMENT_R + 1.2)) continue;
       if (props(x, z, MONUMENT_R + 0.4)) continue;
-      if (market && Math.hypot(x - market.x, z - market.z) < market.radius + MONUMENT_R + 3) continue;
+      if (market && inMarket(layout, x, z, MONUMENT_R + 3)) continue;
       if (meadows.some((m) => Math.hypot(x - m.x, z - m.z) < 18)) continue;
       if (out.some((m) => Math.hypot(m.x - x, m.z - z) < apart)) continue;
       out.push({ id: `${j.id}#monument`, folderId, label: d.label, kind: kindFor(d.label, seed), x, z, rotationY: Math.atan2(j.x - x, j.z - z), color: ACCENTS[(seed >>> 3) % ACCENTS.length] });

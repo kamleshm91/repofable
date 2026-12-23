@@ -147,7 +147,7 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
       if (cx !== v.cx || cz !== v.cz) v = view.current = { ...v, cx, cz };
       dirty.current = false;
       last = t;
-      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois, doorPaths };
+      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, squares: mapInfo.squares, pois: mapInfo.pois, doorPaths };
       // The ground (thousands of houses in a big town) is drawn once per view into its own canvas; each tick copies it.
       const key = `${v.cx},${v.cz},${v.s},${v.w},${v.h},${mapInfo.version}`;
       if (key !== baseKey) {

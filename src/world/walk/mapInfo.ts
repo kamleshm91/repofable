@@ -12,7 +12,9 @@ export const mapInfo = {
   /** The island's rounded rectangle (centred on the origin), drawn as the land. */
   island: null as { width: number; depth: number; radius: number } | null,
   /** The market square's paving. */
-  market: null as { x: number; z: number; r: number } | null,
+  market: null as { x: number; z: number; r: number; outline?: ReadonlyArray<{ x: number; z: number }> } | null,
+  /** The neighbourhood squares' paving (D-111). */
+  squares: [] as ReadonlyArray<{ x: number; z: number; r: number; outline?: ReadonlyArray<{ x: number; z: number }> }>,
   /** Bumped on every write so a map knows to redraw its static layer. */
   version: 0,
 };

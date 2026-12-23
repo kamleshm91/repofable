@@ -8,6 +8,7 @@ import { SYMBOL_KIND_LABEL, findSymbol, flattenSymbols, githubFileUrl, isLineInR
 import { useWorldStore } from "@/store/world";
 import type { RepoModel, SymbolNode } from "@/types";
 import { fileOf } from "@/world/navigation";
+import { BookReader } from "./BookReader";
 import { describeEntry, formatBytes, languageLabel, type TownEntry } from "@/world/townIndex";
 
 /** Beyond this the page would crawl; the rest is one click away on GitHub. */
@@ -17,7 +18,10 @@ export function CodePanel({ repo, entries }: { repo: RepoModel; entries: Map<str
   const focus = useWorldStore((s) => s.focus);
   const fileId = fileOf(focus);
   const entry = fileId ? entries.get(fileId) : undefined;
+  const walking = useWorldStore((s) => s.walk.mode);
   if (!entry) return null;
+  // Walking the town, a file opens as a book, full screen (D-109); the explorer keeps the panel beside the 3D view.
+  if (walking && entry.kind === "file") return <BookReader key={entry.id} repo={repo} entry={entry} />;
   // Keyed by file, so opening another building starts with fresh state.
   return <PanelShell key={entry.id} repo={repo} entry={entry} />;
 }
@@ -29,7 +33,7 @@ function PanelShell({ repo, entry }: { repo: RepoModel; entry: TownEntry }) {
     <aside
       aria-label={`Source of ${entry.name}`}
       data-testid="code-panel"
-      className="fixed inset-0 z-30 flex flex-col bg-white shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:w-[min(540px,48vw)]"
+      className="fixed inset-0 z-30 flex flex-col bg-white text-slate-900 shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:w-[min(540px,48vw)]"
     >
       <header className="flex items-start gap-3 border-b border-slate-200 px-4 py-3">
         <div className="min-w-0 flex-1">
@@ -199,7 +203,7 @@ function CodeView({ entry, content, range }: { entry: TownEntry; content: string
   const shown = lines.length > MAX_RENDER_LINES ? lines.slice(0, MAX_RENDER_LINES) : lines;
   const gutter = String(shown.length).length;
   return (
-    <div ref={scroller} data-testid="code" className="relative min-h-0 flex-1 overflow-auto bg-slate-50 font-mono text-xs leading-5">
+    <div ref={scroller} data-testid="code" className="relative min-h-0 flex-1 overflow-auto bg-slate-50 font-mono text-xs leading-5 text-[#24292e]">
       <div className="min-w-max py-2">
         {shown.map((tokens, i) => {
           const n = i + 1;

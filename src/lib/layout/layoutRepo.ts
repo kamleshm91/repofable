@@ -70,8 +70,8 @@ interface Block {
 interface HNode {
   id: string;
   block: Block;
-  /** The market square's own field (D-098): a leaf with no lots and no streets of its own, this wide (streets either side included). */
-  market?: { side: number };
+  /** A square's own field (D-098, D-111): a leaf with no lots and no streets of its own, this wide (streets either side included). */
+  market?: { side: number; spec: SquareSpec };
   /** Set on leaves only: the area requested for the folder's lots (base estimate times boost). */
   value?: number;
   base?: number;
@@ -120,25 +120,45 @@ function buildBlock(folder: FolderNode, entryId: string | null): Block {
 export const marketRadiusFor = (files: number): number => Math.min(22, Math.round((9 + 0.5 * Math.sqrt(files)) * 2) / 2);
 export const MARKET_MARGIN = 2.5;
 /** The field's side before the streets round it are taken off (half a street of its host's on each side). */
-const marketSide = (files: number, depth: number) => 2 * (marketRadiusFor(files) + MARKET_MARGIN) + streetWidth(depth);
-const marketField = (files: number, depth: number) => marketSide(files, depth) ** 2;
+const marketSide = (radius: number, depth: number) => 2 * (radius + MARKET_MARGIN) + streetWidth(depth);
+const marketField = (radius: number, depth: number) => marketSide(radius, depth) ** 2;
 /** The market goes down into the folder at the town's centre while that folder's block is at least this many fields big. */
 const HOST_ROOM = 8;
 
+/**
+ * How many squares a town has (D-111): a hamlet or a small town has its market square; a bigger town also has neighbourhood squares,
+ * one more for each 400 files past 150, up to three more.
+ */
+export const squareCountFor = (files: number): number => (files < 150 ? 1 : 1 + Math.min(3, Math.floor((files - 150) / 400) + 1));
+/** A neighbourhood square's radius: smaller than the market's, but still room for stalls along its sides and benches round a fountain. */
+export const neighbourhoodRadiusFor = (files: number): number => Math.max(12, Math.min(16, Math.round(marketRadiusFor(files) * 0.75 * 2) / 2));
+/** A neighbourhood square goes in a folder whose block is at least this many of its fields big, so it does not crowd the houses out. */
+const NEIGHBOURHOOD_ROOM = 5;
+
+/** One square to lay out: the folder whose block holds its field, its radius, and whether it is the town's market square. */
+interface SquareSpec {
+  host: string;
+  /** The host folder's path, for the square's id. */
+  path: string;
+  radius: number;
+  main: boolean;
+}
+
 const countItems = (b: Block): number => b.items.length + b.children.reduce((s, c) => s + countItems(c), 0);
 
-/** `market`: the folder whose block holds the market's field, the town's file count and that folder's depth in the tree. */
-function buildHierarchy(block: Block, market: { host: string; files: number } | null, depth = 0): HNode {
+/** `squares`: the squares to lay out, each in its host folder's block (one square to a folder). */
+function buildHierarchy(block: Block, squares: readonly SquareSpec[], depth = 0): HNode {
   const kids: HNode[] = [];
   // The square sits in a field of its own among the host's sub-blocks, like a neighbourhood: streets run round it, never through it.
-  if (market && market.host === block.folder.id) {
-    const area = marketField(market.files, depth);
-    kids.push({ id: `${block.folder.id}#market`, block, value: area, base: area, market: { side: marketSide(market.files, depth) } });
+  const spec = squares.find((q) => q.host === block.folder.id);
+  if (spec) {
+    const area = marketField(spec.radius, depth);
+    kids.push({ id: `${block.folder.id}#market`, block, value: area, base: area, market: { side: marketSide(spec.radius, depth), spec } });
   }
   if (block.items.length > 0) {
     kids.push({ id: `${block.folder.id}#lots`, block, value: block.itemsNeed, base: block.itemsNeed });
   }
-  for (const child of block.children) kids.push(buildHierarchy(child, market, depth + 1));
+  for (const child of block.children) kids.push(buildHierarchy(child, squares, depth + 1));
   return { id: block.folder.id, block, children: kids };
 }
 
@@ -153,10 +173,14 @@ const byValueThenId = <T extends { value?: number; data: { id: string } }>(a: T,
  * beside the field and the rest of the block), biggest first to the one furthest below its share of the area, and each is squarified.
  * Of the two ways to cut the L (strip across or strip down), the one that squeezes the children less is kept.
  */
-const townTile = (cx: number, cz: number) => (node: HierarchyRectangularNode<HNode>, x0: number, y0: number, x1: number, y1: number): void => {
+const townTile = (tx: number, tz: number) => (node: HierarchyRectangularNode<HNode>, x0: number, y0: number, x1: number, y1: number): void => {
   const kids = node.children ?? [];
   const field = kids.find((k) => k.data.market);
   if (!field) return treemapSquarify(node, x0, y0, x1, y1);
+  // The market square leans towards the town's centre; a neighbourhood square towards the middle of its own neighbourhood (D-111).
+  const main = field.data.market?.spec.main ?? true;
+  const cx = main ? tx : (x0 + x1) / 2;
+  const cz = main ? tz : (y0 + y1) / 2;
   const rest = kids.filter((k) => k !== field);
   const w = x1 - x0;
   const h = y1 - y0;
@@ -221,13 +245,15 @@ const townTile = (cx: number, cz: number) => (node: HierarchyRectangularNode<HNo
           ],
           pf,
         );
-        candidates.push({ ...c, cost: c.cost - 0.1 });
+        // A neighbourhood square (D-111) all the more: the blocks round it each face one of its streets.
+        candidates.push({ ...c, cost: c.cost - (main ? 0.1 : 0.3) });
       }
     }
   }
   // The sandwich: the field in a middle column (or row) with a region either side; the rest of the middle column is lawn. Slid along
   // the town to balance the two sides. The natural plan for a town of two or three blocks.
-  for (const along of ["x", "y"] as const) {
+  // Not for a neighbourhood square (D-111): its folder's own houses would face the lawn beside it, not a street.
+  for (const along of main ? (["x", "y"] as const) : []) {
     const span = along === "x" ? w : h;
     if (span < side * 1.6) continue;
     const STEPS = 12;
@@ -272,8 +298,19 @@ interface Town {
   lanes: RoadSegment[];
   /** The courts' greens (D-102), in the town's frame. */
   greens: Landmark[];
-  /** The market's field. */
-  market: { x: number; z: number; radius: number };
+  /** The squares' fields, the market square first. */
+  markets: PlacedSquare[];
+}
+
+interface PlacedSquare {
+  host: string;
+  path: string;
+  main: boolean;
+  x: number;
+  z: number;
+  radius: number;
+  width: number;
+  length: number;
 }
 
 /**
@@ -286,38 +323,72 @@ interface Town {
  * covers the town's centre, while that block is still HOST_ROOM fields big. The market then sits in the heart of the town, in a field
  * of its own among blocks of about its size.
  */
-function marketHost(rootBlock: Block, aspect: number): { host: string; files: number } {
+function marketHost(rootBlock: Block, aspect: number): SquareSpec[] {
   const files = countItems(rootBlock);
-  const area = rootBlock.need + marketField(files, 0);
+  const radius = marketRadiusFor(files);
+  const count = squareCountFor(files);
+  const small = neighbourhoodRadiusFor(files);
+  const area = rootBlock.need + marketField(radius, 0) + (count - 1) * marketField(small, 1);
   const width = Math.sqrt(area * aspect);
   const depth = area / width;
-  const rough = runTownTreemap(buildHierarchy(rootBlock, null), width, depth);
+  const rough = runTownTreemap(buildHierarchy(rootBlock, []), width, depth);
   let host: Placed = rough;
   for (;;) {
     const inside = (host.children ?? []).find((c) => c.children && c.x0 <= width / 2 && width / 2 <= c.x1 && c.y0 <= depth / 2 && depth / 2 <= c.y1);
-    if (!inside || (inside.x1 - inside.x0) * (inside.y1 - inside.y0) < HOST_ROOM * marketField(files, inside.depth)) break;
+    if (!inside || (inside.x1 - inside.x0) * (inside.y1 - inside.y0) < HOST_ROOM * marketField(radius, inside.depth)) break;
     host = inside;
   }
-  return { host: host.data.block.folder.id, files };
+  const squares: SquareSpec[] = [{ host: host.data.block.folder.id, path: host.data.block.folder.path, radius, main: true }];
+  if (count === 1) return squares;
+  // Neighbourhood squares (D-111): in folders roomy enough for one, as far from the squares already placed as can be, so each part of a
+  // big town has a square of its own. A folder holds at most one square; ties go to the folder's path, so the choice is stable.
+  const centre = (n: Placed) => ({ x: (n.x0 + n.x1) / 2, z: (n.y0 + n.y1) / 2 });
+  const placed = [centre(host)];
+  const used = new Set([squares[0].host]);
+  const minGap = Math.hypot(width, depth) * 0.22;
+  const pool = rough.descendants().filter((n) => n.depth > 0 && n.children && (n.x1 - n.x0) * (n.y1 - n.y0) >= NEIGHBOURHOOD_ROOM * marketField(small, n.depth) && Math.min(n.x1 - n.x0, n.y1 - n.y0) >= marketSide(small, n.depth) * 1.7);
+  while (squares.length < count) {
+    let best: Placed | null = null;
+    let bestGap = 0;
+    for (const n of pool) {
+      const id = n.data.block.folder.id;
+      if (used.has(id)) continue;
+      const c = centre(n);
+      const gap = Math.min(...placed.map((p) => Math.hypot(p.x - c.x, p.z - c.z)));
+      if (gap < minGap) continue;
+      // Among folders far enough apart, the one nearest the top of the tree (a real neighbourhood, not a test fixture deep inside
+      // one), then the furthest from the squares already placed, then by path.
+      const better = !best || n.depth < best.depth || (n.depth === best.depth && (gap > bestGap + 1e-9 || (Math.abs(gap - bestGap) <= 1e-9 && compareStrings(id, best.data.block.folder.id) < 0)));
+      if (better) {
+        best = n;
+        bestGap = gap;
+      }
+    }
+    if (!best) break;
+    used.add(best.data.block.folder.id);
+    placed.push(centre(best));
+    squares.push({ host: best.data.block.folder.id, path: best.data.block.folder.path, radius: small, main: false });
+  }
+  return squares;
 }
 
 function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town {
-  const market = marketHost(rootBlock, aspect);
-  const hRoot = buildHierarchy(rootBlock, market);
+  const specs = marketHost(rootBlock, aspect);
+  const hRoot = buildHierarchy(rootBlock, specs);
   const leaves: HNode[] = [];
   const collect = (n: HNode) => (n.children ? n.children.forEach(collect) : leaves.push(n));
   collect(hRoot);
 
   const boost = new Map<string, number>();
   // The market's field comes out of the town's area: the folders keep the room they need.
-  let area = rootBlock.need + marketField(market.files, 0);
+  let area = rootBlock.need + specs.reduce((t, q) => t + marketField(q.radius, q.main ? 0 : 1), 0);
   let town: Town | null = null;
-  // The field's share of the town: corrected each pass so the field stays the square's size however much the town grows.
-  let fieldScale = 1;
-  const wantSide = 2 * (marketRadiusFor(market.files) + MARKET_MARGIN);
+  // Each field's share of the town: corrected each pass so the field stays its square's size however much the town grows.
+  const fieldScale = new Map(specs.map((q) => [q.host, 1]));
+  const wantSide = (q: SquareSpec) => 2 * (q.radius + MARKET_MARGIN);
   /** One layout at this area with the current boosts and field share. */
   const attempt = (area: number) => {
-    for (const leaf of leaves) leaf.value = (leaf.base ?? 0) * (leaf.market ? fieldScale : (boost.get(leaf.id) ?? 1));
+    for (const leaf of leaves) leaf.value = (leaf.base ?? 0) * (leaf.market ? (fieldScale.get(leaf.market.spec.host) ?? 1) : (boost.get(leaf.id) ?? 1));
     const width = Math.sqrt(area * aspect);
     const depth = area / width;
     const root = runTownTreemap(hRoot, width, depth);
@@ -327,25 +398,30 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
     const greens: Landmark[] = [];
     const shrink: number[] = [];
     const starved = new Set<string>();
-    let square = { x: 0, z: 0, radius: 0 };
-    let fieldSide = wantSide;
+    const squares: PlacedSquare[] = [];
+    const fieldSides = new Map<string, number>();
     for (const leaf of root.leaves()) {
-      if (leaf.data.market) {
+      const spec = leaf.data.market?.spec;
+      if (spec) {
         // The circle fits the field's shorter side; the field's size is corrected by its area, which follows its share smoothly.
         const side = Math.min(leaf.x1 - leaf.x0, leaf.y1 - leaf.y0);
-        fieldSide = Math.sqrt((leaf.x1 - leaf.x0) * (leaf.y1 - leaf.y0));
+        fieldSides.set(spec.host, Math.sqrt((leaf.x1 - leaf.x0) * (leaf.y1 - leaf.y0)));
         // The leaf is already inside its streets (d3 took half a street off each side).
-        square = { x: round3((leaf.x0 + leaf.x1) / 2 - frame.offsetX), z: round3((leaf.y0 + leaf.y1) / 2 - frame.offsetZ), radius: Math.min(marketRadiusFor(market.files), Math.floor((side / 2 - MARKET_MARGIN) * 2) / 2) };
+        squares.push({ host: spec.host, path: spec.path, main: spec.main, x: round3((leaf.x0 + leaf.x1) / 2 - frame.offsetX), z: round3((leaf.y0 + leaf.y1) / 2 - frame.offsetZ), radius: Math.min(spec.radius, Math.floor((side / 2 - MARKET_MARGIN) * 2) / 2), width: round3(leaf.x1 - leaf.x0), length: round3(leaf.y1 - leaf.y0) });
         continue;
       }
       placeLots(leaf, frame, entryId, lots, lanes, greens, shrink, starved);
     }
     shrink.sort((p, q) => p - q);
     const p5 = shrink[Math.floor(shrink.length * 0.05)] ?? 1;
-    const fieldOk = fieldSide >= wantSide && fieldSide <= wantSide * 1.25;
+    const fieldOk = specs.every((q) => {
+      const got = fieldSides.get(q.host) ?? 0;
+      return got >= wantSide(q) && got <= wantSide(q) * 1.25;
+    });
+    squares.sort((p, q) => (p.main === q.main ? compareStrings(p.host, q.host) : p.main ? -1 : 1));
     const thin = lots.filter((l) => Math.min(l.width, l.length) < MIN_FOOTPRINT_SIDE - 1e-6).length;
     const starvedLots = shrink.filter((v) => v < STARVED_BELOW).length;
-    return { town: { root, width, depth, frame, lots, lanes, greens, market: square } as Town, p5, starved, starvedLots, fieldSide, fieldOk, thin, ok: p5 >= FIT_TARGET && starved.size === 0 && fieldOk };
+    return { town: { root, width, depth, frame, lots, lanes, greens, markets: squares } as Town, p5, starved, starvedLots, fieldSides, fieldOk, thin, ok: p5 >= FIT_TARGET && starved.size === 0 && fieldOk };
   };
   let failed = 0;
   let thin = 0;
@@ -353,7 +429,7 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
     const r = attempt(area);
     town = r.town;
     thin = r.thin;
-    if (!r.fieldOk) fieldScale *= ((wantSide * 1.1) / Math.max(1, r.fieldSide)) ** 2;
+    if (!r.fieldOk) for (const q of specs) fieldScale.set(q.host, (fieldScale.get(q.host) ?? 1) * ((wantSide(q) * 1.1) / Math.max(1, r.fieldSides.get(q.host) ?? 1)) ** 2);
     if (r.ok) break;
     if (r.p5 < FIT_TARGET) {
       failed = area;
@@ -365,9 +441,9 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
   // the smallest that still fits, so the town is no bigger than it needs to be (D-098).
   for (let k = 0; k < 3 && failed > 0 && town; k++) {
     const mid = Math.sqrt(failed * area);
-    const keep = fieldScale;
+    const keep = new Map(fieldScale);
     const keepBoost = new Map(boost);
-    fieldScale *= area / mid;
+    for (const [k, v] of fieldScale) fieldScale.set(k, v * (area / mid));
     let r = attempt(mid);
     // The boosts were tuned at the bigger size: a few small blocks starve at this one. Give them their boost passes here too before
     // judging the size (D-102: a court's bigger blocks made this common enough to keep towns far bigger than they need be).
@@ -384,7 +460,7 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
       town = r.town;
     } else {
       failed = mid;
-      fieldScale = keep;
+      for (const [k, v] of keep) fieldScale.set(k, v);
       boost.clear();
       for (const [id, v] of keepBoost) boost.set(id, v);
     }
@@ -618,6 +694,75 @@ function streetsFor(node: Placed, frame: Frame, width: number, depth: number): R
     }));
 }
 
+/**
+ * The market's field is a block of its own (D-109): a street runs along every side of it. Streets are drawn round districts, and the
+ * field is a leaf beside its host's own houses, so a side facing them (or open lawn) had none, and the square shared its block with
+ * houses. Each stretch of the field's edge that no street already runs along gets one, in the gap the treemap left there, carried on
+ * to meet the street it ends at. Sides on the town's outer edge need none (the ring road runs there).
+ */
+function marketStreets(root: Placed, frame: Frame, roads: readonly RoadSegment[], width: number, depth: number): RoadSegment[] {
+  const out: RoadSegment[] = [];
+  // Square by square, each seeing the streets laid for the ones before, so two squares side by side share the street between them.
+  for (const leaf of root.leaves()) if (leaf.data.market && leaf.parent) out.push(...fieldStreets(leaf, frame, [...roads, ...out], width, depth));
+  return out;
+}
+
+function fieldStreets(leaf: Placed, frame: Frame, roads: readonly RoadSegment[], width: number, depth: number): RoadSegment[] {
+  if (!leaf.parent) return [];
+  const gap = streetWidth(leaf.parent.depth);
+  const eps = 1e-6;
+  const x0 = leaf.x0 - gap / 2;
+  const x1 = leaf.x1 + gap / 2;
+  const z0 = leaf.y0 - gap / 2;
+  const z1 = leaf.y1 + gap / 2;
+  const segDist = (px: number, pz: number, a: { x: number; z: number }, b: { x: number; z: number }) => {
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * ex + (pz - a.z) * ez) / (ex * ex + ez * ez || 1)));
+    return Math.hypot(px - a.x - ex * t, pz - a.z - ez * t);
+  };
+  // Is the point (in the treemap's frame) on a street already?
+  const covered = (x: number, z: number) =>
+    roads.some((r) => r.kind === "street" && r.points.some((p, i) => i > 0 && segDist(x - frame.offsetX, z - frame.offsetZ, r.points[i - 1], p) < r.width / 2 + 0.5));
+  const sides: Array<[string, number, number, number, number, boolean]> = [
+    ["north", x0, z0, x1, z0, z0 <= eps],
+    ["south", x0, z1, x1, z1, z1 >= depth - eps],
+    ["west", x0, z0, x0, z1, x0 <= eps],
+    ["east", x1, z0, x1, z1, x1 >= width - eps],
+  ];
+  const out: RoadSegment[] = [];
+  for (const [side, ax, az, bx, bz, edge] of sides) {
+    if (edge) continue;
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.ceil(len);
+    const free: Array<[number, number]> = [];
+    for (let k = 0; k <= n; k++) {
+      const t = (k / n) * len;
+      if (covered(ax + ((bx - ax) * t) / len, az + ((bz - az) * t) / len)) continue;
+      const last = free[free.length - 1];
+      if (last && t - last[1] <= len / n + 1e-9) last[1] = t;
+      else free.push([t, t]);
+    }
+    free
+      .filter(([a, b]) => b - a > 1)
+      .forEach(([a, b], k) => {
+        // On into the street each end meets (or to the corner, where the next side's own new street starts).
+        const from = a <= eps ? 0 : Math.max(0, a - gap / 2 - 0.5);
+        const to = b >= len - 1 - eps ? len : Math.min(len, b + gap / 2 + 0.5);
+        out.push({
+          id: `${leaf.data.id}-street-${side}${k ? `-${k}` : ""}`,
+          kind: "street",
+          points: [
+            { x: round3(ax + ((bx - ax) * from) / len - frame.offsetX), z: round3(az + ((bz - az) * from) / len - frame.offsetZ) },
+            { x: round3(ax + ((bx - ax) * to) / len - frame.offsetX), z: round3(az + ((bz - az) * to) / len - frame.offsetZ) },
+          ],
+          width: gap,
+        });
+      });
+  }
+  return out;
+}
+
 function emptyTown(repo: RepoModel): LayoutModel {
   const { width, depth } = EMPTY_TOWN;
   const root = repo.root;
@@ -645,7 +790,7 @@ export function layoutRepo(repo: RepoModel, options: LayoutOptions = {}): Layout
   const rootBlock = buildBlock(repo.root, entry?.id ?? null);
   if (rootBlock.items.length === 0 && rootBlock.children.length === 0) return emptyTown(repo);
 
-  const { root, width, depth, frame, lots, lanes, greens, market } = layTown(rootBlock, options.aspect ?? 4 / 3, entry?.id ?? null);
+  const { root, width, depth, frame, lots, lanes, greens, markets } = layTown(rootBlock, options.aspect ?? 4 / 3, entry?.id ?? null);
 
   const districts: DistrictLayout[] = [];
   const roads = new Map<string, RoadSegment>();
@@ -661,14 +806,26 @@ export function layoutRepo(repo: RepoModel, options: LayoutOptions = {}): Layout
   });
 
   for (const lane of lanes) roads.set(JSON.stringify(lane.points), lane);
+  for (const street of marketStreets(root, frame, [...roads.values()], width, depth)) roads.set(JSON.stringify(street.points), street);
   lots.sort((a, b) => compareStrings(a.fileId, b.fileId));
-  const landmarks: Landmark[] = [{ id: `${repo.id}:square`, kind: "square", x: market.x, z: market.z, radius: market.radius }];
+  // The market square first (consumers that want "the" square take the first), then the neighbourhood squares, named by their folder.
+  const landmarks: Landmark[] = markets.map((m) => ({
+    id: m.main ? `${repo.id}:square` : `${repo.id}:square:${m.path}`,
+    kind: "square" as const,
+    x: m.x,
+    z: m.z,
+    radius: m.radius,
+    ...(m.width > 0 ? { width: m.width, length: m.length } : {}),
+    ...(m.main ? {} : { refId: m.host }),
+  }));
   const hall = entry && lots.find((l) => l.fileId === entry.id);
   if (entry && hall) landmarks.push({ id: `${repo.id}:town_hall`, kind: "town_hall", x: hall.x, z: hall.z, refId: entry.id });
   landmarks.push(...[...greens].sort((a, b) => compareStrings(a.id, b.id)));
   rollColors(lots, districts);
-  landmarks[0].x = round3(landmarks[0].x);
-  landmarks[0].z = round3(landmarks[0].z);
+  for (const m of landmarks) {
+    m.x = round3(m.x);
+    m.z = round3(m.z);
+  }
 
   return {
     schemaVersion: 1,

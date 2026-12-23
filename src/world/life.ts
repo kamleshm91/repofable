@@ -1,8 +1,9 @@
 import { hash32, mulberry32 } from "@/lib/layout";
 import { townStreets } from "./streetNetwork";
-import { planMarket } from "./marketPlan";
+import { planMarket, planMarkets } from "./marketPlan";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
+import { inSquareField } from "./plazaShape";
 import { buildRoadGraph, nearestOnGraph, shortestRoute, walkGraph, type RoadGraph } from "./roadGraph";
 import { planJunctions, ZEBRA_DEPTH, ZEBRA_REACH } from "./junctionPlan";
 import { roadProfile } from "@/lib/vehicles/profile";
@@ -170,8 +171,22 @@ function plazaRing(layout: Walkable): Point[] {
   // The market's aisle, between the counters and the seating round the fountain (a full layout has a market plan).
   const full = layout as Partial<LayoutModel>;
   const market = full.districts && full.roads && full.bounds && full.lots ? planMarket(layout as LayoutModel) : null;
-  const r = market && market.stalls.length ? market.aisleR : Math.max(2.5, plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) * 0.46);
+  // The aisle loop in front of the counters, following the square's own shape (D-108).
+  if (market && market.stalls.length) return [...market.aisle, market.aisle[0]];
+  const r = Math.max(2.5, plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) * 0.46);
   return Array.from({ length: 17 }, (_, i) => ({ x: square.x + Math.cos((i / 16) * Math.PI * 2) * r, z: square.z + Math.sin((i / 16) * Math.PI * 2) * r }));
+}
+
+/** The strolling loop of every square with stalls (D-111): the market square's first, then the neighbourhood squares'. */
+function plazaRings(layout: Walkable): Point[][] {
+  const main = plazaRing(layout);
+  const full = layout as Partial<LayoutModel>;
+  if (!main.length || !(full.districts && full.roads && full.bounds && full.lots)) return main.length ? [main] : [];
+  const more = planMarkets(layout as LayoutModel)
+    .slice(1)
+    .filter((m) => m.stalls.length && m.aisle.length > 2)
+    .map((m) => [...m.aisle, m.aisle[0]]);
+  return [main, ...more];
 }
 
 /** Creatures walking the town's streets (and the square), at most `count`. Streets are the layout's own road segments. */
@@ -179,10 +194,10 @@ export function planAnimals(layout: Walkable, count: number, opts: { roam?: bool
   if (count <= 0) return [];
   // Free roaming needs the town's extent; without it (or in a bare test layout) animals keep to the streets.
   const sq0 = layout.landmarks.find((l) => l.kind === "square");
-  const plazaR = sq0 ? plazaRadius({ lots: layout.lots ?? [], landmarks: layout.landmarks }) + 2 : 0;
   const base = opts.roam && layout.bounds ? obstacleIndex(layout) : null;
-  // Animals keep out of the market square (it is for people).
-  const blocked = base ? (x: number, z: number) => base(x, z) || (!!sq0 && Math.hypot(x - sq0.x, z - sq0.z) < plazaR) : null;
+  // Animals keep out of the market square (it is for people): its whole field (D-108).
+  const lots = layout.lots ?? [];
+  const blocked = base ? (x: number, z: number) => base(x, z) || (!!sq0 && inSquareField({ lots, landmarks: layout.landmarks }, x, z, 2)) : null;
   const roam = blocked && layout.bounds ? { blocked, halfW: layout.bounds.width / 2 - 6, halfD: layout.bounds.depth / 2 - 6 } : null;
   const square = layout.landmarks.find((l) => l.kind === "square") ?? null;
   const paths: Point[][] = layout.roads.map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
@@ -280,10 +295,12 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
           .flatMap((j) => j.arms.map((arm) => ({ x: j.x + arm.ux * arm.zebra, z: j.z + arm.uz * arm.zebra, ux: arm.ux, uz: arm.uz, half: ZEBRA_DEPTH / 2 + ZEBRA_REACH, across: roadProfile(arm.width).carriage / 2, group: arm.group, offset: j.offset })))
       : [];
   const graph = buildRoadGraph(townStreets(layout));
-  const ring = plazaRing(layout);
+  const rings = plazaRings(layout);
+  const ring = rings[0] ?? [];
   if (graph.edges.length === 0 && ring.length === 0) return [];
   const out: Animal[] = [];
-  const onPlaza = ring.length ? (graph.edges.length ? Math.min(PLAZA_MAX, Math.floor(count / 8)) : count) : 0;
+  // Each neighbourhood square draws its own few strollers on top of the market square's share.
+  const onPlaza = ring.length ? (graph.edges.length ? Math.min(PLAZA_MAX * rings.length, Math.floor(count / 8)) : count) : 0;
   const onStreets = Math.max(1, count - onPlaza);
   let plazaUsed = 0;
   let street = 0;
@@ -296,9 +313,12 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
     const shirt = pick(SHIRTS);
     const look = { scale: 1.1, color: shirt, species: pick(FOLK), outfit: [shirt, pick(HATS), pick(TROUSERS)] as [string, string, string] };
     if (ring.length && plazaUsed < onPlaza && (i % 8 === 0 || graph.edges.length === 0)) {
+      // The market square takes every other stroller; the rest go round the neighbourhood squares in turn.
+      const which = rings.length > 1 && plazaUsed % 2 === 1 ? 1 + (((plazaUsed - 1) / 2) % (rings.length - 1)) : 0;
+      const loop = rings[which];
       plazaUsed++;
-      const { cumulative, length } = measure(ring);
-      out.push({ id, path: ring, cumulative, length, speed: 0.9 + rng() * 0.9, offset: rng() * length, lane: (rng() - 0.5) * 0.6, ...look });
+      const { cumulative, length } = measure(loop);
+      out.push({ id, path: loop, cumulative, length, speed: 0.9 + rng() * 0.9, offset: rng() * length, lane: (rng() - 0.5) * 0.6, ...look });
       continue;
     }
     if (trips.length && graph.edges.length && street % 3 === 1 && trip < trips.length) {

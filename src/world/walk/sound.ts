@@ -100,3 +100,34 @@ export function playMunch(): void {
   o.start(now + 1.4);
   o.stop(now + 1.75);
 }
+
+/** A soft patter of water from the can (filtered noise bursts over the pour), then a little chime as the flowers open. */
+export function playPour(): void {
+  if (!sound.enabled || !ctx || !noise) return;
+  const now = ctx.currentTime;
+  for (let k = 0; k < 12; k++) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.playbackRate.value = 0.7 + (k % 4) * 0.09;
+    const f = ctx.createBiquadFilter();
+    f.type = "highpass";
+    f.frequency.value = 2200;
+    const g = ctx.createGain();
+    g.gain.value = 0.035;
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start(now + 0.2 + k * 0.17);
+  }
+  [1046, 1318, 1568].forEach((hz, i) => {
+    const o = ctx!.createOscillator();
+    o.type = "sine";
+    const t = now + 2.3 + i * 0.09;
+    o.frequency.setValueAtTime(hz, t);
+    const g = ctx!.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.06, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(g).connect(ctx!.destination);
+    o.start(t);
+    o.stop(t + 0.55);
+  });
+}

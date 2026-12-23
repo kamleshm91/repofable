@@ -2,7 +2,7 @@ import type { LayoutModel } from "@/types";
 import { BOARD, planNameBoards } from "../addresses";
 import type { IslandPlan } from "../island";
 import { planJunctions, poleFootprints, poleKeepOut } from "../junctionPlan";
-import { marketFootprints, marketKeepOut, planMarket } from "../marketPlan";
+import { inMarket, marketFootprints, marketKeepOut, planMarkets } from "../marketPlan";
 import { monumentFootprints, monumentKeepOut, planMonuments } from "../monumentPlan";
 import { buildCollision, type Footprint } from "../stream/collision";
 import { circleKeepOut, planTurningCircles } from "../turningCircles";
@@ -26,7 +26,7 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
   const mill = glb && decor > 0 ? planWindmill(layout, island) : null;
   const extra: Footprint[] = decorFootprints(walkDecor(layout, decor));
   // The market: stalls, benches, planters and crates are solid; shoppers waiting at a counter too.
-  extra.push(...marketFootprints(planMarket(layout)));
+  for (const plan of planMarkets(layout)) extra.push(...marketFootprints(plan));
   const vendors = glb ? planVendors(layout, decor) : [];
   extra.push(...vendorFootprints(vendors));
   // Crossroads monuments are solid; so are the traffic-light poles, added after the routes are cut (they stand off the carriageway).
@@ -52,7 +52,8 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
   const inCircle = circleKeepOut(circles);
   // Garden walks (D-103) meet the footpath open: no parked cart, lay-by or name post stands across one.
   const onWalk = onDoorPath(layout);
-  const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inCircle(x, z, r) || onWalk(x, z, r), circles);
+  // The market keeps its whole field (D-108): no parked vehicle on its verge.
+  const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inMarket(layout, x, z, r + 0.5) || inCircle(x, z, r) || onWalk(x, z, r), circles);
   // Street name posts (D-097) stand at the corners, clear of everything above; like the light poles they are solid but off every route.
   // (And off the lay-bys and car parks.)
   const onPad = (x: number, z: number, r: number) =>
