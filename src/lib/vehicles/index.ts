@@ -10,3 +10,4 @@ export * from "./profile";
 export * from "./signals";
 
 export { joinStreets, joinedStreets, JOIN_REACH } from "./join";
+export * from "./bays";

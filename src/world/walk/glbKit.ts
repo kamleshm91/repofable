@@ -83,7 +83,7 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
           "#include <clipping_planes_fragment>\n{ vec3 ab = uPlayer - uCam; float t = dot(vCutPos - uCam, ab) / dot(ab, ab); if (t > -0.2 && t < 0.97 && length(vCutPos - (uCam + ab * t)) < uCutR) discard; }",
         );
     }
-    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") + (walker === true ? "attribute float aStill;\n" : "") +
+    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") + (walker ? "attribute float aStill;\n" : "") +
       shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying float vGlow;\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
         .replace(
@@ -100,7 +100,8 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
         float gq = uGait * 1.25 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
         float legQ = step(aSlot, 0.5) * step(position.y, 0.2);
         float sq = (position.x < 0.0 ? -1.0 : 1.0) * (position.z < -0.02 ? -1.0 : 1.0);
-        float aq = legQ * sin(gq) * 0.5 * sq;
+        // Standing still (an animal eating, D-106): no trot.
+        float aq = legQ * sin(gq) * 0.5 * sq * (1.0 - aStill);
         float dq = 0.2 - position.y;
         transformed.z = position.z + dq * sin(aq);
         transformed.y = 0.2 - dq * cos(aq);

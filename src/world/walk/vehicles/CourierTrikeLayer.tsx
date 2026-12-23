@@ -11,7 +11,7 @@ import { pushOut, type CollisionWorld } from "../../stream/collision";
 import { ride, type OwnedVehicle } from "../ride";
 import { PLAYER_SCALE, walkState } from "../state";
 import { buildCourierTrike, fillBasket } from "./courierTrike";
-import { buildRig, poseRig, WHEEL_MARKS, type Rig } from "./models";
+import { buildRig, COURIER_LOOK, poseRig, WHEEL_MARKS, type Rig } from "./models";
 
 const TRACKS = 480;
 const TRACK_LIFE = 9;
@@ -57,7 +57,8 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
     const key = `${v.id}:${parked ? "p" : "d"}`;
     let r = rigs.current.get(key);
     if (!r) {
-      r = buildRig(v.kind, v.colorway, parked);
+      // Ridden by the courier, so the rider wears the courier's clothes (not the stranger who drove it before, D-105).
+      r = buildRig(v.kind, v.colorway, parked, COURIER_LOOK);
       r.root.traverse((o) => {
         if ("castShadow" in o) o.castShadow = true;
       });

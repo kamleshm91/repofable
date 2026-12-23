@@ -78,7 +78,7 @@ function aim(fx: DepthOfFieldEffect, target: Vector3, scale: number) {
 
 /**
  * Depth of field that keeps the courier and the street round them sharp and softens the far hills and skyline, like a tilt-shift diorama.
- * Off inside buildings (everything is near) and softer in the aerial view.
+ * Off inside buildings (everything is near) and in first person, and softer in the aerial view.
  */
 export function WalkDepthOfField() {
   const fx = useRef<DepthOfFieldEffect>(null);
@@ -89,7 +89,9 @@ export function WalkDepthOfField() {
     const st = useWorldStore.getState().walk;
     target.set(walkState.x, 1.3 * 2.4, walkState.z);
     const ph = useWorldStore.getState().photo;
-    aim(e, target, ph.on ? ph.dof : st.inside ? 0 : st.aerial ? 1.2 : 2.4);
+    // First person: none (the focus would be the eye itself). Third person: light, since the closer camera (D-104) should read as a
+    // street at full size, not a tilt-shift miniature.
+    aim(e, target, ph.on ? ph.dof : st.inside || (st.view === "first" && !st.aerial) ? 0 : st.aerial ? 1.2 : 1.4);
   });
   return <DepthOfField ref={fx} focusDistance={20} focusRange={90} bokehScale={2.4} resolutionScale={0.5} />;
 }

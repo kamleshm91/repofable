@@ -7,7 +7,7 @@ import type { IslandPlan } from "../island";
 import { cameraClearance, resolveMove, type CollisionWorld } from "../stream/collision";
 import { Courier } from "./Courier";
 import { dustQueue } from "./Dust";
-import { MOUSE_SENS, PITCH_DEFAULT, clampPitch, clampZoom, rigHeights } from "./cameraRig";
+import { FOCUS_HEIGHT, FOV_AERIAL, FOV_FIRST, FOV_THIRD, MOUSE_SENS, PITCH_DEFAULT, SHOULDER, TPV_DIST, TPV_RIDE_DIST, TPV_RUN_DIST, clampLook, clampPitch, clampZoom, eyeRig, nextView, rigHeights, wheelView } from "./cameraRig";
 import { NO_INTENT, clickTarget, gamepadIntent, gamepadLook, mergeIntents, steerToTarget, touchInput, type Intent } from "./input";
 import { playBell, playCreak, playStep } from "./sound";
 import { autoDismount, rideSpecFor, stepRide } from "@/lib/vehicles";
@@ -27,12 +27,19 @@ const JUMP_HEIGHT = 0.9 * PLAYER_SCALE;
 /** Ground covered per footfall, for dust and sound. */
 const STRIDE = 0.55 * PLAYER_SCALE;
 
-/** Player: keyboard, gamepad, touch stick and click-to-walk; sliding collision; damped third-person camera that stops at walls. */
+/**
+ * Player: keyboard, gamepad, touch stick and click-to-walk; sliding collision; the walk camera (D-104): third person over the shoulder
+ * (damped, stops at walls), first person from the courier's eyes, or aerial. V cycles them; the wheel zooms and slides into first person.
+ */
 export function Player({ world, island }: { world: CollisionWorld; island: IslandPlan | null }) {
   const body = useRef<Group>(null);
   const keys = useRef(new Set<string>());
-  const camDist = useRef(7 * PLAYER_SCALE);
+  const camDist = useRef(TPV_DIST * PLAYER_SCALE);
   const pitch = useRef(PITCH_DEFAULT);
+  /** First-person look angle (+ up). */
+  const look = useRef(0);
+  /** Shoulder offset, eased: none while riding (the camera sits square behind the trike). */
+  const shoulder = useRef(SHOULDER * PLAYER_SCALE);
   const zoom = useRef(1);
   const rise = useRef(0);
   const stride = useRef(0);
@@ -51,7 +58,10 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
   // Shot scripts (?debug=1) set the camera's pitch and zoom here, within the same limits as the mouse and wheel.
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("debug")) return;
-    (window as unknown as { __walkCam: unknown }).__walkCam = { set: (p: number, z: number) => ((pitch.current = clampPitch(p)), (zoom.current = clampZoom(z))) };
+    (window as unknown as { __walkCam: unknown }).__walkCam = {
+      set: (p: number, z: number) => ((pitch.current = clampPitch(p)), (zoom.current = clampZoom(z))),
+      view: (v: "third" | "first") => useWorldStore.getState().setWalk({ view: v, aerial: false }),
+    };
   }, []);
 
   useEffect(() => {
@@ -77,7 +87,12 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
         ride.bell = performance.now() / 1000;
         playBell();
       }
-      if (e.code === "KeyV" && !useWorldStore.getState().walk.inside) useWorldStore.getState().setWalk({ aerial: !useWorldStore.getState().walk.aerial });
+      if (e.code === "KeyV") {
+        const w = useWorldStore.getState().walk;
+        const next = nextView(w.view, w.aerial, !!w.inside);
+        if (next.view === "first") look.current = 0;
+        useWorldStore.getState().setWalk(next);
+      }
       if (["Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
     };
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
@@ -100,12 +115,23 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       }
       walkState.yaw -= e.movementX * MOUSE_SENS;
       mouseT.current = performance.now() / 1000;
-      pitch.current = clampPitch(pitch.current + e.movementY * MOUSE_SENS);
+      // First person looks up when the mouse goes up; third person raises the camera when it goes down (it looks down more).
+      if (useWorldStore.getState().walk.view === "first") look.current = clampLook(look.current - e.movementY * MOUSE_SENS);
+      else pitch.current = clampPitch(pitch.current + e.movementY * MOUSE_SENS);
     };
     const wheel = (e: WheelEvent) => {
       if ((e.target as HTMLElement | null)?.tagName !== "CANVAS") return;
       if (useWorldStore.getState().photo.on) free.current.fov = Math.max(18, Math.min(80, free.current.fov + e.deltaY * 0.03));
-      else zoom.current = clampZoom(zoom.current * Math.exp(e.deltaY * 0.001));
+      else {
+        const w = useWorldStore.getState().walk;
+        if (w.aerial) return;
+        const next = wheelView(w.view, zoom.current, e.deltaY);
+        zoom.current = next.zoom;
+        if (next.view !== w.view) {
+          if (next.view === "first") look.current = 0;
+          useWorldStore.getState().setWalk({ view: next.view });
+        }
+      }
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -281,27 +307,50 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       rise.current += ((scene.seated ? SEAT_RISE * scene.seated.scale / 2.4 * PLAYER_SCALE : 0) - rise.current) * (1 - Math.exp(-12 * dt));
       body.current.position.set(walkState.x, walkState.y + rise.current, walkState.z);
       body.current.rotation.y = walkState.facing;
-      // The courier is drawn by the tricycle while riding.
-      body.current.visible = !riding;
     }
 
-    const aerial = useWorldStore.getState().walk.aerial && !scene.stage;
-    // Camera: behind and above, pulled in by walls, a small FOV kick and a gentle sway while running.
-    // Riding: the camera swings in behind the tricycle (unless the mouse was just used) and pulls back a little with speed.
-    rideCam.current += ((riding ? 1.2 + Math.min(0.35, walkState.speed / rideSpecFor(ride.cur.kind).boost) * 0.5 : 1) - rideCam.current) * (1 - Math.exp(-3 * dt));
+    const walkUi = useWorldStore.getState().walk;
+    const aerial = walkUi.aerial && !scene.stage;
+    const first = walkUi.view === "first" && !aerial;
+    // The courier is drawn by the tricycle while riding, and not at all from their own eyes.
+    if (body.current) body.current.visible = !riding && !first;
+    const fov = (first ? FOV_FIRST : aerial ? FOV_AERIAL : FOV_THIRD) + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0) + (riding ? Math.min(1, walkState.speed / rideSpecFor(ride.cur.kind).boost) * 10 : 0);
+    // Riding: the camera swings in behind the tricycle (unless the mouse was just used).
     if (riding && performance.now() / 1000 - mouseT.current > 1.4) walkState.yaw = turnToward(walkState.yaw, ride.state.heading + Math.PI, 2.4 * dt);
-    const wantDist = MathUtils.lerp(7, 8.5, walkState.running && walkState.speed > 1 ? 1 : 0) * PLAYER_SCALE * (scene.stage ? 1 : zoom.current) * rideCam.current;
+    if (first) {
+      // First person: at the eyes, no lag (a lagging eye is sickening), a slight head bob while walking. On the trike, from the saddle.
+      const bob = !riding && walkState.speed > 1 && walkState.jumpT === 0 ? Math.sin(time.current * (walkState.running ? 13 : 9)) * 0.025 : 0;
+      const rig = eyeRig(walkState.x, walkState.z, walkState.y + rise.current, walkState.yaw, look.current, PLAYER_SCALE, bob + (riding ? 0.15 : 0));
+      let [ex, ey, ez] = rig.eye;
+      if (riding) {
+        ex += -Math.sin(walkState.yaw) * 0.3 * PLAYER_SCALE;
+        ez += -Math.cos(walkState.yaw) * 0.3 * PLAYER_SCALE;
+      }
+      if (scene.stage) ey = Math.min(ey, scene.stage.ceilingY - 0.4 * PLAYER_SCALE);
+      camera.position.set(ex, ey, ez);
+      camera.lookAt(rig.target[0] + ex - rig.eye[0], rig.target[1] + ey - rig.eye[1], rig.target[2] + ez - rig.eye[2]);
+      camDist.current = 1.5 * PLAYER_SCALE; // coming back out to third person eases out from close by
+      scene.snapCamera = false;
+    } else {
+    // Third person: behind, a little over the right shoulder, pulled in by walls, a small FOV kick and a gentle sway while running.
+    // Riding it sits square behind the trike and pulls back a little with speed.
+    rideCam.current += ((riding ? 1 + Math.min(0.35, walkState.speed / rideSpecFor(ride.cur.kind).boost) * 0.5 : 1) - rideCam.current) * (1 - Math.exp(-3 * dt));
+    const base = riding ? TPV_RIDE_DIST : MathUtils.lerp(TPV_DIST, TPV_RUN_DIST, walkState.running && walkState.speed > 1 ? 1 : 0);
+    const wantDist = base * PLAYER_SCALE * (scene.stage ? 1 : zoom.current) * rideCam.current;
     const fx = -Math.sin(walkState.yaw);
     const fz = -Math.cos(walkState.yaw);
-    const clear = cameraClearance(world, walkState.x, walkState.z, -fx, -fz, wantDist, RADIUS * 2.2, (scene.stage ? 0.9 : 2.5) * PLAYER_SCALE);
-    // Pull in fast (never show the inside of a wall), ease back out slowly.
-    camDist.current += (clear - camDist.current) * (1 - Math.exp(-(clear < camDist.current ? 18 : 3) * dt));
-    const sway = walkState.speed > 1 ? Math.sin(time.current * (walkState.running ? 9 : 6)) * 0.05 * PLAYER_SCALE : 0;
     const rx = Math.cos(walkState.yaw);
     const rz = -Math.sin(walkState.yaw);
+    shoulder.current += ((riding || aerial ? 0 : SHOULDER * PLAYER_SCALE) - shoulder.current) * (1 - Math.exp(-4 * dt));
+    const ox = walkState.x + rx * shoulder.current;
+    const oz = walkState.z + rz * shoulder.current;
+    const clear = cameraClearance(world, ox, oz, -fx, -fz, wantDist, RADIUS * 2.2, (scene.stage ? 0.9 : 1.6) * PLAYER_SCALE);
+    // Pull in fast (never show the inside of a wall), ease back out slowly.
+    camDist.current += (clear - camDist.current) * (1 - Math.exp(-(clear < camDist.current ? 18 : 3) * dt));
+    const sway = walkState.speed > 1 ? Math.sin(time.current * (walkState.running ? 9 : 6)) * 0.04 * PLAYER_SCALE : 0;
     const back = aerial ? 14 * PLAYER_SCALE : camDist.current;
-    let tx = walkState.x - fx * back + rx * sway;
-    let tz = walkState.z - fz * back + rz * sway;
+    let tx = ox - fx * back + rx * sway;
+    let tz = oz - fz * back + rz * sway;
     if (scene.stage) {
       // Indoors the camera never leaves through the doorway or a side wall.
       const half = scene.stage.bounds.width / 2 - 0.8 * PLAYER_SCALE;
@@ -310,25 +359,25 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     }
     // Aerial view: high and a little behind, looking down at the courier; still walkable, and the streaming rings stay centred on them.
     // On the ground the mouse pitch picks the camera height on a sphere around the look-at point (focus ahead of the courier).
-    const focusY = 1.3 * PLAYER_SCALE + walkState.y * 0.5;
-    const rig = rigHeights(pitch.current, camDist.current + 1.6 * PLAYER_SCALE, focusY, 0.6 * PLAYER_SCALE, PLAYER_SCALE);
+    const ahead = aerial ? 0 : 1.1;
+    const focusY = FOCUS_HEIGHT * PLAYER_SCALE + walkState.y * 0.5;
+    const rig = rigHeights(pitch.current, camDist.current + ahead * PLAYER_SCALE, focusY, 0.5 * PLAYER_SCALE, PLAYER_SCALE);
     let ty = aerial ? 34 * PLAYER_SCALE : rig.camY;
     // Indoors the camera stays under the ceiling.
     if (scene.stage) ty = Math.min(ty, scene.stage.ceilingY - 0.4 * PLAYER_SCALE);
-    const c = scene.snapCamera ? 1 : 1 - Math.exp(-7 * dt);
+    const c = scene.snapCamera ? 1 : 1 - Math.exp(-9 * dt);
     scene.snapCamera = false;
     camera.position.x += (tx - camera.position.x) * c;
     camera.position.y += (ty - camera.position.y) * c;
     camera.position.z += (tz - camera.position.z) * c;
-    // Look a little ahead of the courier and above them, so the horizon and the hills stay in frame.
-    const ahead = aerial ? 0 : 1.6;
-    camera.lookAt(walkState.x + fx * ahead * PLAYER_SCALE, aerial ? focusY : rig.lookY, walkState.z + fz * ahead * PLAYER_SCALE);
+    // Look a little ahead of the courier (beside them, over the shoulder) and above them, so the horizon and the hills stay in frame.
+    camera.lookAt(ox + fx * ahead * PLAYER_SCALE, aerial ? focusY : rig.lookY, oz + fz * ahead * PLAYER_SCALE);
+    }
     refreshPrompt();
     cutaway.cam.value.copy(camera.position);
     cutaway.player.value.set(walkState.x, 1.4 * PLAYER_SCALE + walkState.y, walkState.z);
     // No cutaway hole: it carved a visible sphere out of walls. The camera is pulled in by walls instead (cameraClearance).
     cutaway.radius.value = 0;
-    const fov = 50 + (walkState.running ? Math.min(1, walkState.speed / RUN) * 8 : 0) + (riding ? Math.min(1, walkState.speed / rideSpecFor(ride.cur.kind).boost) * 10 : 0);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt));
       camera.updateProjectionMatrix();

@@ -27,10 +27,15 @@ void (async () => {
     await page.waitForTimeout(1500);
   }
   if (process.env.CAM) {
-    // CAM=pitch,zoom: a raised view (pitch up to 1.25, zoom up to 1.9).
+    // CAM=pitch,zoom: a raised view (pitch up to 1.25, zoom 0.6 to 3).
     const [p, z] = process.env.CAM.split(",").map(Number);
     await page.evaluate(([pp, zz]) => (window as unknown as { __walkCam: { set: (p: number, z: number) => void } }).__walkCam.set(pp, zz), [p, z]);
     await page.waitForTimeout(2500);
+  }
+  if (process.env.VIEW) {
+    // VIEW=first or VIEW=third: the walk camera's view (D-104).
+    await page.evaluate((v) => (window as unknown as { __walkCam: { view: (v: string) => void } }).__walkCam.view(v), process.env.VIEW);
+    await page.waitForTimeout(2000);
   }
   if (process.env.PAD) {
     // PAD=carpark or PAD=layby: stand on the street side of the nearest one, looking at it.

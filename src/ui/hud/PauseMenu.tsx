@@ -15,12 +15,12 @@ const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.tagN
 const CONTROLS: Array<[string, string]> = [
   ["W A S D / arrows", "Walk (Shift runs, Space jumps)"],
   ["Mouse", "Click the scene to look around; Esc lets go"],
-  ["Wheel", "Camera zoom"],
+  ["Wheel", "Camera zoom; scroll all the way in for first person"],
   ["F", "Use: open a door, sit on a bench, hop on or off the trike"],
   ["W A S D / Shift / B", "On the trike: pedal and steer / push to top speed / ring the bell"],
   ["F3", "Vehicle debug overlay"],
   ["M", "Town map: click to set a marker or teleport"],
-  ["V", "Aerial view"],
+  ["V", "Camera: third person, first person, aerial"],
   ["H / C", "Wave / sit down"],
   ["/", "Search files and folders"],
   ["P", "Photo mode"],
@@ -79,6 +79,7 @@ export function PauseMenu({ repo, cached, onBack, onSwitchBranch, scan, onScan, 
   const showDeps = useWorldStore((s) => s.showDeps);
   const setShowDeps = useWorldStore((s) => s.setShowDeps);
   const aerial = useWorldStore((s) => s.walk.aerial);
+  const view = useWorldStore((s) => s.walk.view);
   const [soundOn, setSoundOn] = useState(sound.enabled);
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState(false);
@@ -208,8 +209,16 @@ export function PauseMenu({ repo, cached, onBack, onSwitchBranch, scan, onScan, 
               </label>
               {walk && (
                 <label className={ROW}>
-                  Aerial view (V)
-                  <input type="checkbox" checked={aerial} onChange={(e) => useWorldStore.getState().setWalk({ aerial: e.target.checked })} />
+                  Camera (V)
+                  <select
+                    className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900"
+                    value={aerial ? "aerial" : view}
+                    onChange={(e) => useWorldStore.getState().setWalk(e.target.value === "aerial" ? { aerial: true, view: "third" } : { aerial: false, view: e.target.value as "third" | "first" })}
+                  >
+                    <option value="third">Third person</option>
+                    <option value="first">First person</option>
+                    <option value="aerial">Aerial</option>
+                  </select>
                 </label>
               )}
             </div>

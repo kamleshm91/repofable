@@ -4,6 +4,7 @@ import { animalPose, type Animal } from "../life";
 import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
 import { world as scene } from "./interactions";
 import { PLAYER_SCALE, walkState } from "./state";
+import { feedClock, feeding, foodFor, hungry, type Food } from "./feeding";
 
 /** How far from the player townspeople are drawn, and how often the nearest are picked again (seconds). */
 export const FOLK_RADIUS = 170;
@@ -12,11 +13,21 @@ const RESELECT = 0.5;
 /** The townspeople being drawn right now (D-096): traffic gives way to these, the ones you can see. */
 export const drawnFolk: { list: Animal[] } = { list: [] };
 
+/**
+ * Townspeople who are not in the town's plan (D-105): drivers walking off after losing their vehicle, and people walking to a parked
+ * vehicle or home from one. Written by the traffic (Fleet), drawn by the herd with the planned townspeople; `version` bumps on change.
+ */
+export const streetFolk: { list: Animal[]; version: number } = { list: [], version: 0 };
+
 export const SPECIES = ["sheep", "cow", "dog", "cat", "chicken", "villager-a", "villager-b", "villager-c", "villager-d"] as const;
 type Species = (typeof SPECIES)[number];
 /** Species that borrow another species' model (cattle are the sheep model, bigger, in cow coats). */
 const MODEL: Partial<Record<Species, string>> = { cow: "sheep" };
 const UP = new Vector3(0, 1, 0);
+const RIGHT = new Vector3(1, 0, 0);
+
+/** The running herd, so the courier's interactions can find an animal to feed (set by `build`). */
+export const herdHandle: { current: Herd | null } = { current: null };
 const FRONT = new Vector3(0, 0, 1);
 /** Species size relative to the courier model's scale. */
 const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.5, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
@@ -32,6 +43,7 @@ export class Herd {
   private folk: Animal[] = [];
   private folkCap = 0;
   private picked = -Infinity;
+  private pickedVersion = -1;
   private material: MeshToonMaterial | null = null;
   private walkerMaterial: MeshToonMaterial | null = null;
   private m = new Matrix4();
@@ -56,8 +68,8 @@ export class Herd {
       const capacity = streamed ? Math.min(list.length, this.folkCap) : list.length;
       if (capacity === 0) continue;
       const mesh = createBatch(geo, streamed ? this.walkerMaterial : this.material, capacity);
-      // Townspeople: who is standing still this frame (waiting at a crossing), read by the walking shader.
-      if (streamed) mesh.geometry.setAttribute("aStill", new InstancedBufferAttribute(new Float32Array(capacity), 1));
+      // Who is standing still this frame, read by the walking shader: townspeople waiting at a crossing, animals eating (D-106).
+      mesh.geometry.setAttribute("aStill", new InstancedBufferAttribute(new Float32Array(capacity), 1));
       mesh.castShadow = true;
       mesh.raycast = () => null;
       const slots = streamed ? [] : list;
@@ -65,6 +77,25 @@ export class Herd {
       parent.add(mesh);
       this.groups.set(sp, { mesh, list, slots, streamed });
     }
+    herdHandle.current = this;
+  }
+
+  /** The nearest animal within r of a point that can be fed now (not eating, not full), where it stands, and what it eats. */
+  nearestHungry(x: number, z: number, r: number, t: number): { animal: Animal; food: Food; x: number; z: number; d: number; size: number } | null {
+    let best: { animal: Animal; food: Food; x: number; z: number; d: number; size: number } | null = null;
+    for (const [sp, g] of this.groups) {
+      if (g.streamed) continue;
+      for (const a of g.slots) {
+        const e = feeding.entries.get(a.id);
+        if (!hungry(e, t)) continue;
+        const food = foodFor(a);
+        if (!food) continue;
+        const p = animalPose(a, feedClock(e, t).tau);
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d < (best?.d ?? r)) best = { animal: a, food, x: p.x, z: p.z, d, size: SIZE[sp] * PLAYER_SCALE };
+      }
+    }
+    return best;
   }
 
   /** Species coats are the instance's wall tint; everything else on the model is fixed color. */
@@ -79,6 +110,13 @@ export class Herd {
     const px = scene.stage ? scene.outside.x : walkState.x;
     const pz = scene.stage ? scene.outside.z : walkState.z;
     const near: Array<{ a: Animal; d: number }> = [];
+    this.pickedVersion = streetFolk.version;
+    // People on the move with a vehicle are always drawn first: they are why something just happened in front of the player.
+    for (const a of streetFolk.list) {
+      const p = animalPose(a, t);
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (d < FOLK_RADIUS) near.push({ a, d: -1 / (1 + d) });
+    }
     for (const a of this.folk) {
       const p = animalPose(a, t);
       const d = Math.hypot(p.x - px, p.z - pz);
@@ -87,9 +125,12 @@ export class Herd {
     near.sort((p, q) => p.d - q.d);
     const chosen = near.slice(0, this.folkCap).map((n) => n.a);
     drawnFolk.list = chosen;
-    for (const g of this.groups.values()) {
-      if (!g.streamed) continue;
-      const next = chosen.filter((a) => g.list.includes(a));
+    const streamedGroups = [...this.groups.entries()].filter(([, g]) => g.streamed);
+    // A walker from the traffic may wear a species this town has no townspeople of: drawn as the first one it has.
+    const speciesOf = (a: Animal) => (this.groups.get(a.species)?.streamed ? a.species : streamedGroups[0]?.[0]);
+    for (const [sp, g] of streamedGroups) {
+      const cap = g.mesh.instanceMatrix.count;
+      const next = chosen.filter((a) => speciesOf(a) === sp).slice(0, cap);
       if (next.length === g.slots.length && next.every((a, i) => a === g.slots[i])) continue;
       // Keep those already drawn in their slots, so their tint is not rewritten; newcomers fill the rest.
       const keep = g.slots.filter((a) => next.includes(a));
@@ -101,25 +142,42 @@ export class Herd {
 
   frame(t: number) {
     gaitPhase.value = t * 6;
-    if (this.folk.length && (t - this.picked > RESELECT || t < this.picked)) this.pick(t);
+    feeding.now = t;
+    if ((this.folk.length || streetFolk.list.length) && (t - this.picked > RESELECT || t < this.picked || this.pickedVersion !== streetFolk.version)) this.pick(t);
     for (const [sp, { mesh, slots: list }] of this.groups) {
       const size = SIZE[sp] * PLAYER_SCALE;
       const still = mesh.geometry.getAttribute("aStill") as InstancedBufferAttribute | undefined;
       list.forEach((a, i) => {
-        const pose = animalPose(a, t);
-        const moving = pose.moving !== false;
+        // A fed animal's clock stands still while it eats (D-106); townspeople are never fed.
+        const fed = a.outfit === undefined ? feeding.entries.get(a.id) : undefined;
+        const clock = feedClock(fed, t);
+        const pose = animalPose(a, clock.tau);
+        const moving = pose.moving !== false && !clock.eating;
         if (still && still.getX(i) !== (moving ? 0 : 1)) {
           still.setX(i, moving ? 0 : 1);
           still.needsUpdate = true;
         }
         const step = moving ? t * a.speed * (a.outfit ? 4 : 5) + i : i;
         // A slight sway and a small bob in time with the steps (the legs do the walking, in the shader), not a hop.
-        this.q.setFromAxisAngle(UP, pose.heading);
         const person = a.outfit !== undefined;
-        // People sway and bob a little; animals waddle and hop more.
-        this.qz.setFromAxisAngle(FRONT, Math.sin(step) * (person ? 0.04 : 0.05));
-        this.q.multiply(this.qz);
-        this.p.set(pose.x, Math.abs(Math.sin(step)) * (person ? 0.02 : 0.025) * size, pose.z);
+        let hop = 0;
+        if (fed && clock.eating) {
+          // Eating: turned to the courier, head down to the food and nodding as it chews, and a little hop of thanks at the end.
+          this.q.setFromAxisAngle(UP, fed.face);
+          const nod = clock.u < 0.82 ? 0.22 + Math.sin(t * 9) * 0.07 : 0;
+          this.qz.setFromAxisAngle(RIGHT, nod);
+          this.q.multiply(this.qz);
+          if (clock.u >= 0.82) hop = Math.sin(((clock.u - 0.82) / 0.18) * Math.PI) * 0.35;
+          fed.x = pose.x;
+          fed.z = pose.z;
+          fed.size = size;
+        } else {
+          this.q.setFromAxisAngle(UP, pose.heading);
+          // People sway and bob a little; animals waddle and hop more.
+          this.qz.setFromAxisAngle(FRONT, Math.sin(step) * (person ? 0.04 : 0.05));
+          this.q.multiply(this.qz);
+        }
+        this.p.set(pose.x, (moving ? Math.abs(Math.sin(step)) * (person ? 0.02 : 0.025) : hop) * size, pose.z);
         this.m.compose(this.p, this.q, this.s.setScalar(size * (0.9 + (a.scale - 1.1) * 0.15)));
         mesh.setMatrixAt(i, this.m);
       });
@@ -134,6 +192,7 @@ export class Herd {
       mesh.dispose();
     }
     this.groups.clear();
+    if (herdHandle.current === this) herdHandle.current = null;
     this.folk = [];
     drawnFolk.list = [];
     this.material?.dispose();
