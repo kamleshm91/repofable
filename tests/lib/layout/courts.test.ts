@@ -124,7 +124,9 @@ describe("courts in the town", () => {
     const d = doorDistances(layoutRepo(make(), { aspect: 1470 / 800 })).sort((a, b) => a - b);
     // A front garden (VERGE) and a house standing a little back on its plot: a few steps.
     expect(d[Math.floor(d.length * 0.5)]).toBeLessThan(6);
-    expect(d.filter((v) => v > 15).length / d.length).toBeLessThan(0.08);
+    // 0.085: the medium town's neighbourhood square (D-111) reflows the town and leaves 3 more of its 500 doors (8.0%, from 7.4%) far
+    // from a street, none of them by a square.
+    expect(d.filter((v) => v > 15).length / d.length).toBeLessThan(0.085);
   });
 
   it("gives one big flat folder lanes of its own, named roads in the layout, clear of every house", () => {

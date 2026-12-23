@@ -3,6 +3,7 @@ import { boxOnStreet, streetIndex, townStreets } from "../streetNetwork";
 import { attachCircles, attachSignals, buildWorld, KINDS, planParking, planRoutes, planVehicles, type CircleIn, type ParkedSpec, type ParkingPad, type Route, type VehicleSpec, type VehicleWorld } from "@/lib/vehicles";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "../decor";
+import { inSquareField } from "../plazaShape";
 import { planJunctions } from "../junctionPlan";
 import { pushOut, type CollisionWorld, type Footprint } from "../stream/collision";
 
@@ -24,7 +25,7 @@ export function planVehiclePlan(layout: LayoutModel, collision: CollisionWorld, 
   const square = layout.landmarks.find((l) => l.kind === "square");
   const plaza = square ? { x: square.x, z: square.z, r: plazaRadius({ lots: layout.lots, landmarks: layout.landmarks }) } : null;
   // The market square is for people (D-086): no route runs through it; a street that crosses it is cut at its edge.
-  const inPlaza = (x: number, z: number, r: number) => !!plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + 1.5 + r;
+  const inPlaza = (x: number, z: number, r: number) => !!plaza && inSquareField({ lots: layout.lots, landmarks: layout.landmarks }, x, z, 1.5 + r);
   const routes = planRoutes(streets, (x, z, r) => blocked(x, z, r) || inPlaza(x, z, r));
   const seed = hash32(layout.repoId);
   // The lights the town draws are the lights its traffic obeys (D-089).

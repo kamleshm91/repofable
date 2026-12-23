@@ -47,3 +47,6 @@ export function turnToward(current: number, target: number, maxDelta: number): n
   if (d < -Math.PI) d += 2 * Math.PI;
   return current + Math.max(-maxDelta, Math.min(maxDelta, d));
 }
+
+/** Whether a file is open as a book (D-109): the player then leaves the keyboard and mouse to the book, and the courier stands still. */
+export const reading = { open: false };

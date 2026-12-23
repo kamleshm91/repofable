@@ -1,10 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`snapshots > capped repo layout hash 1`] = `"2316c30b002f5bc516d5b4e7995c71474f0d0624"`;
+exports[`snapshots > capped repo layout hash 1`] = `"aff4334d02fa0093585e3c4fba4ca83402aa6e6f"`;
 
-exports[`snapshots > large repo layout hash 1`] = `"3adf657be6a0e2f2d7d17c321d6d49d291d5a4fa"`;
+exports[`snapshots > large repo layout hash 1`] = `"bfed59ab8a55c3a402067bb3eec97b6f188fe49d"`;
 
-exports[`snapshots > medium repo layout hash 1`] = `"02d04e32fb70b2477137b74c6796d88e80a4822d"`;
+exports[`snapshots > medium repo layout hash 1`] = `"97e01cceb5164ca789c5104ac73ccd16015bd297"`;
 
 exports[`snapshots > small repo layout (full JSON) 1`] = `
 "{
@@ -224,6 +224,21 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
   ],
   "roads": [
     {
+      "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:/#market-street-south",
+      "kind": "street",
+      "points": [
+        {
+          "x": -81.213,
+          "z": -17.485
+        },
+        {
+          "x": -38.183,
+          "z": -17.485
+        }
+      ],
+      "width": 14
+    },
+    {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:src/#street-west",
       "kind": "street",
       "points": [
@@ -260,7 +275,9 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
       "kind": "square",
       "x": -59.5,
       "z": -39.197,
-      "radius": 10.5
+      "radius": 10.5,
+      "width": 29.425,
+      "length": 29.425
     },
     {
       "id": "github:acme/todo@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678:town_hall",
@@ -274,4 +291,4 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
 }"
 `;
 
-exports[`snapshots > tiny repo layout hash 1`] = `"ac88409a3e84d17cfcece4298703e312c1b99671"`;
+exports[`snapshots > tiny repo layout hash 1`] = `"5444515722a210e6169759ae8bb9dbdf6b191b9f"`;

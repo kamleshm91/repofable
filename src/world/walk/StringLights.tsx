@@ -18,9 +18,11 @@ const COLORS = ["#FFD36B", "#FF8FB5", "#8FD3FF", "#FFF2C2", "#B9F08A"];
  * Festoon lights over the market square (S4): a ring of slim posts joined by sagging strings of coloured bulbs. By day they are soft pastel
  * beads; as night falls the bulbs brighten and swell, so the square is the warm heart of the town after dark. One draw call for bulbs, one for posts.
  */
-export function StringLights({ layout, posts }: { layout: LayoutModel; posts?: ReadonlyArray<{ x: number; z: number }> }) {
-  const square = layout.landmarks.find((l) => l.kind === "square");
-  const radius = useMemo(() => plazaRadius(layout) * 0.97, [layout]);
+export function StringLights({ layout, posts, at }: { layout: LayoutModel; posts?: ReadonlyArray<{ x: number; z: number }>; at?: { x: number; z: number; radius: number } }) {
+  // One square's lights: the one named (D-111), else the market square.
+  const main = layout.landmarks.find((l) => l.kind === "square");
+  const square = at ?? main;
+  const radius = useMemo(() => (at ? at.radius : plazaRadius(layout)) * 0.97, [layout, at]);
   // The market plan's posts (either side of each entrance, so strings arch over the way in); else an even ring.
   const ringPts = useMemo(
     () => (posts && posts.length >= 2 ? [...posts] : square ? Array.from({ length: POLES }, (_, i) => ({ x: square.x + Math.cos((i / POLES) * Math.PI * 2) * radius, z: square.z + Math.sin((i / POLES) * Math.PI * 2) * radius })) : []),

@@ -60,7 +60,10 @@ export interface TownMapData {
   boxes: ReadonlyArray<[number, number, number, number]>;
   names: ReadonlyMap<string, string>;
   island: { width: number; depth: number; radius: number } | null;
-  market: { x: number; z: number; r: number } | null;
+  /** The square's paving: its kerb, as drawn (D-108), or a round square. */
+  market: { x: number; z: number; r: number; outline?: ReadonlyArray<{ x: number; z: number }> } | null;
+  /** The neighbourhood squares (D-111), drawn like the market square. */
+  squares?: ReadonlyArray<{ x: number; z: number; r: number; outline?: ReadonlyArray<{ x: number; z: number }> }>;
   pois: readonly MapPoi[];
   /** The houses' garden walks (D-103), drawn once the map is close enough to tell them from the streets. */
   doorPaths?: readonly DoorPath[];
@@ -190,12 +193,17 @@ export function drawGround(ctx: CanvasRenderingContext2D, v: MapView, d: TownMap
     }
   }
 
-  if (d.market) {
+  for (const sq of [...(d.market ? [d.market] : []), ...(d.squares ?? [])]) {
     ctx.fillStyle = COLORS.plaza;
     ctx.strokeStyle = COLORS.plazaEdge;
     ctx.lineWidth = 1.5 * px;
     ctx.beginPath();
-    ctx.arc(d.market.x, d.market.z, d.market.r, 0, Math.PI * 2);
+    const o = sq.outline;
+    if (o && o.length > 2) {
+      ctx.moveTo(o[0].x, o[0].z);
+      for (let i = 1; i < o.length; i++) ctx.lineTo(o[i].x, o[i].z);
+      ctx.closePath();
+    } else ctx.arc(sq.x, sq.z, sq.r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

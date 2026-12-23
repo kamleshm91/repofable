@@ -83,7 +83,9 @@ export function CourierTrikeLayer({ layout, collision }: { layout: LayoutModel; 
     // It waits just outside the market (vehicles stay out of the square), on the street at its first entrance.
     const market = planMarket(layout);
     const gate = market && market.entrances.length ? market.entrances[0] : null;
-    const want = market ? (gate ? { x: market.x + Math.cos(gate.angle) * (market.radius + 5), z: market.z + Math.sin(gate.angle) * (market.radius + 5) } : { x: market.x, z: market.z + market.radius + 5 }) : { x: walkState.x, z: walkState.z };
+    // Out from the way in, across the verge, to the footpath beyond the field's edge (D-108).
+    const edge = market ? Math.max(market.shape.fieldHw, market.shape.fieldHd) - Math.min(market.shape.hw, market.shape.hd) + 4 : 0;
+    const want = market ? (gate ? { x: gate.x + gate.nx * edge, z: gate.z + gate.nz * edge } : { x: market.x, z: market.z + market.shape.fieldHd + 4 }) : { x: walkState.x, z: walkState.z };
     const p = parkSpot(collision, want.x, want.z);
     ride.parked = { x: p.x, z: p.z, heading: openHeading(collision, p.x, p.z, Math.atan2((sq?.x ?? 0) - p.x, (sq?.z ?? 0) - p.z)) };
     const ox = sq?.x ?? 0;

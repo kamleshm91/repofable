@@ -66,16 +66,21 @@ export interface RoadSegment {
   toId?: string;
 }
 
+/**
+ * A town may have several squares (D-111): the market square, always first among the landmarks and with no `refId`, then up to three
+ * neighbourhood squares, each with the folder it belongs to as `refId`.
+ */
 export interface Landmark {
   id: string;
   kind: "square" | "town_hall" | "well" | "fountain" | "green";
   x: number;
   z: number;
-  /** The square only: radius of its paved circle, inside the market's own field (D-098). */
+  /** The square only: its size as a round square (D-098); the paving itself fills `width` by `length` (D-108). */
   radius?: number;
-  /** A green only (D-102): its open ground, axis-aligned, clear of every street and house. */
+  /** A green (D-102), or the square's whole field inside its streets (D-108): open ground, axis-aligned, clear of every street and house. */
   width?: number;
   length?: number;
+  /** The entry point (town hall), the court's folder (green), or a neighbourhood square's folder (D-111). */
   refId?: string;
 }
 

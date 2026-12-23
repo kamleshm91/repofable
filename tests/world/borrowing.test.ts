@@ -83,7 +83,8 @@ describe("townspeople borrowing parked vehicles (D-105)", () => {
   it("walkers fetch parked vehicles, drive them and park them again; no vehicle is lost or doubled", () => {
     const total = vplan.parked.length;
     let worst = 0;
-    run(260, () => {
+    // Long enough for a borrowed vehicle to pass a free bay: in the medium town the first parks again at 264 s (D-111 moved its streets).
+    run(330, () => {
       const tr = vehicleDebug.trips;
       // Every parked vehicle is in a bay, on the road (borrowed), or pulling in or out: never more, never fewer.
       const inBays = parkedBoxes.count;

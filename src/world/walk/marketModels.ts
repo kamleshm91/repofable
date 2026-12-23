@@ -403,3 +403,20 @@ export function shopperGeometry(look: Look): BufferGeometry {
   addPerson(m, 0, 0, 1, look, { lean: false });
   return m.build();
 }
+
+/**
+ * A raised bed in the middle of the square (D-108): a low ring of kerb stone round lawn and dark soil. A sculpture's bed is a stone
+ * plinth instead (the sculpture brings its own flower bed). Local frame, centred on the bed, radius r.
+ */
+export function bedGeometry(r: number, kind: "sculpture" | "tree" | "flowers"): BufferGeometry {
+  const m = new Mesher();
+  const seg = Math.max(18, Math.round(r * 8));
+  if (kind === "sculpture") {
+    m.cyl(r, r + 0.1, 0.22, "#BFB29C", [0, 0.11, 0], [0, 0, 0], seg);
+    m.cyl(r - 0.3, r - 0.3, 0.04, "#DCCFB6", [0, 0.24, 0], [0, 0, 0], seg);
+    return m.build();
+  }
+  m.cyl(r, r + 0.08, 0.34, "#B7A07E", [0, 0.17, 0], [0, 0, 0], seg);
+  m.cyl(r - 0.24, r - 0.24, 0.05, kind === "tree" ? "#7DBB5A" : "#6FB451", [0, 0.35, 0], [0, 0, 0], seg);
+  return m.build();
+}

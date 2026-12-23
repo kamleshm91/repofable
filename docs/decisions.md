@@ -633,3 +633,109 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - Followers don't collide with the world; they rely on the trail. On the way home a straight leg can cross a fence.
   - Feeding a follower again doesn't keep it longer.
   - There is no cap on how many follow. Each fed animal takes the next place in line.
+
+## D-108 — The town square fills its field, in a shape of its own (2026-12-23)
+- **Why:** the user found the plaza the weakest part of the town. It was a circle in a square field, with stalls evenly round its rim. It did not use the field, and it read as a stamped shape. A real square fills its block and is shaped by the streets round it.
+- **Data:** the square landmark keeps its `radius` and gains `width` and `length`: its whole field inside its streets, as greens already have (D-102). `docs/data-model.md` and `src/types` are updated, and the layout snapshots change by those two fields only.
+- **Shape (`world/plazaShape.ts`, pure, cached per layout):**
+  - The paving is a rounded rectangle inside a lawn verge at least 0.8 wide. Each corner has its own radius: one large, one tight, two between, in a seeded order.
+  - Each side is bowed. The side facing the widest street running past bulges out towards it. The others curve in by up to 5% of the side, or out a little, with an S-wave on top.
+  - Each side keeps back only the room its own bulge needs, so the paving covers over 80% of the field (a circle would cover under 79%).
+  - Seeded by the square's id, so every town differs and the same town is always the same.
+  - Every inset of the shape is sampled point for point, so kerbs, stall lines and the strolling loop follow it exactly.
+- **Layout (`marketPlan.ts`):**
+  - **Ways in:** one in the middle of each side: wider facing the main street, narrower on a side with no street (people cross the lawn), and one where a street comes up to the field. Ways that are close together merge.
+  - **Stalls:** along the line at stall depth inside the kerb, between the ways in. A stall goes wherever its whole footprint stands inside the kerb and clear of the stalls already placed. So straight sides fill in rows, a round corner takes stalls round its curve, and a tight corner takes none. Each row is centred in its stretch. Slots with no stall get crates and flower tubs in turn.
+  - **Aisle:** the strolling loop follows the shape, clear of the shoppers at the counters.
+  - **The open middle:**
+    - A pale path runs from each way in, across the verge from the footpath, to a pale round of stone with the fountain. Four benches face the fountain, with planters and lamps.
+    - Between the paths, where the middle has room, up to six raised beds stand, the roomiest first.
+    - The bed nearest the main way in holds a statue of the repository, named on its plaque and facing the way in. The others take turns: a tree with a ring of flowers and a bench facing the fountain beside a lamp, or a bed of flowers.
+  - **Verge:** a tree and shrubs in each field corner a round corner leaves roomy, and flower beds along a side that curves in.
+- **Rendering (`MarketLayer`):**
+  - The paving, the paths and the round, and the kerbs are flat polygons in world space, so the cobble pattern runs on. The kerb is broken where a path crosses it.
+  - Beds, the statue, stalls, crates and planters are one geometry. Stall signs and the statue's plaque share one atlas.
+  - Trees, flowers, shrubs, benches and lamps come from the prop kit (`marketProps`).
+- **Integration:**
+  - The rest of the town keeps out of the whole field, verge included (`inSquareField`, `inMarket`). That covers street furniture, yard planting, the town's decor (except the fountain), parked vehicles and pads, vendors, monuments, turning circles and animals.
+  - Townspeople stroll the shaped aisle. Both maps draw the real outline. The courier's tricycle waits on the footpath outside a way in.
+- **Result:** every census town keeps all its stalls (flask 6 of 6, vscode 14 of 14). Towns of 50 or more units across get 2 to 4 beds and a statue. flask (38) gets three flower beds round its fountain.
+- **Not done:**
+  - The orbit view still draws the old round plaza and its ring of stalls.
+  - Beds are round.
+  - No second fountain.
+  - The verge is plain lawn where no corner or curve leaves room.
+
+
+## D-109 — A furnished house, a file read as a book, and a square with its own block (2026-12-23)
+- **Why:** inside a house the rooms were bare boxes. Reading a file opened the side panel, whose code text was near-white on paper in a dark system theme. On the map the square shared its block with houses, with no street between them.
+- **Code text:** the panel and the code view set their own dark text, so the page's dark-mode foreground no longer bleeds into plain tokens.
+- **The book (`BookReader`, `src/lib/code/book.ts`):**
+  - In walk mode, opening a file or a room shows the file full screen as a book: two pages to a spread (one when narrower than 900 px), the source highlighted on paper, line numbers, and a running head naming the function.
+  - The first page is the title and contents: language, name, path, size, a link to GitHub, and every symbol with the page it starts on, each a link to that page.
+  - Opened from a room, it starts at that function's page with its lines marked.
+  - Pages break between lines, never inside one; a long line wraps. Breaks are pure and tested, from the measured page size.
+  - The reader's place is a source line, not a page number, so resizing keeps the same code in view.
+  - Keys: arrows, Page Up/Down and space turn pages; Home and End; Esc, F (the key that opened it), Q or the close button shuts the book.
+  - While open, the book has the keyboard and the mouse. It releases a captured mouse as it opens, so the pointer can turn pages and Esc reaches the book instead of the browser (with the mouse captured, the browser uses Esc to release it). No other listener hears a key: not the pause menu, map or palette. The courier stands still, and a key held as the book opened is dropped. Closing with F or the button captures the mouse again; after Esc the browser refuses that, so the next click on the scene does it.
+  - The orbit view keeps the side panel.
+- **The square's block (`marketStreets` in `layoutRepo.ts`):** a street is laid along every side of the market field that faces the rest of its block and has none, the width of the block's own streets, joined to the streets at each end. A side on the town's outer edge stays open. So the square always has a block to itself (flask, vscode, shadcn and others gained streets; django and vue had them already).
+- **Interior (`walkInterior.ts`):** still one gallery of rooms, each furnished from its function:
+  - plank floors, panelled walls under plaster, ceiling beams, a door frame and a mat;
+  - a red runner down each corridor with lamps hanging over it;
+  - a rug in the room's kind colour;
+  - windows (one, or two if exported) with frames, glazing bars, sills and curtains;
+  - a desk with a chair, papers and an inkwell for each two parameters;
+  - a bookcase of many-coloured books if it has a doc comment;
+  - a floor lamp, a potted plant in a roomy room, and a slanted lectern with the book open on it;
+  - its name on a wooden board.
+  - Book heights and plank shades come from a hash of the room id, so the same file is always furnished the same way.
+  - Glass and lamp shades are drawn unlit, in a second instanced mesh.
+
+## D-110 — Watering the flowers (2026-12-23)
+- **What:** next to any flowerbed the town draws (street, yard, green or square), F waters it, as with feeding (D-106).
+- **How it looks:** the courier turns to it and tips a green can over it. Drops fall in arcs onto the bed, with a patter and a chime. Blossoms in the bed's own colour and bright garden colours pop open one by one, with sparkles.
+- **Timing:** the blossoms stay open for 45 s. The bed can be watered again once it has dried, 60 s after watering.
+- **Code:**
+  - `watering.ts` indexes the flowerbeds from `allProps`, on a 24-unit grid so the nearest one is cheap to find.
+  - `WaterFx` draws the can, drops, blossoms and sparkles in four instanced meshes, and keeps the clock.
+  - A bench right beside a bed still offers "Sit" first.
+- **Not done:** the bed's own model does not change; watering is not saved between visits.
+
+## D-111 — Several squares in a bigger town (2026-12-23)
+- **Why:** a big town had one square in its middle; the rest of the town had none.
+- **How many:** one square under 150 files; then one more for each 400 files past 150, up to four (`squareCountFor`). So flask gets two, a 500-file repo three, vscode four.
+- **Data model:** `square` landmarks may repeat. The market square comes first, with the same id as before (`<repo>:square`) and no `refId`. Each neighbourhood square has id `<repo>:square:<folder path>` and its folder as `refId`. Consumers that want "the" square still take the first; keep-outs (`inSquareField`) cover them all.
+- **Layout (`marketHost`, `layoutRepo.ts`):**
+  - A neighbourhood square goes in a folder whose block is at least five of its fields and wide enough to hold the field in its middle. It is at least 22% of the town's diagonal from the squares already placed, and no folder holds two.
+  - Among folders far enough apart, the one nearest the top of the tree wins (a real neighbourhood, not a test-fixture folder deep inside one), then the furthest away, then by path.
+  - Its radius is 75% of the market square's, at least 12 and at most 16.
+  - The field leans to the middle of its own block, not to the town's centre, and is not cut with lawn strips beside it, so the folder's own houses face a street, not a lawn.
+  - Each field gets its street ring (D-109); squares side by side share the street between them.
+  - Every field keeps its own share in the fit loop.
+- **Each square's plan (`planMarkets`):**
+  - A neighbourhood square's stalls are its folder's sub-folders, biggest first. With fewer than four, the next level of sub-folders, then the folder's biggest real files (never a collection).
+  - Its statue is of its folder, and it is named for it on the map (e.g. "Extensions Square").
+  - It has a smaller fountain, so benches fit round it.
+  - A shopper at a counter is left out where a tight curve would put them on the strolling loop.
+- **Everything else:** the 3D layer, props, fountains, festoon lights, collisions, the maps and their places, and the townspeople strolling the squares now cover every square.
+- **Costs:**
+  - Layout snapshots changed for the medium, large and capped fixtures.
+  - The 5,000-file layout takes about 195 ms alone.
+  - The medium town's reflow leaves 3 more of 500 doors far from a street (8.0%, from 7.4%), none near a square; the court test's limit is now 8.5%.
+  - The borrowing test runs 330 s instead of 260 s: in the reflowed medium town the first borrowed vehicle parks again at 264 s.
+- **Not done:** the orbit view still draws only the market square, and as a round plaza.
+
+## D-112 — Fountains run (2026-12-23)
+- **Why:** fountains stood still. The crossroads fountain (a docs or examples folder's monument) even had its drops frozen in the air.
+- **What:** every fountain now runs:
+  - a jet rises from the spout and falls back into the upper bowl;
+  - water spills all round the bowl's rim into the basin;
+  - rings spread across the basin, white at first and fading into the water, and a small ring forms in the bowl where the jet lands.
+- **Where (`fountains.ts`, pure and tested):**
+  - The kit's fountain (each square's), from its model's proportions times its prop scale.
+  - The crossroads fountain, from its model in `streetModels` (`MONUMENT_FOUNTAIN`). Its frozen beads are gone.
+- **Drawing (`FountainWater`):**
+  - Two instanced meshes: drops and rings.
+  - Only the 14 fountains nearest the courier play, chosen twice a second.
+

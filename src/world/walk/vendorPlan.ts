@@ -1,7 +1,7 @@
 import { hash32 } from "@/lib/layout/random";
 import { circleDiscs, planTurningCircles } from "../turningCircles";
 import type { LayoutModel } from "@/types";
-import { planMarket, tradeFor, type Trade } from "../marketPlan";
+import { inMarket, planMarket, tradeFor, type Trade } from "../marketPlan";
 import { planIsland, isOnIsland } from "../island";
 import { planJunctions, poleKeepOut } from "../junctionPlan";
 import { monumentKeepOut, planMonuments } from "../monumentPlan";
@@ -366,7 +366,7 @@ function place(
       const z = cz + nz * side * verge;
       if (!mine.includes(road) && !inside(x, z)) continue;
       if (taken.some((v) => Math.hypot(v.x - x, v.z - z) < VENDOR_GAP)) continue;
-      if (market && Math.hypot(x - market.x, z - market.z) < market.radius + reach + 3) continue;
+      if (market && inMarket(layout, x, z, reach + 3)) continue;
       if (meadows.some((m) => Math.hypot(x - m.x, z - m.z) < 16)) continue;
       if (lots.some((l) => insideLot(l, x, z, reach * 0.6 + 0.6))) continue;
       if (props(x, z, reach + 1)) continue;

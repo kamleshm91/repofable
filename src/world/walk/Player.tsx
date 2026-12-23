@@ -16,7 +16,7 @@ import { ride, dismount } from "./ride";
 import { cutaway } from "./glbKit";
 import { interact, nearestTarget, refreshPrompt, standUp, world as scene } from "./interactions";
 import { useWorldStore } from "@/store/world";
-import { PLAYER_SCALE, inputToWorld, turnToward, walkState } from "./state";
+import { PLAYER_SCALE, inputToWorld, reading, turnToward, walkState } from "./state";
 
 const WALK = 1.9 * PLAYER_SCALE;
 const RUN = 3.9 * PLAYER_SCALE;
@@ -68,7 +68,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
       const st = useWorldStore.getState();
-      if (st.ui.pause || st.ui.palette) return; // overlays own the keyboard
+      if (st.ui.pause || st.ui.palette || reading.open) return; // overlays and an open book own the keyboard
       keys.current.add(e.code);
       if (st.photo.on) return; // photo mode: the keys steer the free camera only (see useFrame)
       if (e.code === "Space") jumpQueued.current = true;
@@ -100,6 +100,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     // Like a game: clicking the scene captures the mouse, then moving it turns and tilts the camera with no button held (Esc lets go).
     // Where capture is refused, dragging still turns the camera.
     const pd = (e: PointerEvent) => {
+      if (reading.open) return;
       const canvas = e.target as HTMLElement | null;
       if (canvas?.tagName !== "CANVAS") return;
       dragging.current = true;
@@ -107,6 +108,7 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
     };
     const pu = () => (dragging.current = false);
     const pm = (e: PointerEvent) => {
+      if (reading.open) return; // the book has the mouse: moving it does not turn the camera behind the page
       if (!dragging.current && !document.pointerLockElement) return;
       if (useWorldStore.getState().photo.on) {
         free.current.yaw -= e.movementX * MOUSE_SENS;
@@ -191,6 +193,12 @@ export function Player({ world, island }: { world: CollisionWorld; island: Islan
       scene.snapCamera = true;
     }
     time.current += dt;
+    // While a book is open the courier stands still: a key held as it opened (its release went to the book) must not keep them walking.
+    if (reading.open) {
+      keys.current.clear();
+      jumpQueued.current = false;
+      dragging.current = false;
+    }
     const k = keys.current;
     const pad = typeof navigator !== "undefined" && navigator.getGamepads ? [...navigator.getGamepads()].find((p) => p?.connected) : null;
     const keyboard: Intent = {

@@ -60,6 +60,8 @@ const MONUMENT: Record<Monument["kind"], string> = { statue: "Statue", obelisk: 
 
 export interface PoiInput {
   market: Pick<MarketPlan, "x" | "z" | "stalls"> | null;
+  /** The neighbourhood squares (D-111), with their names. */
+  squares?: ReadonlyArray<Pick<MarketPlan, "x" | "z" | "stalls" | "name">>;
   /** The town hall's front door, and the repo's name. */
   hall: { x: number; z: number; name: string } | null;
   vendors: ReadonlyArray<{ id: string; kind: string; trade: Trade; label: string; x: number; z: number }>;
@@ -78,6 +80,10 @@ export function planMapPois(input: PoiInput): MapPoi[] {
     out.push({ id: "market", kind: "market", x: input.market.x, z: input.market.z, label: "Market square" });
     input.market.stalls.forEach((s, i) => out.push({ id: `stall:${i}`, kind: "stall", x: s.x, z: s.z, label: `${TRADE_SHOP[s.trade]} stall · ${own(s.label)}` }));
   }
+  (input.squares ?? []).forEach((q, n) => {
+    out.push({ id: `market:${n + 1}`, kind: "market", x: q.x, z: q.z, label: q.name });
+    q.stalls.forEach((s, i) => out.push({ id: `stall:${n + 1}:${i}`, kind: "stall", x: s.x, z: s.z, label: `${TRADE_SHOP[s.trade]} stall · ${own(s.label)}` }));
+  });
   if (input.hall) out.push({ id: "hall", kind: "hall", x: input.hall.x, z: input.hall.z, label: `Town hall · ${input.hall.name}` });
   for (const v of input.vendors) {
     const t = VENDOR[v.kind];
