@@ -605,11 +605,31 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - "Feed the sheep some hay"; goats (the tan sheep) and cows get hay too.
   - "the hen some grain", "the dog a biscuit", "the cat a fish".
   - Townspeople are not fed.
-- **How it fits the pure animal walks (`walk/feeding.ts`):** an animal's pose is `animalPose(a, t)`, a function of time. A meal pauses the animal's own clock, `tau = t − base − held`, for FEED_TIME (4.5 s). It stops where it stands, turns to the courier, and afterwards walks on from that same spot with no jump. It then runs FEED_TIME behind the town's clock for good. It stays full for 40 s (no prompt).
+- **How it fits the pure animal walks (`walk/feeding.ts`):** an animal's pose is `animalPose(a, t)`, a function of time. A meal pauses the animal's own clock, `tau = t − base − held`, for FEED_TIME (4.5 s). It stops where it stands, turns to the courier, and afterwards walks on from that same spot with no jump. (D-107 extends the hold to the whole outing with the courier.)
 - **Look:**
   - The courier turns to the animal and does the "interact" gesture.
   - The animal lowers its head, nods as it chews, and gives a small hop at the end. Its legs stop trotting: `aStill` now works in the animal shader too.
   - A pile of its food lies at its mouth and shrinks as it eats. Three hearts float up as it finishes (`FeedFx`).
   - With sound on: three soft crunches and a chirp.
 - **State:** module state like `ride` (`feeding.entries`, cleared for a new town; `feeding.count`). The herd keeps each eating animal's place for the effects layer.
-- **Not done:** animals don't follow the courier after a meal, and there is no food to buy or carry. Both would need a free-moving animal, not a path of time.
+- **Not done:** there is no food to buy or carry. (Following came in D-107.)
+
+## D-107 — Fed animals follow the courier (2026-12-23)
+- **Why:** the user asked that animals follow them after they feed them.
+- **Outing (`walk/feeding.ts`, run by the herd each frame):**
+  1. After the meal, the animal follows the courier for FOLLOW_TIME (60 s).
+  2. Then it walks back to the spot where it ate and picks up its own walk there.
+  - Its clock (D-106) stays stopped from the meal until it is home, so its path pose stays that spot and it rejoins with no jump. The clock then runs behind by the length of the outing.
+  - It stays full, with no prompt, while it is away and for FULL_TIME (now 20 s) after it is home.
+- **Walking in the courier's footsteps:**
+  - The herd keeps a breadcrumb trail of where the courier walked (a crumb every 0.8 courier scales, up to 300). A jump of more than 20 scales, such as a new spot or a door, starts it again.
+  - Each follower aims at a point measured back along that trail: the first at 1.7 scales, each next one 0.85 further, alternately a little left and right. So a line of animals follows round corners and past houses without cutting through them.
+  - It slows as it gets to its place, and it can go a little faster than a running courier (4.4 scales/s). A vehicle leaves it behind; further than 45 scales away it gives up and goes home.
+  - Indoors, the courier counts as being at the door they went in by, and the followers wait there.
+- **Going home:** back along its own steps, newest first, at a trot, then to the spot where it ate. A very long outing forgets its first steps (600 kept); from the oldest it goes straight home.
+- **Look:** legs walk while it moves and stand while it waits. The hearts from the meal float up from it as it sets off.
+- **Frame clamp:** the follow step uses the courier's 0.05 s frame clamp, so on a slow frame both slow down together.
+- **Not done:**
+  - Followers don't collide with the world; they rely on the trail. On the way home a straight leg can cross a fence.
+  - Feeding a follower again doesn't keep it longer.
+  - There is no cap on how many follow. Each fed animal takes the next place in line.

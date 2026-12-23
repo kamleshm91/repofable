@@ -4,7 +4,7 @@ import { animalPose, type Animal } from "../life";
 import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
 import { world as scene } from "./interactions";
 import { PLAYER_SCALE, walkState } from "./state";
-import { feedClock, feeding, foodFor, hungry, type Food } from "./feeding";
+import { FEED_TIME, feedClock, feeding, foodFor, freeSlot, hungry, startOuting, stepOuting, trailPush, type Food } from "./feeding";
 
 /** How far from the player townspeople are drawn, and how often the nearest are picked again (seconds). */
 export const FOLK_RADIUS = 170;
@@ -142,7 +142,12 @@ export class Herd {
 
   frame(t: number) {
     gaitPhase.value = t * 6;
+    // Clamped like the courier's step (Player), so on a slow frame both slow down together.
+    const dt = Math.min(Math.max(t - feeding.now, 0), 0.05);
     feeding.now = t;
+    // Followers walk in the courier's footsteps (D-107); indoors the courier is at the door they went in by, and that is where they wait.
+    const head = scene.stage ? scene.outside : walkState;
+    if (!scene.stage && feeding.entries.size) trailPush(feeding.trail, walkState.x, walkState.z);
     if ((this.folk.length || streetFolk.list.length) && (t - this.picked > RESELECT || t < this.picked || this.pickedVersion !== streetFolk.version)) this.pick(t);
     for (const [sp, { mesh, slots: list }] of this.groups) {
       const size = SIZE[sp] * PLAYER_SCALE;
@@ -151,7 +156,18 @@ export class Herd {
         // A fed animal's clock stands still while it eats (D-106); townspeople are never fed.
         const fed = a.outfit === undefined ? feeding.entries.get(a.id) : undefined;
         const clock = feedClock(fed, t);
-        const pose = animalPose(a, clock.tau);
+        let pose = animalPose(a, clock.tau);
+        // After the meal it walks with the courier, then back along its own steps to its path (D-107). Its clock is stopped all along,
+        // so `pose` is the spot it left from.
+        if (fed && fed.end === undefined && t >= fed.t0 + FEED_TIME) {
+          const o = fed.outing ?? startOuting(fed, pose.x, pose.z, freeSlot(feeding.entries.values()));
+          if (stepOuting(o, pose, head, feeding.trail, t, dt)) {
+            fed.end = t;
+            fed.outing = undefined;
+          } else pose = { x: o.x, z: o.z, heading: o.heading, moving: o.moving };
+          fed.x = pose.x;
+          fed.z = pose.z;
+        }
         const moving = pose.moving !== false && !clock.eating;
         if (still && still.getX(i) !== (moving ? 0 : 1)) {
           still.setX(i, moving ? 0 : 1);
