@@ -157,13 +157,13 @@ export interface LotLayout {
   x: number; z: number;                        // center
   width: number; length: number;               // footprint, axis-aligned in world space
   height: number;                              // style.floors * 3
-  rotationY: number;                           // 0 (door faces +z) or PI (door faces -z); never a quarter turn
+  rotationY: number;                           // 0 (door faces +z) or PI (door faces -z); never a quarter turn. In a court (D-102) the door faces its lane
   style: BuildingStyle;
 }
 
 export interface RoadSegment {
   id: string;
-  kind: 'street' | 'path' | 'bridge';
+  kind: 'street' | 'path' | 'bridge';          // a court's lanes (D-102) are streets: id `<folderId>#lane-<n>` or `#cross-<band>-<n>`, width 6.5
   points: Array<{ x: number; z: number }>;
   width: number;
   fromId?: string;                             // file or folder id
@@ -172,10 +172,11 @@ export interface RoadSegment {
 
 export interface Landmark {
   id: string;
-  kind: 'square' | 'town_hall' | 'well' | 'fountain';
-  x: number; z: number;                        // square: centre of the market's own field (D-098)
+  kind: 'square' | 'town_hall' | 'well' | 'fountain' | 'green';
+  x: number; z: number;                        // square: centre of the market's own field (D-098); green: centre of its ground
   radius?: number;                             // square only: radius of its paved circle, clear of every street and house
-  refId?: string;                              // e.g. entry point file id
+  width?: number; length?: number;             // green only: its open ground, axis-aligned, clear of every street and house (D-102)
+  refId?: string;                              // e.g. entry point file id; green: the folder whose court it is
 }
 
 export interface DecorPlacement {

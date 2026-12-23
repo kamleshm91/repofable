@@ -46,8 +46,13 @@ export function placeName(label: string): string {
 
 const kindOf = (width: number): keyof typeof SUFFIX => (width >= 14 ? "main" : width >= 10 ? "street" : width >= 8 ? "lane" : "narrow");
 
-/** The folder a street belongs to and its side, from its id (`<folderId>#street-<side>`); the ring road and odd ids belong to none. */
+/**
+ * The folder a street belongs to and its side, from its id (`<folderId>#street-<side>`, or a court's `<folderId>#lane-<n>` and
+ * `<folderId>#cross-<band>-<n>`, D-102: a lane takes its turn of the suffixes by its number); the ring road and odd ids belong to none.
+ */
 function ownerOf(id: string): { folderId: string; side: number } | null {
+  const lane = /#(lane|cross)-(\d+)(?:-(\d+))?$/.exec(id);
+  if (lane) return { folderId: id.slice(0, lane.index), side: Number(lane[2]) + Number(lane[3] ?? 0) + (lane[1] === "cross" ? 1 : 0) };
   const k = id.indexOf("#street-");
   if (k < 0) return null;
   const side = SIDES.indexOf(id.slice(k + 8) as (typeof SIDES)[number]);

@@ -7,6 +7,7 @@ import { streetNames } from "@/world/addresses";
 import { nearestPois } from "@/world/mapPois";
 import { keepRoute, route } from "@/world/mapRoute";
 import { townStreets } from "@/world/streetNetwork";
+import { townDoorPaths } from "@/world/doorPaths";
 import { world } from "@/world/walk/interactions";
 import { mapInfo } from "@/world/walk/mapInfo";
 import { clearMarker, marker } from "@/world/walk/marker";
@@ -33,6 +34,7 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
   const [info, setInfo] = useState<{ text: string; route: boolean } | null>(null);
   const streets = useMemo(() => townStreets(layout), [layout]);
   const boxes = useMemo(() => streetBoxes(streets), [streets]);
+  const doorPaths = useMemo(() => townDoorPaths(layout), [layout]);
   const names = useMemo(() => streetNames(layout), [layout]);
 
   // The route keeper: always on in walk mode (photo mode included), whether or not the minimap is drawn.
@@ -60,7 +62,7 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
     cv.width = SIZE * dpr;
     cv.height = SIZE * dpr;
     const draw = () => {
-      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois };
+      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois, doorPaths };
       const p = courierOnMap();
       const v: MapView = { cx: p.x, cz: p.z, s: SIZE / 2 / RADIUS_M, rot: p.yaw, w: SIZE, h: SIZE };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -112,7 +114,7 @@ export function Minimap({ layout }: { layout: LayoutModel }) {
     draw();
     const id = window.setInterval(draw, 100);
     return () => window.clearInterval(id);
-  }, [layout, streets, boxes, names, photo]);
+  }, [layout, streets, boxes, doorPaths, names, photo]);
 
   if (photo) return null;
   return (

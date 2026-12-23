@@ -7,6 +7,7 @@ import { streetNames } from "@/world/addresses";
 import { POI_KINDS, POI_STYLE, compass, nearestPois, type MapPoi, type PoiKind } from "@/world/mapPois";
 import { planRoute, route } from "@/world/mapRoute";
 import { townStreets } from "@/world/streetNetwork";
+import { townDoorPaths } from "@/world/doorPaths";
 import { leaveBuilding, teleportTo, world } from "@/world/walk/interactions";
 import { mapInfo } from "@/world/walk/mapInfo";
 import { clearMarker, destinationFor, marker, setMarker, type Destination } from "@/world/walk/marker";
@@ -47,6 +48,7 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
   const hallId = useMemo(() => layout.landmarks.find((l) => l.kind === "town_hall")?.refId, [layout]);
   const streets = useMemo(() => townStreets(layout), [layout]);
   const boxes = useMemo(() => streetBoxes(streets), [streets]);
+  const doorPaths = useMemo(() => townDoorPaths(layout), [layout]);
   const names = useMemo(() => streetNames(layout), [layout]);
   const fileName = useCallback((id: string) => world.names.get(id) ?? id.split("/").pop() ?? id, []);
 
@@ -145,7 +147,7 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
       if (cx !== v.cx || cz !== v.cz) v = view.current = { ...v, cx, cz };
       dirty.current = false;
       last = t;
-      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois };
+      const data: TownMapData = { layout, streets, boxes, names, island: mapInfo.island, market: mapInfo.market, pois: mapInfo.pois, doorPaths };
       // The ground (thousands of houses in a big town) is drawn once per view into its own canvas; each tick copies it.
       const key = `${v.cx},${v.cz},${v.s},${v.w},${v.h},${mapInfo.version}`;
       if (key !== baseKey) {
@@ -183,7 +185,7 @@ export function MapOverlay({ layout }: { layout: LayoutModel }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [open, layout, streets, boxes, names, hallId, kinds, fileName, fitScale]);
+  }, [open, layout, streets, boxes, doorPaths, names, hallId, kinds, fileName, fitScale]);
 
   useEffect(() => {
     destPoi.current = dest?.poiId ?? null;

@@ -67,6 +67,8 @@ describe("addresses", () => {
         expect(b.plates.length).toBeGreaterThanOrEqual(1);
         expect(b.plates.length).toBeLessThanOrEqual(2);
         for (const p of b.plates) expect(names.has(p.name)).toBe(true);
+        // Clearance from the nearest street's edge, one expect per board (an expect per street made a town with courts' lanes slow).
+        let clear = Infinity;
         for (const r of streets)
           for (let i = 1; i < r.points.length; i++) {
             const a = r.points[i - 1];
@@ -74,8 +76,9 @@ describe("addresses", () => {
             const ex = c.x - a.x;
             const ez = c.z - a.z;
             const t = Math.max(0, Math.min(1, ((b.x - a.x) * ex + (b.z - a.z) * ez) / (ex * ex + ez * ez || 1)));
-            expect(Math.hypot(a.x + ex * t - b.x, a.z + ez * t - b.z)).toBeGreaterThan(r.width / 2);
+            clear = Math.min(clear, Math.hypot(a.x + ex * t - b.x, a.z + ez * t - b.z) - r.width / 2);
           }
+        expect(clear).toBeGreaterThan(0);
       }
     }
   });

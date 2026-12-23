@@ -511,3 +511,56 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - The town walkers use the same graph, so their errands improve too.
   - Mean detour (route length ÷ straight distance, 300 random pairs) went from 1.44–2.00 to 1.26–1.42 across all towns. The worst case went from up to 23× to under 2.8×, except one vscode case at 4× round a very large block. Every town is one connected graph.
 - **Fix (same day):** on high-DPI screens the map left trails of old frames. The sea fill that clears each frame was drawn under an identity transform at CSS size, so it covered only 1/dpr² of the canvas. It is now drawn under the caller's DPR transform. The minimap also clears its canvas each frame. The view's centre is clamped to the island, so a drag cannot lose the town in open sea. Checked with a 2× device scale after zooming and dragging.
+
+## D-102 — Courts: big folders get lanes, front gardens and a green (2026-12-23)
+- **Why:** the user asked for a "professional game town" redesign (an external brief) and showed the map. Judged against RepoFable's own rules (the town is the data, deterministic, any repo), the real problems were:
+  - A folder with many files was one big plain treemap of houses. Most of those houses had no street: on repofable 58% of doors were more than 15 m from any street, and on shadcn 57%. The block read as a field of identical sheds, as public/models did on the map.
+  - There was no green space with a purpose.
+  - At the whole-town view the map was buried under kiosk and cart icons.
+- **Courts (`lib/layout/courts.ts`):** a folder with 6 or more houses is laid out like an old town block instead of a treemap.
+  - **Bands:** the block is cut into east–west bands, each two rows of houses back to back, with a 6.5 m lane between bands. Every door faces its lane or the block's own street, so the 0/π rotation rule holds.
+  - **Plots:** each plot is as wide as its house and its row is as deep as the row's deepest house. Bands are grouped by house size, a street of big houses and a street of small ones, so little ground is wasted. Path order is kept within a row, so related files stay neighbours.
+  - **Front gardens:** a 2 m verge stands between every lane or block edge and the plots (`VERGE`). It is needed because kit houses are often drawn larger than their plot.
+  - **Cross lanes:** rows longer than about 110 m get cross lanes. They are staggered half a column on alternate bands ("brick bond"), so lanes meet in Ts, never in crossroads.
+  - **Setbacks:** houses stand a little forward on their plots (seeded per file), with a garden behind. Front lines are never ruled straight.
+  - **Choice of plan:** every band count near the depth's estimate is tried and the best fit wins. The court is used only when it fits about as well as the old treemap; a thin strip of a block keeps the treemap.
+  - **Lanes in the data:** they are ordinary `street` roads in `LayoutModel.roads` (`<folder>#lane-<n>`, `<folder>#cross-<band>-<n>`). Traffic, walkers, junctions, lamps and turning circles use them unchanged. Street names give them the narrow-street suffixes (Mews, Alley, Passage, Court) after their folder.
+- **Greens:** a court with 24 or more houses keeps a green in the middle of its middle band. Its side is `22 + √houses`, up to 40, and it is kept near square when the block is roomier than planned.
+  - **Data model:** it is a new `Landmark` kind `green` with `width`, `length` and `refId` (the folder). `docs/data-model.md` and `src/types` are updated.
+  - **Walk world (`world/greenPlan.ts`, `planGreenProps`):** a small park. A tree ring round the edge leaves a gate where each lane comes in, with a lamp either side. Benches on the diagonals face the middle, and one big tree in the middle stands in a ring of flower beds. Lawn-lattice planting, decor groves and paddocks keep off greens.
+  - **Map:** a lusher lawn with its tree dots, and a "Models Green" style place (♣).
+- **Fit loop:** the look-back that shrinks the town after it has grown now runs 2 boost passes at each size it tries. It also accepts a size where at most 1% more houses fall below the minimum footprint than at the size that fits. Before, one squeezed one-file folder kept the whole town a third bigger than needed. Town sides, before → after: medium 661 → 687, large 1463 → 1585, repofable 892 → 1041, flask 821 → 710, vue 1143 → 1074, shadcn 2552 → 2561, django 3330 → 3190.
+- **Result:** doors more than 15 m from a street fell from 42–58% to 4–9% on repofable, vue and shadcn. Flask fell from 53% to 15% (mostly small folders, which keep the treemap). django is unchanged at 11% (thousands of folders of 1–5 files).
+- **Map declutter:** kiosks, ice-cream carts, flower barrows and street shows show from zoom 1.8 (was 1.1). The whole-town view now shows only the market, hall, car parks, monuments, greens, harbour and windmill.
+- **Latent bugs the new geometry exposed, fixed:**
+  1. `boxOnStreet` sampled a fixed 5×5 grid, so a 35 m car park could step over a 6.5 m street between samples. Samples are now at most 3 m apart.
+  2. Extra car parks were spaced by their street point, not the pad, and could end up 142 m apart against the 150 m rule.
+  3. Thinning street furniture to a budget took every k-th piece, which left short lanes dark. Every street now keeps its first lamp.
+  4. Two tests (address boards, green validation) called `expect` per sample and timed out on bigger towns. They now assert once per item.
+- **Known, and kept:**
+  - "Shrunk" houses rose (repofable 8 → 72 of 718, vue 10 → 40). Kit houses for tiny files are drawn much larger than their plots (an 18×13 barn on a 7×8 plot). The treemap used to hide that overhang in neighbours' yards. Now every house fronts a lane, so `fitBuildingsToStreets` shrinks it to fit (D-095).
+  - The 5,000-file layout went from about 50 ms to about 175 ms (budget 500): more fit passes and a few court plans per big block. Measured alone; the parallel suite on a loaded machine inflates it.
+- **Not done, on purpose (the brief conflicts with the project's rules):**
+  - No district theming by folder name ("PUBLIC = plaza", "TESTS = labs"). It would only fit one kind of repo.
+  - PUBLIC is not shrunk. Its size is its file count.
+  - No invented landmarks without data (railway station, library, observation tower).
+  - No curves for their own sake: the treemap skeleton keeps the stable, readable map and the whole traffic, junction and address stack. Bent lanes are a possible next step.
+  - No rooftops, collectibles, hills inside the town or secret paths: these are gameplay features outside the current program.
+
+## D-103 — Garden walks: a stone path from every door to the street (2026-12-23)
+- **Why:** the user asked for "a stone path from house to roads", so each house reads as connected to its street. Before, a house stood on the grass with nothing joining its door to the footpath.
+- **Planner (`world/doorPaths.ts`, `planDoorPaths`, cached per town in `townDoorPaths`).** It is pure and deterministic: lots, streets (`townStreets`, so the ring road counts) and the kit's door socket (`doorWorld`).
+  - **Straight walk:** the walk leaves the door straight ahead, the way the house faces (0/π rule), up to 40 m. It ends 0.4 m inside the first street's footpath, so the footpath covers the join.
+  - **Dogleg:** if a straight walk is blocked or longer than 9 m, a dogleg is tried. It goes out through the plot's front (where a plot fence leaves its gate), then either straight to the nearest street or round either side of the plot first. The 8 nearest tries are checked. A dogleg wins only if it is under 0.6 of the straight walk's length.
+  - **Clearance:** every walk, 1.8 m wide, clears every other house's drawn footprint. After its first leg it keeps off its own plot.
+  - **Coverage:** 97–100% of houses on every cached repo and fixture (django 97.0%, vscode 99.7%, repofable 99.9%). The rest have a neighbour's oversized kit model standing over their door (D-095 overhang).
+  - **Speed:** 5,000 houses take about 130–430 ms.
+- **3D (`Roads.tsx`, `doorPathStrips`):** each leg is a kerb-dark edge and a cobble paving strip, a shade greyer than the footpaths. They sit in the footpath layer, emitted before the streets, so each street's footpath is drawn over the walk's end. Legs overlap half a walk at a bend, so corners are square.
+- **Map (`drawMap`):** walks show as thin stone lines under the streets once a metre is over 1.2 px. Both the minimap and the full map use them.
+- **Scenery keeps the walks open (`onDoorPath` keep-out):**
+  - A street lamp, bench or crates slide along the verge off a walk, inside the budget, so the furniture count is unchanged.
+  - Shop crates and barn carts by the door take the other side of the door.
+  - Yard trees, shrubs and decor groves keep off the walks.
+  - A plot fence leaves a gap where a neighbour's walk crosses it.
+  - Lay-bys, parked dressing and street name posts treat walks as taken.
+- **Not done:** walks are not routes for townspeople or vehicles; walkers already reach doors across the grass. Walks are not in `LayoutModel`, since they are derived in the world layer like turning circles.

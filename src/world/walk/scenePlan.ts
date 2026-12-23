@@ -7,6 +7,7 @@ import { monumentFootprints, monumentKeepOut, planMonuments } from "../monumentP
 import { buildCollision, type Footprint } from "../stream/collision";
 import { circleKeepOut, planTurningCircles } from "../turningCircles";
 import { fitBuildingsToStreets } from "./buildingFit";
+import { onDoorPath } from "../doorPaths";
 import { buildingFootprints, decorFootprints } from "./footprints";
 import { allProps, DISTRICT_SIGN_BLOCK, planDistrictSigns, planPlotFences, planStreetside, planWindmill, plotFenceEvery, propKeepOut, STREETSIDE_BLOCK, walkDecor, yardFootprints, yardPropsFor } from "./propPlan";
 import { PLAYER_SCALE } from "./state";
@@ -48,7 +49,9 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
   for (const c of circles) extra.push({ x: c.x, z: c.z, hw: c.planter * 0.9, hd: c.planter * 0.9, rotationY: 0, kind: "well" });
   // Traffic routes keep clear of everything solid; the parked set dressing then becomes solid itself (and keeps off the circles).
   const inCircle = circleKeepOut(circles);
-  const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inCircle(x, z, r), circles);
+  // Garden walks (D-103) meet the footpath open: no parked cart, lay-by or name post stands across one.
+  const onWalk = onDoorPath(layout);
+  const vplan = planVehiclePlan(layout, buildCollision(layout, extra, houses), (x, z, r) => props(x, z, r) || inCircle(x, z, r) || onWalk(x, z, r), circles);
   // Street name posts (D-097) stand at the corners, clear of everything above; like the light poles they are solid but off every route.
   // (And off the lay-bys and car parks.)
   const onPad = (x: number, z: number, r: number) =>
@@ -59,7 +62,7 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
       const tz = Math.cos(p.angle);
       return Math.abs(dx * tx + dz * tz) < p.length / 2 + r + 0.3 && Math.abs(dx * p.nx + dz * p.nz) < p.depth / 2 + r + 0.3;
     });
-  const boards = planNameBoards(layout, PLAYER_SCALE, (x, z, r) => props(x, z, r) || inCircle(x, z, r) || onPad(x, z, r));
+  const boards = planNameBoards(layout, PLAYER_SCALE, (x, z, r) => props(x, z, r) || inCircle(x, z, r) || onPad(x, z, r) || onWalk(x, z, r));
   const posts: Footprint[] = boards.map((b) => ({ x: b.x, z: b.z, hw: BOARD.radius * 1.3 * PLAYER_SCALE, hd: BOARD.radius * 1.3 * PLAYER_SCALE, rotationY: 0, kind: "tree" }));
   const collision = buildCollision(layout, [...extra, ...vplan.parkedFootprints, ...poleFootprints(junctions), ...posts], houses);
   return { collision, vplan, vendors, monuments, circles, boards };

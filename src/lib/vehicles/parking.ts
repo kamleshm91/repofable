@@ -191,6 +191,8 @@ export function planParking({ routes, lots, plaza, blocked, onStreet, seed }: Pa
         const other: 1 | -1 = side === 1 ? -1 : 1;
         const pad = padAt(route, s, side, "carpark", 6) ?? padAt(route, s, other, "carpark", 6) ?? padAt(route, s, side, "carpark", 6, BEHIND_LAMPS) ?? padAt(route, s, other, "carpark", 6, BEHIND_LAMPS);
         if (!pad) continue;
+        // The pad stands off the street, to one side: the gap is kept between the car parks themselves, not just their street points.
+        if (pads.some((q) => q.kind === "carpark" && Math.hypot(q.x - pad.x, q.z - pad.z) < CAR_PARK_GAP)) continue;
         lay(pad);
         fill(pad, VISITORS, "carpark", 0.65);
         break;

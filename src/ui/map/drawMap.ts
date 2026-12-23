@@ -1,4 +1,6 @@
 import type { LayoutModel, RoadSegment } from "@/types";
+import type { DoorPath } from "@/world/doorPaths";
+import { greenHeartCanopy, greenRing } from "@/world/greenPlan";
 import { POI_STYLE, type MapPoi, type PoiKind } from "@/world/mapPois";
 
 /*
@@ -60,6 +62,8 @@ export interface TownMapData {
   island: { width: number; depth: number; radius: number } | null;
   market: { x: number; z: number; r: number } | null;
   pois: readonly MapPoi[];
+  /** The houses' garden walks (D-103), drawn once the map is close enough to tell them from the streets. */
+  doorPaths?: readonly DoorPath[];
 }
 
 export function streetBoxes(streets: readonly RoadSegment[]): Array<[number, number, number, number]> {
@@ -91,6 +95,11 @@ export const COLORS = {
   road: "#ffffff",
   ring: "#fff6d8",
   path: "#e9d9b0",
+  walk: "#ece6da",
+  walkEdge: "#a89c88",
+  green: "#93cf6e",
+  greenEdge: "#5f9e44",
+  greenTree: "#4e8f3a",
   bridge: "#b98a5a",
   house: "#d9a77f",
   houseEdge: "#9c6a46",
@@ -157,6 +166,30 @@ export function drawGround(ctx: CanvasRenderingContext2D, v: MapView, d: TownMap
     ctx.strokeRect(f.x - f.width / 2, f.z - f.length / 2, f.width, f.length);
   }
 
+  // Greens (D-102): a lusher lawn with its ring of trees, so the parks read as parks.
+  for (const g of d.layout.landmarks) {
+    if (g.kind !== "green" || !g.width || !g.length) continue;
+    if (g.x + g.width / 2 < x0 || g.x - g.width / 2 > x1 || g.z + g.length / 2 < z0 || g.z - g.length / 2 > z1) continue;
+    ctx.fillStyle = COLORS.green;
+    ctx.strokeStyle = COLORS.greenEdge;
+    ctx.lineWidth = px;
+    roundRect(ctx, g.x - g.width / 2, g.z - g.length / 2, g.width, g.length, Math.min(4, g.width / 6));
+    ctx.fill();
+    ctx.stroke();
+    if (v.s > 0.9) {
+      // The tree ring and the big tree in the middle, where the walk world plants them.
+      ctx.fillStyle = COLORS.greenTree;
+      for (const t of greenRing(g)) {
+        ctx.beginPath();
+        ctx.arc(t.x, t.z, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(g.x, g.z, greenHeartCanopy(g) / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   if (d.market) {
     ctx.fillStyle = COLORS.plaza;
     ctx.strokeStyle = COLORS.plazaEdge;
@@ -165,6 +198,22 @@ export function drawGround(ctx: CanvasRenderingContext2D, v: MapView, d: TownMap
     ctx.arc(d.market.x, d.market.z, d.market.r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  // Garden walks under the streets, so each runs into its footpath; only close up, where a metre is over a pixel.
+  if (d.doorPaths && v.s > 1.2) {
+    for (const [color, extra] of [[COLORS.walkEdge, 0.5], [COLORS.walk, 0]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineCap = "butt";
+      ctx.lineJoin = "miter";
+      for (const w of d.doorPaths) {
+        const a = w.points[0];
+        if (a.x < x0 || a.x > x1 || a.z < z0 || a.z > z1) continue;
+        ctx.lineWidth = w.width + extra;
+        linePath(ctx, w.points);
+        ctx.stroke();
+      }
+    }
   }
 
   // Streets: a grey casing under a white top, widest last so main roads sit over side streets at a junction.

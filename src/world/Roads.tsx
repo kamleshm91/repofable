@@ -8,6 +8,7 @@ import { joinedStreets } from "@/lib/vehicles/join";
 import type { ParkingPad } from "@/lib/vehicles/parking";
 import { inJunctionBox, junctionMarks, type TownJunction } from "./junctionPlan";
 import type { TurningCircle } from "./turningCircles";
+import type { DoorPath } from "./doorPaths";
 import { PATH_COLOR, PATH_EDGE_COLOR, mixHex } from "./districtColors";
 import { toonGradient } from "./materials";
 import { LOOKDEV } from "./lookdev";
@@ -73,6 +74,8 @@ const LAYERS: readonly Layer[] = ["soil", "walk", "kerb", "road", "mark"];
 const WALK_COLOR = mixHex(PATH_COLOR, "#ffffff", 0.38);
 const ROAD_COLOR = mixHex(PATH_COLOR, "#7a6a58", 0.22);
 const MARK_COLOR = "#FFF3D1";
+/** Garden walks (D-103): paving a shade greyer than the footpaths, so a walk reads as the house's own and not as more street. */
+const DOOR_PATH_COLOR = mixHex(WALK_COLOR, "#a39d94", 0.3);
 
 /** Distance from a point to a segment. */
 function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: number; z: number }): number {
@@ -87,8 +90,11 @@ function segDist(px: number, pz: number, a: { x: number; z: number }, b: { x: nu
  * carriageway between, and on two-lane streets a dashed centre line. Layers are emitted all footpaths first, then all carriageways, so at a
  * junction the crossing street's carriageway runs clean through the other's footpath instead of being cut by it.
  */
-export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = [], circles: readonly TurningCircle[] = [], pads: readonly ParkingPad[] = []): Strip[] {
+export function planStrips(roads: LayoutModel["roads"], junctions: readonly TownJunction[] = [], circles: readonly TurningCircle[] = [], pads: readonly ParkingPad[] = [], doorPaths: readonly DoorPath[] = []): Strip[] {
   const out: Strip[] = [];
+  // Garden walks first, in the footpath layer: a kerb-dark edge, then the stones. Each street's own footpath, emitted after them, covers
+  // the end a walk tucks under it, so the walk runs into the footpath with no seam.
+  for (const s of doorPathStrips(doorPaths)) out.push(s);
   const other = (id: string, x: number, z: number): boolean => {
     for (const r of roads) {
       if (r.id === id || r.kind === "path") continue;
@@ -209,8 +215,34 @@ export function planStrips(roads: LayoutModel["roads"], junctions: readonly Town
   return out.sort((p, q) => order[p.layer] - order[q.layer]);
 }
 
+/** The strips of the garden walks: each leg an edge strip and a paving strip, carried half a walk on past a bend so corners are square. */
+export function doorPathStrips(paths: readonly DoorPath[]): Strip[] {
+  const edges: Strip[] = [];
+  const stones: Strip[] = [];
+  for (const p of paths) {
+    const n = p.points.length;
+    for (let i = 1; i < n; i++) {
+      const a = p.points[i - 1];
+      const b = p.points[i];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 0.05) continue;
+      const ux = (b.x - a.x) / len;
+      const uz = (b.z - a.z) / len;
+      // Past a bend at either end (not at the door, not at the street), so the two legs overlap in a square corner.
+      const back = i > 1 ? p.width / 2 : 0;
+      const on = i < n - 1 ? p.width / 2 : 0;
+      const length = len + back + on;
+      const mid = (len + on - back) / 2;
+      const base = { x: a.x + ux * mid, z: a.z + uz * mid, length, angle: Math.atan2(ux, uz), layer: "walk" as const };
+      edges.push({ ...base, width: p.width + 0.36, color: KERB, y: 0.028 });
+      stones.push({ ...base, width: p.width, color: DOOR_PATH_COLOR, y: 0.029 });
+    }
+  }
+  return [...edges, ...stones];
+}
+
 /** Cobbled streets along the layout's road segments, with footpaths, kerbs and lane markings, and turning circles at dead ends. */
-export function Roads({ roads, junctions, circles, pads }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[]; circles?: readonly TurningCircle[]; pads?: readonly ParkingPad[] }) {
+export function Roads({ roads, junctions, circles, pads, doorPaths }: { roads: LayoutModel["roads"]; junctions?: readonly TownJunction[]; circles?: readonly TurningCircle[]; pads?: readonly ParkingPad[]; doorPaths?: readonly DoorPath[] }) {
   const material = useMemo(() => createCobbleMaterial(), []);
   const soilMaterial = useMemo(() => createSoilMaterial(), []);
   const soilDiscMaterial = useMemo(() => createSoilMaterial(true), []);
@@ -228,7 +260,7 @@ export function Roads({ roads, junctions, circles, pads }: { roads: LayoutModel[
     },
     [material, soilMaterial, soilDiscMaterial, markMaterial, plane, circle],
   );
-  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions, circles, pads), [roads, junctions, circles, pads]);
+  const strips = useMemo(() => planStrips(joinedStreets(roads), junctions, circles, pads, doorPaths), [roads, junctions, circles, pads, doorPaths]);
   // One instanced mesh per layer and shape, drawn layer by layer (each layer's rectangles, then its discs), since nothing writes depth.
   const batches = useMemo(
     () =>

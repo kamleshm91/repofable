@@ -24,6 +24,8 @@ const PROP_CLEAR = 1.5;
 const circleLayout = (l: { roads?: LayoutModel["roads"]; lots: LayoutModel["lots"]; landmarks?: LayoutModel["landmarks"]; bounds?: LayoutModel["bounds"] }) => ({ roads: l.roads ?? [], lots: l.lots, landmarks: l.landmarks ?? [], bounds: l.bounds });
 import { buildingFootprints } from "./footprints";
 import { PLAYER_SCALE } from "./state";
+import { DOOR_PATH_WIDTH, onDoorPath } from "../doorPaths";
+import { greenBenches, greenGateLamps, greenHeartCanopy, greenRing } from "../greenPlan";
 
 /** One placed GLB prop: asset name, pose, uniform scale and the three tints (wall slot, roof slot, accent slot). */
 export interface PropItem {
@@ -111,20 +113,22 @@ function cached<T>(lots: object, key: string, make: () => T): T {
 }
 
 /** As planned, less anything standing in a turning circle (D-095). */
-export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
+export function planExtras(layout: Pick<LayoutModel, "lots" | "landmarks"> & Partial<Pick<LayoutModel, "roads" | "bounds">>, scale: number): PropItem[] {
   return cached(layout.lots, `extras:${scale}`, () => planExtrasFree(layout, scale));
 }
 
-function planExtrasFree(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
+function planExtrasFree(layout: Pick<LayoutModel, "lots" | "landmarks"> & Partial<Pick<LayoutModel, "roads" | "bounds">>, scale: number): PropItem[] {
   const inCircle = circleKeepOut(planTurningCircles(circleLayout(layout)));
-  return planExtrasAll(layout, scale).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
+  const roads = layout.roads;
+  const onWalk = roads ? onDoorPath({ ...layout, roads }) : () => false;
+  return planExtrasAll(layout, scale, onWalk).filter((it) => !inCircle(it.x, it.z, PROP_CLEAR));
 }
 
 /**
  * Extra street furniture the old plan never had, placed from the layout alone: benches round the square, crates by shops,
  * haystacks and carts by barns. Each sits just in front of its lot, to one side of the door, so it never blocks the way in.
  */
-function planExtrasAll(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number): PropItem[] {
+function planExtrasAll(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number, onWalk: (x: number, z: number, r: number) => boolean): PropItem[] {
   const out: PropItem[] = [];
   // The square's benches and lamps belong to the market plan (`marketProps`).
   for (const lot of layout.lots) {
@@ -134,13 +138,16 @@ function planExtrasAll(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: n
     if (h % 3 !== 0) continue;
     const fx = Math.sin(lot.rotationY);
     const fz = Math.cos(lot.rotationY);
-    const side = h % 2 === 0 ? 1 : -1;
+    const first = h % 2 === 0 ? 1 : -1;
     // Against the house's own front wall (not the lot edge, which can be metres away across a lawn): style brief defect 5, props only in context.
     const model = pickAsset(lot);
     const k = fitScale(model, lot);
     const front = Math.max(model.depth * k * 0.5, model.doorZ * k) + 0.55 * scale;
-    const x = lot.x + fx * front + fz * side * model.width * k * 0.3;
-    const z = lot.z + fz * front - fx * side * model.width * k * 0.3;
+    const at = (side: number) => ({ x: lot.x + fx * front + fz * side * model.width * k * 0.3, z: lot.z + fz * front - fx * side * model.width * k * 0.3 });
+    // The other side of the door when the garden walk (D-103) runs past the first; none when it runs past both.
+    const spot = [at(first), at(-first)].find((p) => !onWalk(p.x, p.z, 0.6 * scale));
+    if (!spot) continue;
+    const { x, z } = spot;
     const asset = arche === "barn" ? (h % 2 === 0 ? "haystack" : "cart") : "crates";
     out.push({ asset, x, z, rotationY: lot.rotationY + ((h % 7) - 3) * 0.1, scale, wall: WHITE, roof: WHITE, accent: HAY });
   }
@@ -183,6 +190,7 @@ function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: n
   const sq = landmarks?.find((l) => l.kind === "square");
   const plaza = sq && landmarks ? { x: sq.x, z: sq.z, r: plazaRadius({ lots: layout.lots, landmarks }) + 1.5 } : null;
   const nearRoads = streetIndex(roads);
+  const onWalk = onDoorPath(layout);
   const widest = Math.max(0, ...roads.map((r) => r.width));
   /** Is (x, z) on the carriageway of some street other than `id` (a crossing street)? */
   const onOtherRoad = (x: number, z: number, id: string) =>
@@ -208,6 +216,8 @@ function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: n
   // Every street is furnished first; when that is over the budget the town is thinned evenly, so a big town's streets are all furnished a
   // little more sparsely (D-096), rather than its first streets fully and the rest not at all.
   const stations: Array<{ road: (typeof roads)[number]; n: number; cx: number; cz: number; dx: number; dz: number }> = [];
+  /** The street each piece in `out` stands on. */
+  const roadOf: string[] = [];
   for (const road of roads) {
     // Short stubs get no furniture, and every street starts its rhythm from the same offset so it reads as planned, not scattered.
     if (road.points.length < 2) continue;
@@ -237,21 +247,35 @@ function planStreetsideAll(layout: Pick<LayoutModel, "roads" | "lots">, scale: n
     else if (beat === 3) kinds.push(["flowers-a", 1.0, -side]);
     else if (beat === 0 && h % 3 === 0) kinds.push(["crates", 1, -side]);
     for (const [asset, k, sd] of kinds) {
-      const x = cx + -dz * sd * verge;
-      const z = cz + dx * sd * verge;
+      // Where a garden walk (D-103) meets the footpath the piece steps a little along the verge, so the walk stays open.
+      const shift = [0, 1, -1].map((m) => m * (DOOR_PATH_WIDTH / 2 + 1.2 * scale)).find((u) => !onWalk(cx + dx * u - dz * sd * verge, cz + dz * u + dx * sd * verge, PROP_CLEAR));
+      if (shift === undefined) continue;
+      const x = cx + dx * shift + -dz * sd * verge;
+      const z = cz + dz * shift + dx * sd * verge;
       if (plaza && Math.hypot(x - plaza.x, z - plaza.z) < plaza.r) continue;
       if (onLot(x, z) || onOtherRoad(x, z, road.id) || tooClose(x, z, asset === "lamp" ? 0.8 * spacing : 1.4 * scale)) continue;
       // Faces the street: the model's front is +Z.
-      const rotationY = Math.atan2(cx - x, cz - z);
+      const rotationY = Math.atan2(cx + dx * shift - x, cz + dz * shift - z);
       const it = { asset, x, z, rotationY, scale: scale * k, wall: WHITE, roof: WHITE, accent: asset === "flowers-a" ? ACCENTS[hash32(road.id) % ACCENTS.length] : WHITE };
       out.push(it);
+      roadOf.push(road.id);
       const pk = key(Math.floor(x / CELL_S), Math.floor(z / CELL_S));
       (placed.get(pk) ?? placed.set(pk, []).get(pk)!).push(it);
     }
   }
   if (out.length <= max) return out;
-  // Over budget: keep an even spread of the whole town's furniture (every k-th piece, fractional k), exactly `max` of them.
-  return Array.from({ length: max }, (_, i) => out[Math.floor((i * out.length) / max)]);
+  // Over budget: every street keeps its first piece (a lamp, so no street is left dark: a court's short lanes would otherwise lose all of
+  // theirs to an every-k-th cut), then an even spread of the rest (every k-th piece, fractional k), exactly `max` in all, in plan order.
+  const keep = new Set<number>();
+  const seen = new Set<string>();
+  for (let i = 0; i < out.length && keep.size < max; i++) if (!seen.has(roadOf[i])) {
+    seen.add(roadOf[i]);
+    keep.add(i);
+  }
+  const rest = out.map((_, i) => i).filter((i) => !keep.has(i));
+  const more = max - keep.size;
+  for (let j = 0; j < more; j++) keep.add(rest[Math.floor((j * rest.length) / more)]);
+  return [...keep].sort((a, b) => a - b).map((i) => out[i]);
 }
 
 /** Half sizes of what blocks the courier, per street-side asset (before the item's scale). Flowers are walk-through. */
@@ -375,10 +399,13 @@ const PLOT_ARCHETYPES = new Set(["cottage", "townhouse", "cabin", "shop", "works
  * Closed plot boundaries with a gate (style brief defect 5): a fence all round the lot, in contiguous segments, with a gap in front of the door.
  * `every` thins it for weaker tiers (1 = every lot, 2 = every second). Returns the drawn items and the footprints the courier bumps into.
  */
-export function planPlotFences(layout: Pick<LayoutModel, "lots" | "landmarks">, scale: number, every: number): { items: PropItem[]; footprints: Footprint[] } {
+export function planPlotFences(layout: Pick<LayoutModel, "lots" | "landmarks"> & Partial<Pick<LayoutModel, "roads" | "bounds">>, scale: number, every: number): { items: PropItem[]; footprints: Footprint[] } {
   const items: PropItem[] = [];
   const footprints: Footprint[] = [];
   if (every <= 0) return { items, footprints };
+  // A neighbour's garden walk (D-103) may cross a plot's back or side: that length of fence is left out, a gap where the walk goes through.
+  const roads = layout.roads;
+  const onWalk = roads ? onDoorPath({ ...layout, roads }) : null;
   const hallId = layout.landmarks.find((l) => l.kind === "town_hall")?.refId;
   const base = size("fence").width;
   for (const lot of layout.lots) {
@@ -414,6 +441,7 @@ export function planPlotFences(layout: Pick<LayoutModel, "lots" | "landmarks">, 
         const x = lot.x + lx * c + lz * sn;
         const z = lot.z - lx * sn + lz * c;
         const rot = lot.rotationY + (sd.along === "x" ? 0 : Math.PI / 2);
+        if (onWalk && [-0.5, -0.25, 0, 0.25, 0.5].some((u) => onWalk(x + Math.cos(rot) * seg * u, z - Math.sin(rot) * seg * u, 0.2))) continue;
         items.push({ asset: "fence", x, z, rotationY: rot, scale: (seg * 1.02) / base, wall: WHITE, roof: WHITE, accent: WHITE });
         footprints.push({ x, z, hw: seg / 2, hd: 0.25, rotationY: rot, kind: "fence" });
       }
@@ -480,7 +508,12 @@ export function meadowsFor(layout: LayoutModel, budget: number): Meadow[] {
   const per = meadowCache.get(layout) ?? meadowCache.set(layout, new Map()).get(layout)!;
   const hit = per.get(budget);
   if (hit) return hit;
-  const extra = [...walkDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 })), ...circleDiscs(planTurningCircles(layout))];
+  const extra = [
+    ...walkDecor(layout, budget).map((d) => ({ x: d.x, z: d.z, r: Math.max(d.scale[0], d.scale[2], 1) * 0.9 + 1.5 })),
+    ...circleDiscs(planTurningCircles(layout)),
+    // A paddock never goes on a green (it is a park, planned on its own).
+    ...townGreens(layout).map((g) => ({ x: g.x, z: g.z, r: Math.hypot(g.width ?? 0, g.length ?? 0) / 2 + 2 })),
+  ];
   const out = planMeadows(layout, Math.round(budget / 120), extra);
   per.set(budget, out);
   return out;
@@ -496,7 +529,16 @@ const yardCache = new WeakMap<object, Map<number, PropItem[]>>();
 export function walkDecor(layout: LayoutModel, budget: number): ReturnType<typeof planDecor> {
   const m = planMarket(layout);
   const inCircle = circleKeepOut(planTurningCircles(layout));
-  return planDecor(layout, budget).filter((i) => i.piece !== "stall" && !(m && i.piece === "lamp" && Math.hypot(i.x - m.x, i.z - m.z) < m.radius + 1) && !inCircle(i.x, i.z, 1.2 * Math.max(i.scale[0], i.scale[2], 1)));
+  const onWalk = onDoorPath(layout);
+  return planDecor(layout, budget).filter(
+    (i) =>
+      i.piece !== "stall" &&
+      !(m && i.piece === "lamp" && Math.hypot(i.x - m.x, i.z - m.z) < m.radius + 1) &&
+      !inCircle(i.x, i.z, 1.2 * Math.max(i.scale[0], i.scale[2], 1)) &&
+      // A green is planted as a park of its own (planGreenProps).
+      !inGreen(layout, i.x, i.z, Math.max(i.scale[0], i.scale[2], 1)) &&
+      !onWalk(i.x, i.z, 0.6 * Math.max(i.scale[0], i.scale[2], 1)),
+  );
 }
 
 /** The market's benches (facing the fountain) and aisle lamps, as props from the shared kit. */
@@ -510,10 +552,60 @@ export function marketProps(layout: LayoutModel): PropItem[] {
   ];
 }
 
+/** The greens of a town's courts (D-102). */
+export const townGreens = (layout: Pick<LayoutModel, "landmarks">) => layout.landmarks.filter((l) => l.kind === "green" && l.width && l.length);
+
+/** True where a disc of radius r reaches into a green (its open ground, kept for its own planting, not the lawn lattice or a paddock). */
+export function inGreen(layout: Pick<LayoutModel, "landmarks">, x: number, z: number, r: number): boolean {
+  return townGreens(layout).some((g) => Math.abs(x - g.x) < (g.width ?? 0) / 2 + r && Math.abs(z - g.z) < (g.length ?? 0) / 2 + r);
+}
+
+/**
+ * A court's green (D-102), laid out as a small park, never a scatter: a ring of trees round its edge with a gap where each lane comes in
+ * (north and south), a lamp either side of each gap, benches on an inner ring facing the middle, and in the middle one big tree in a ring
+ * of flower beds, the green's landmark from down the lane. Sizes follow the green, which follows the folder's number of houses.
+ */
+export function planGreenProps(layout: Pick<LayoutModel, "landmarks">, scale: number): PropItem[] {
+  const out: PropItem[] = [];
+  const foliage = (seed: string) => PALETTE.foliage[hash32(seed) % PALETTE.foliage.length];
+  const lampScale = (3.2 * 1.6) / size("lamp").height;
+  const oak = (x: number, z: number, seed: string, canopy: number): PropItem => {
+    const asset = pick(["tree-oak-a", "tree-oak-b", "tree-oak-c"], seed);
+    return { asset, x, z, rotationY: (hash32(seed) % 628) / 100, scale: canopy / size(asset).width, wall: foliage(seed), roof: WHITE, accent: WHITE };
+  };
+  for (const g of townGreens(layout)) {
+    const facing = (x: number, z: number) => Math.atan2(g.x - x, g.z - z);
+    for (const t of greenRing(g)) {
+      const seed = `${g.id}:ring:${t.side}:${t.k}`;
+      out.push(oak(t.x, t.z, seed, 5.2 + (hash32(seed) % 4) * 0.4));
+    }
+    for (const l of greenGateLamps(g)) out.push({ asset: "lamp", x: l.x, z: l.z, rotationY: 0, scale: lampScale, wall: WHITE, roof: WHITE, accent: WHITE });
+    for (const b of greenBenches(g)) out.push({ asset: "bench", x: b.x, z: b.z, rotationY: facing(b.x, b.z), scale, wall: WHITE, roof: WHITE, accent: WHITE });
+    // The middle: one big tree, flower beds round it.
+    const canopy = greenHeartCanopy(g);
+    out.push(oak(g.x, g.z, `${g.id}:heart`, canopy));
+    const fr = canopy * 0.5 + 2.2;
+    const beds = 6;
+    for (let i = 0; i < beds; i++) {
+      const a = (i / beds) * Math.PI * 2 + Math.PI / beds;
+      const x = g.x + Math.cos(a) * fr;
+      const z = g.z + Math.sin(a) * fr;
+      out.push({ asset: "flowers-a", x, z, rotationY: facing(x, z), scale, wall: WHITE, roof: WHITE, accent: ACCENTS[hash32(`${g.id}:bed`) % ACCENTS.length] });
+    }
+  }
+  return out;
+}
+
+/** The greens' planting, less any piece a turning circle needs (a lane may end in a circle beside a green). */
+function greenPropsClear(layout: LayoutModel): PropItem[] {
+  const inCircle = circleKeepOut(planTurningCircles(layout));
+  return planGreenProps(layout, PLAYER_SCALE).filter((it) => !inCircle(it.x, it.z, 1.2 * Math.max(1, it.scale)));
+}
+
 function baseProps(layout: LayoutModel, budget: number): PropItem[] {
   return [
     ...decorToProps(walkDecor(layout, budget)),
-    ...(budget > 0 ? [...marketProps(layout), ...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE)] : []),
+    ...(budget > 0 ? [...marketProps(layout), ...planExtras(layout, PLAYER_SCALE), ...planDistrictSigns(layout, PLAYER_SCALE), ...planStreetside(layout, PLAYER_SCALE, Math.round(budget / 8)), ...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(budget)).items, ...planMeadowProps(meadowsFor(layout, budget), PLAYER_SCALE), ...greenPropsClear(layout)] : []),
   ];
 }
 
@@ -564,9 +656,14 @@ function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[
   /** Drawn radius of a piece (canopy or shrub). */
   const reachOf = (it: PropItem) => 0.5 * it.scale * size(it.asset).width * (it.asset.startsWith("tree-pine") ? 0.8 : 0.9);
   const inCircle = circleKeepOut(planTurningCircles(layout));
+  const onWalk = onDoorPath(layout);
   const fits = (it: PropItem): boolean => {
     const r = reachOf(it);
     if (inCircle(it.x, it.z, r)) return false;
+    // A green has its own planting (planGreenProps): no lattice or back-yard tree reaches into it.
+    if (inGreen(layout, it.x, it.z, r)) return false;
+    // A garden walk (D-103) stays open: a canopy may lean over it, a trunk or shrub may not stand on it.
+    if (onWalk(it.x, it.z, r * 0.6)) return false;
     if (Math.abs(it.x) > halfW || Math.abs(it.z) > halfD) return false;
     if (plaza && Math.hypot(it.x - square!.x, it.z - square!.z) < plaza + r) return false;
     // Walls: the canopy may overhang a roof edge a little, a trunk may not touch the wall.

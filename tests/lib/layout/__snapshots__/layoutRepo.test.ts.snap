@@ -1,10 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`snapshots > capped repo layout hash 1`] = `"13c2b17efa59f14494047adbb67a87fea4169f7a"`;
+exports[`snapshots > capped repo layout hash 1`] = `"2316c30b002f5bc516d5b4e7995c71474f0d0624"`;
 
-exports[`snapshots > large repo layout hash 1`] = `"7d317121d19bcb728aee146e726277c0c138d7df"`;
+exports[`snapshots > large repo layout hash 1`] = `"3adf657be6a0e2f2d7d17c321d6d49d291d5a4fa"`;
 
-exports[`snapshots > medium repo layout hash 1`] = `"723840ce6630cea671c16198392226ded0e317d0"`;
+exports[`snapshots > medium repo layout hash 1`] = `"02d04e32fb70b2477137b74c6796d88e80a4822d"`;
 
 exports[`snapshots > small repo layout (full JSON) 1`] = `
 "{
@@ -274,4 +274,4 @@ exports[`snapshots > small repo layout (full JSON) 1`] = `
 }"
 `;
 
-exports[`snapshots > tiny repo layout hash 1`] = `"c597f67e11bad9ac1a26a10f1ef361bf6c67118f"`;
+exports[`snapshots > tiny repo layout hash 1`] = `"ac88409a3e84d17cfcece4298703e312c1b99671"`;

@@ -14,6 +14,7 @@ import { hash32, round3 } from "./random";
 import { compareStrings } from "./sort";
 import { rollColors } from "./colorRoll";
 import { FLOOR_HEIGHT, planBuilding, type BuildingPlan } from "./style";
+import { courtArea, LANE_WIDTH, planCourts, type CourtCell, type CourtPlan } from "./courts";
 
 export interface LayoutOptions {
   /** Width over depth of the town. Defaults to 4:3. */
@@ -38,6 +39,10 @@ const MAX_FIT_PASSES = 12;
 const STARVED_BELOW = 0.4;
 const BOOST_STEP = 1.5;
 const MAX_BOOST = 16;
+/** Boost passes the look-back gives each smaller size it tries before judging it. */
+const LOOK_BACK_BOOSTS = 2;
+/** Share of the houses the look-back may leave below the minimum footprint (or starved), beyond those at the size that fits. */
+const LOOK_BACK_SLACK = 0.01;
 const MIN_LOT_SIDE = 0.05;
 /** Share of its tile a building's footprint covers. The rest is yard, so houses do not touch. */
 export const LOT_FILL = 0.62;
@@ -93,9 +98,14 @@ function buildBlock(folder: FolderNode, entryId: string | null): Block {
     else if (child.synthetic) items.push(makeItem(child, false));
     else children.push(buildBlock(child, entryId));
   }
+  // Path order, once: a court keeps files that share a prefix side by side, and every pass of the fit loop reads it.
+  items.sort((a, b) => compareStrings(a.id, b.id));
   const itemArea = items.reduce((s, i) => s + i.need, 0);
   // Estimated area including padding. The fit loop in layoutRepo corrects what this misses.
-  const itemsNeed = items.length ? (Math.sqrt(itemArea) + 2 * BLOCK_MARGIN) ** 2 : 0;
+  const plain = items.length ? (Math.sqrt(itemArea) + 2 * BLOCK_MARGIN) ** 2 : 0;
+  // Big folders are laid out in courts (D-102): plots a house wide and a garden deep, and lanes.
+  const court = courtArea(items);
+  const itemsNeed = court > 0 ? Math.max(plain, (Math.sqrt(court) + 2 * BLOCK_MARGIN) ** 2) : plain;
   const childNeed = children.reduce((s, c) => s + c.need, 0);
   // Tiling k tiles in a square adds about sqrt(k) street widths to its side.
   const kids = children.length + (items.length > 0 ? 1 : 0);
@@ -258,6 +268,10 @@ interface Town {
   depth: number;
   frame: Frame;
   lots: LotLayout[];
+  /** The lanes of the courts (D-102), already in the town's frame. */
+  lanes: RoadSegment[];
+  /** The courts' greens (D-102), in the town's frame. */
+  greens: Landmark[];
   /** The market's field. */
   market: { x: number; z: number; radius: number };
 }
@@ -309,6 +323,8 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
     const root = runTownTreemap(hRoot, width, depth);
     const frame: Frame = { offsetX: width / 2, offsetZ: depth / 2 };
     const lots: LotLayout[] = [];
+    const lanes: RoadSegment[] = [];
+    const greens: Landmark[] = [];
     const shrink: number[] = [];
     const starved = new Set<string>();
     let square = { x: 0, z: 0, radius: 0 };
@@ -322,13 +338,14 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
         square = { x: round3((leaf.x0 + leaf.x1) / 2 - frame.offsetX), z: round3((leaf.y0 + leaf.y1) / 2 - frame.offsetZ), radius: Math.min(marketRadiusFor(market.files), Math.floor((side / 2 - MARKET_MARGIN) * 2) / 2) };
         continue;
       }
-      placeLots(leaf, frame, entryId, lots, shrink, starved);
+      placeLots(leaf, frame, entryId, lots, lanes, greens, shrink, starved);
     }
     shrink.sort((p, q) => p - q);
     const p5 = shrink[Math.floor(shrink.length * 0.05)] ?? 1;
     const fieldOk = fieldSide >= wantSide && fieldSide <= wantSide * 1.25;
     const thin = lots.filter((l) => Math.min(l.width, l.length) < MIN_FOOTPRINT_SIDE - 1e-6).length;
-    return { town: { root, width, depth, frame, lots, market: square } as Town, p5, starved, fieldSide, fieldOk, thin, ok: p5 >= FIT_TARGET && starved.size === 0 && fieldOk };
+    const starvedLots = shrink.filter((v) => v < STARVED_BELOW).length;
+    return { town: { root, width, depth, frame, lots, lanes, greens, market: square } as Town, p5, starved, starvedLots, fieldSide, fieldOk, thin, ok: p5 >= FIT_TARGET && starved.size === 0 && fieldOk };
   };
   let failed = 0;
   let thin = 0;
@@ -349,15 +366,27 @@ function layTown(rootBlock: Block, aspect: number, entryId: string | null): Town
   for (let k = 0; k < 3 && failed > 0 && town; k++) {
     const mid = Math.sqrt(failed * area);
     const keep = fieldScale;
+    const keepBoost = new Map(boost);
     fieldScale *= area / mid;
-    const r = attempt(mid);
-    // Smaller only if no more houses fall below the minimum footprint than at the size that fits.
-    if (r.ok && r.thin <= thin) {
+    let r = attempt(mid);
+    // The boosts were tuned at the bigger size: a few small blocks starve at this one. Give them their boost passes here too before
+    // judging the size (D-102: a court's bigger blocks made this common enough to keep towns far bigger than they need be).
+    for (let b = 0; b < LOOK_BACK_BOOSTS && r.p5 >= FIT_TARGET && r.fieldOk && r.starved.size > 0; b++) {
+      for (const id of r.starved) boost.set(id, Math.min(MAX_BOOST, (boost.get(id) ?? 1) * BOOST_STEP));
+      r = attempt(mid);
+    }
+    // Smaller if it still fits, give or take a few houses: at most LOOK_BACK_SLACK of the town's houses more below the minimum
+    // footprint (or starved) than at the size that fits. A one-file folder squeezed into a sliver by the streets round it would otherwise
+    // keep the whole town a third bigger than it needs to be (D-102).
+    const slack = Math.ceil(LOOK_BACK_SLACK * r.town.lots.length);
+    if (r.p5 >= FIT_TARGET && r.fieldOk && r.thin <= thin + slack && r.starvedLots <= slack) {
       area = mid;
       town = r.town;
     } else {
       failed = mid;
       fieldScale = keep;
+      boost.clear();
+      for (const [id, v] of keepBoost) boost.set(id, v);
     }
   }
   if (town && failed > 0) {
@@ -375,20 +404,53 @@ interface Frame {
   offsetZ: number;
 }
 
-/** Places one block's lots. `shrink` receives each building's area relative to its intended footprint. */
-function placeLots(
-  leaf: Placed,
-  frame: Frame,
-  entryId: string | null,
-  lots: LotLayout[],
-  shrink: number[],
-  starved: Set<string>,
-): void {
-  const { block } = leaf.data;
-  const rw = leaf.x1 - leaf.x0;
-  const rl = leaf.y1 - leaf.y0;
-  // Padding shrinks with the block, so a narrow block cannot be padded down to nothing.
-  const margin = Math.min(BLOCK_MARGIN, Math.min(rw, rl) / 8);
+/** A tile of a block: where one building may stand, and which way its door faces (when the block is a court). */
+interface Tile {
+  item: Item;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  facing?: CourtCell["facing"];
+}
+
+/** How well tiles hold their buildings: the 5th percentile of each tile's fit (shorter side over the building's shorter side, at most 1). */
+function tilesFit(tiles: readonly Tile[]): number {
+  const fits = tiles
+    .map((t) => {
+      const w = t.item.plan.side * Math.sqrt(t.item.plan.aspect);
+      const l = t.item.plan.side / Math.sqrt(t.item.plan.aspect);
+      const cw = t.x1 - t.x0;
+      const cl = t.y1 - t.y0;
+      return Math.min(1, Math.max(0, Math.min(cw, cl) / Math.min(w, l)), Math.max(0, Math.max(cw, cl) / Math.max(w, l)));
+    })
+    .sort((a, b) => a - b);
+  return fits[Math.floor(fits.length * 0.05)] ?? 0;
+}
+
+/**
+ * A block's plan: a court, or the plain treemap where a court would not hold its houses about as well (a thin strip of a block cannot be
+ * cut into rows; access to a lane is worth a little squeeze, not a house that cannot stand).
+ */
+function blockPlan(block: Block, ordered: readonly Item[], rw: number, rl: number, reach: number, margin: number): { court: CourtPlan | null; tiles: Tile[] } {
+  const planned = planCourts(ordered, rw, rl, reach, block.folder.id);
+  const byId = new Map(ordered.map((i) => [i.id, i]));
+  const courtTiles: Tile[] | null = planned
+    ? planned.cells.map((c) => {
+        // Half the block margin on each side of a cell: neighbours keep the same gap as in a treemap, the block's edge half of it.
+        const m = margin / 2;
+        return { item: byId.get(c.id) as Item, x0: c.x0 + m, y0: c.y0 + m, x1: c.x1 - m, y1: c.y1 - m, facing: c.facing };
+      })
+    : null;
+  // A court that fits nearly every house cannot lose to the treemap, which is then not planned at all.
+  const courtFit = courtTiles ? tilesFit(courtTiles) : 0;
+  const plain = courtFit >= 0.9 ? null : treemapTiles(block, rw, rl, margin);
+  const court = planned && courtTiles && (!plain || courtFit >= tilesFit(plain) - 0.1) ? planned : null;
+  return { court, tiles: court && courtTiles ? courtTiles : (plain ?? treemapTiles(block, rw, rl, margin)) };
+}
+
+/** The block's tiles from a plain squarified treemap, as before courts: for a folder with only a few houses. */
+function treemapTiles(block: Block, rw: number, rl: number, margin: number): Tile[] {
   const inner = hierarchy<{ id: string; value?: number; item?: Item; children?: { id: string; value: number; item: Item }[] }>({
     id: "",
     children: block.items.map((item) => ({ id: item.id, value: item.need, item })),
@@ -400,23 +462,75 @@ function placeLots(
     .tile(treemapSquarify)
     .paddingInner(margin)
     .paddingOuter(margin)(inner);
+  return (inner.leaves() as HierarchyRectangularNode<(typeof inner)["data"]>[]).map((c) => ({ item: c.data.item as Item, x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1 }));
+}
+
+/**
+ * Places one block's lots. `shrink` receives each building's area relative to its intended footprint. A block with many houses is laid
+ * out in courts (D-102): its lanes go to `lanes`, every house fronts a lane or the block's street, and stands a little forward on its
+ * plot with a garden behind.
+ */
+function placeLots(
+  leaf: Placed,
+  frame: Frame,
+  entryId: string | null,
+  lots: LotLayout[],
+  lanes: RoadSegment[],
+  greens: Landmark[],
+  shrink: number[],
+  starved: Set<string>,
+): void {
+  const { block } = leaf.data;
+  const rw = leaf.x1 - leaf.x0;
+  const rl = leaf.y1 - leaf.y0;
+  // Padding shrinks with the block, so a narrow block cannot be padded down to nothing.
+  const margin = Math.min(BLOCK_MARGIN, Math.min(rw, rl) / 8);
+  // Already in path order (buildBlock), so files that share a prefix are neighbours in a row.
+  const ordered = block.items;
+  // The street round the block runs its centre line half a street (of the folder's own street width) outside the block.
+  const reach = streetWidth(leaf.parent?.depth ?? 0) / 2;
+  const { court, tiles } = blockPlan(block, ordered, rw, rl, reach, margin);
+  if (court) {
+    for (const lane of court.lanes) {
+      lanes.push({
+        id: `${block.folder.id}#${lane.id}`,
+        kind: "street",
+        points: [
+          { x: round3(leaf.x0 + lane.a.x - frame.offsetX), z: round3(leaf.y0 + lane.a.y - frame.offsetZ) },
+          { x: round3(leaf.x0 + lane.b.x - frame.offsetX), z: round3(leaf.y0 + lane.b.y - frame.offsetZ) },
+        ],
+        width: LANE_WIDTH,
+      });
+    }
+    court.greens.forEach((g, i) => {
+      greens.push({
+        id: `${block.folder.id}#green-${i}`,
+        kind: "green",
+        x: round3(leaf.x0 + (g.x0 + g.x1) / 2 - frame.offsetX),
+        z: round3(leaf.y0 + (g.y0 + g.y1) / 2 - frame.offsetZ),
+        width: round3(g.x1 - g.x0),
+        length: round3(g.y1 - g.y0),
+        refId: block.folder.id,
+      });
+    });
+  }
 
   const blockCenterZ = leaf.y0 + rl / 2;
-  for (const cell of inner.leaves() as HierarchyRectangularNode<(typeof inner)["data"]>[]) {
-    const item = cell.data.item as Item;
-    const cw = cell.x1 - cell.x0;
-    const cl = cell.y1 - cell.y0;
+  for (const cell of tiles) {
+    const item = cell.item;
+    const cw = Math.max(0, cell.x1 - cell.x0);
+    const cl = Math.max(0, cell.y1 - cell.y0);
     let w = item.plan.side * Math.sqrt(item.plan.aspect);
     let l = item.plan.side / Math.sqrt(item.plan.aspect);
     // Orient the building like its tile, so a wide tile gets a wide building.
     if (cw < cl !== w < l) [w, l] = [l, w];
     // Fill the tile: grow or shrink the building until its footprint covers LOT_FILL of the tile,
-    // within what fits (the building is centered, so it cannot overlap a neighbour or leave its
+    // within what fits (the building stays inside its tile, so it cannot overlap a neighbour or leave its
     // district), never below the minimum footprint and never past MAX_GROWTH times its intended size.
     const lotMargin = Math.min(LOT_MARGIN, Math.min(cw, cl) / 8);
     const availW = cw - 2 * lotMargin;
     const availL = cl - 2 * lotMargin;
-    const fits = Math.min(availW / w, availL / l);
+    const fits = Math.max(0, Math.min(availW / w, availL / l));
     // Measured against the intended size, as before: the fit loop reads this to grow starved blocks.
     const fitScale = Math.min(1, fits);
     shrink.push(fitScale * fitScale);
@@ -424,19 +538,34 @@ function placeLots(
     const wanted = Math.sqrt((LOT_FILL * cw * cl) / (w * l));
     const floor = MIN_FOOTPRINT_SIDE / Math.min(w, l);
     const scale = Math.min(fits, Math.max(floor, Math.min(wanted, MAX_GROWTH)));
+    const bw = Math.max(MIN_LOT_SIDE, round3(w * scale));
+    const bl = Math.max(MIN_LOT_SIDE, round3(l * scale));
 
-    const cx = leaf.x0 + cell.x0 + cw / 2;
-    const cz = leaf.y0 + cell.y0 + cl / 2;
+    let cx = leaf.x0 + cell.x0 + cw / 2;
+    let cz = leaf.y0 + cell.y0 + cl / 2;
+    let north = cz < blockCenterZ;
+    if (cell.facing) {
+      north = cell.facing === "north";
+      // In a court the house stands forward on its plot, towards its lane, with the garden behind; how far, and how far off the middle
+      // of its frontage, is seeded per file, so a row's front line is never ruled straight. Never past the tile, so never on a neighbour.
+      const slackZ = Math.max(0, (availL - bl) / 2);
+      const slackX = Math.max(0, (availW - bw) / 2);
+      const h = hash32(item.id);
+      const forward = 0.35 + 0.45 * ((h & 0xffff) / 0xffff);
+      const sideways = (((h >>> 16) & 0xffff) / 0xffff - 0.5) * 0.8;
+      cz += (north ? -1 : 1) * slackZ * forward;
+      cx += slackX * sideways;
+    }
     lots.push({
       fileId: item.id,
       folderId: block.folder.id,
       x: round3(cx - frame.offsetX),
       z: round3(cz - frame.offsetZ),
-      width: Math.max(MIN_LOT_SIDE, round3(w * scale)),
-      length: Math.max(MIN_LOT_SIDE, round3(l * scale)),
+      width: bw,
+      length: bl,
       height: round3(item.plan.style.floors * FLOOR_HEIGHT),
-      // Streets run east-west, so doors face north or south, whichever is nearer.
-      rotationY: cz < blockCenterZ ? round3(Math.PI) : 0,
+      // Lanes and streets run east-west in front of the rows, so doors face north or south.
+      rotationY: north ? round3(Math.PI) : 0,
       style: entryId === item.id ? { ...item.plan.style, archetype: "hall" } : item.plan.style,
     });
   }
@@ -516,7 +645,7 @@ export function layoutRepo(repo: RepoModel, options: LayoutOptions = {}): Layout
   const rootBlock = buildBlock(repo.root, entry?.id ?? null);
   if (rootBlock.items.length === 0 && rootBlock.children.length === 0) return emptyTown(repo);
 
-  const { root, width, depth, frame, lots, market } = layTown(rootBlock, options.aspect ?? 4 / 3, entry?.id ?? null);
+  const { root, width, depth, frame, lots, lanes, greens, market } = layTown(rootBlock, options.aspect ?? 4 / 3, entry?.id ?? null);
 
   const districts: DistrictLayout[] = [];
   const roads = new Map<string, RoadSegment>();
@@ -531,10 +660,12 @@ export function layoutRepo(repo: RepoModel, options: LayoutOptions = {}): Layout
     }
   });
 
+  for (const lane of lanes) roads.set(JSON.stringify(lane.points), lane);
   lots.sort((a, b) => compareStrings(a.fileId, b.fileId));
   const landmarks: Landmark[] = [{ id: `${repo.id}:square`, kind: "square", x: market.x, z: market.z, radius: market.radius }];
   const hall = entry && lots.find((l) => l.fileId === entry.id);
   if (entry && hall) landmarks.push({ id: `${repo.id}:town_hall`, kind: "town_hall", x: hall.x, z: hall.z, refId: entry.id });
+  landmarks.push(...[...greens].sort((a, b) => compareStrings(a.id, b.id)));
   rollColors(lots, districts);
   landmarks[0].x = round3(landmarks[0].x);
   landmarks[0].z = round3(landmarks[0].z);
