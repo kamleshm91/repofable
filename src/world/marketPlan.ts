@@ -104,7 +104,8 @@ export const STALL = { w: 5.2, d: 3.4, h: 4.9 } as const;
 const BACK_GAP = 0.7;
 /** Half the width of such a way in. */
 const GATE_HALF = 2.6;
-const STALL_GAP = 1.6;
+/** Room between stalls: enough to walk between them and see each one as its own (D-116). */
+const STALL_GAP = 2.8;
 const AWNINGS = ["#E0402C", "#2F78E0", "#1FB5A8", "#9A4FBF", "#FF9A1F", "#3FAE4A", "#E85A9B"] as const;
 const SHIRTS = ["#E0602C", "#3A7BD5", "#2BAE8E", "#9A4FBF", "#E8B53A", "#D9466E", "#5C8A3A"] as const;
 const HATS = ["#F2E6C9", "#2F4A7A", "#B8402C", "#3B2A20", "#FFD36B", "#1FB5A8"] as const;
@@ -344,14 +345,12 @@ function buildMarket(layout: LayoutModel, square: Landmark): MarketPlan | null {
     };
   });
 
-  // Slots with no stall: stacked crates and flower tubs in turn, against the kerb, so the row still reads as the market's edge.
+  // Slots with no stall: a flower tub against the kerb, so the row keeps its rhythm. (Stacked crates there read as clutter, D-116.)
   const crates: MarketPlan["crates"] = [];
   const planters: MarketPlan["planters"] = [];
   slots.forEach((p, i) => {
     if (usedIdx.includes(i)) return;
-    const back = { x: p.x - p.nx * (STALL.d / 2 - 1.2), z: p.z - p.nz * (STALL.d / 2 - 1.2) };
-    if (i % 2 === 0) crates.push({ ...back, rotationY: facingIn(p) });
-    else planters.push(back);
+    planters.push({ x: p.x - p.nx * (STALL.d / 2 - 1.2), z: p.z - p.nz * (STALL.d / 2 - 1.2) });
   });
 
   // The open middle: everything inside the aisle.
@@ -381,16 +380,6 @@ function buildMarket(layout: LayoutModel, square: Landmark): MarketPlan | null {
   const seatR = fountainR + (host ? 2.8 : 3.2);
   const seated = innerReach >= seatR + 0.7;
   const rosette = seated ? seatR + 1.9 : fountainR + 1.4;
-  if (seated) {
-    // Four benches on the diagonals facing the fountain, a planter on each axis between them, a lamp behind each bench.
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const b = { x: cx + Math.cos(a) * seatR, z: cz + Math.sin(a) * seatR };
-      benches.push({ ...b, rotationY: facing(b.x, b.z) });
-      planters.push({ x: cx + Math.cos(a + Math.PI / 4) * (seatR + 0.4), z: cz + Math.sin(a + Math.PI / 4) * (seatR + 0.4) });
-      lamps.push({ x: cx + Math.cos(a) * (seatR + 1.6), z: cz + Math.sin(a) * (seatR + 1.6) });
-    }
-  }
 
   // A pale path from each way in, across the verge from the footpath, to the rosette.
   const paths: MarketPlan["paths"] = entrances.map((g) => {
@@ -403,51 +392,76 @@ function buildMarket(layout: LayoutModel, square: Landmark): MarketPlan | null {
   });
   const clearOfPaths = (x: number, z: number, rr: number) => paths.every((p) => segDist(x, z, { x: p.x0, z: p.z0 }, { x: p.x1, z: p.z1 }) >= rr + p.half + 0.8);
 
-  // Raised beds between the paths, where the middle has room: the roomiest first, up to six.
-  const room: Array<{ x: number; z: number; r: number; a: number }> = [];
-  for (let i = 0; i < 32; i++) {
-    const a = (i * Math.PI) / 16;
-    const reach = rayToLoop(inner, cx, cz, Math.cos(a), Math.sin(a));
-    const span = reach - rosette - 1.0;
-    if (span < ISLAND_MIN * 2) continue;
-    const rr = Math.min(ISLAND_MAX, span / 2);
-    const d = rosette + 0.6 + rr;
-    const x = cx + Math.cos(a) * d;
-    const z = cz + Math.sin(a) * d;
-    if (loopDistance(inner, x, z) > -rr) continue;
-    if (!clearOfPaths(x, z, rr)) continue;
-    room.push({ x, z, r: rr, a });
+  // Raised beds laid out like a formal garden (D-116): one in the middle of each sector between two paths (two in a very wide one), all on
+  // one ring round the rosette and all the same size, so the square reads as planned rather than filled. A sector too tight for a bed
+  // keeps none, and the others are not shrunk to match it.
+  const pathAngles = paths.map((p) => Math.atan2(p.z1 - cz, p.x1 - cx)).sort((p, q) => p - q);
+  const centres: number[] = [];
+  if (pathAngles.length === 0) for (let i = 0; i < 4; i++) centres.push(Math.PI / 4 + (i * Math.PI) / 2);
+  pathAngles.forEach((a0, i) => {
+    const a1 = i + 1 < pathAngles.length ? pathAngles[i + 1] : pathAngles[0] + Math.PI * 2;
+    const gap = a1 - a0;
+    if (gap > 2.4) centres.push(a0 + gap / 3, a0 + (2 * gap) / 3);
+    else centres.push(a0 + gap / 2);
+  });
+  // Round the fountain (D-116): a bench in each sector, facing the water with its back to that sector's bed, and a pair of lamps
+  // flanking each path where it reaches the rosette, so the lights mark the ways in and nothing stands in a path.
+  if (seated) {
+    for (const a of centres) {
+      const b = { x: cx + Math.cos(a) * seatR, z: cz + Math.sin(a) * seatR };
+      benches.push({ ...b, rotationY: facing(b.x, b.z) });
+    }
+    for (const p of paths) {
+      const dx = p.x1 - cx;
+      const dz = p.z1 - cz;
+      const d = Math.hypot(dx, dz) || 1;
+      const ux = dx / d;
+      const uz = dz / d;
+      const side = p.half + 0.7;
+      for (const s of [-1, 1]) lamps.push({ x: cx + ux * (rosette + 0.35) - uz * side * s, z: cz + uz * (rosette + 0.35) + ux * side * s });
+    }
+    if (paths.length === 0) for (let i = 0; i < 4; i++) lamps.push({ x: cx + Math.cos((i * Math.PI) / 2) * (rosette + 0.35), z: cz + Math.sin((i * Math.PI) / 2) * (rosette + 0.35) });
   }
-  room.sort((p, q) => q.r - p.r || p.a - q.a);
+  const bedAt = (a: number, rr: number) => ({ x: cx + Math.cos(a) * (rosette + 0.8 + rr), z: cz + Math.sin(a) * (rosette + 0.8 + rr), r: rr, a });
+  const fitsBed = (c: { x: number; z: number; r: number }) => loopDistance(inner, c.x, c.z) <= -c.r && clearOfPaths(c.x, c.z, c.r);
+  // The largest bed each sector takes.
+  const roomiest = centres.map((a) => {
+    for (let rr = ISLAND_MAX; rr >= ISLAND_MIN - 1e-6; rr -= 0.1) if (fitsBed(bedAt(a, rr))) return { a, r: rr };
+    return null;
+  });
+  const sizes = roomiest.filter((c): c is { a: number; r: number } => !!c).map((c) => c.r);
+  const big = sizes.length ? Math.max(...sizes) : 0;
+  // One size for all: the smallest among the sectors that are not much tighter than the roomiest.
+  const keep = roomiest.filter((c): c is { a: number; r: number } => !!c && c.r >= Math.max(ISLAND_MIN, big * 0.72));
+  const R = keep.length ? Math.min(...keep.map((c) => c.r)) : 0;
   const beds: Array<{ x: number; z: number; r: number; a: number }> = [];
-  for (const c of room) {
-    if (beds.length >= 6) break;
-    if (beds.some((b) => Math.hypot(b.x - c.x, b.z - c.z) < b.r + c.r + 1.6)) continue;
-    beds.push(c);
+  for (const c of keep) {
+    const bed = bedAt(c.a, R);
+    if (!fitsBed(bed) || beds.some((q) => Math.hypot(q.x - bed.x, q.z - bed.z) < q.r + bed.r + 1.6)) continue;
+    beds.push(bed);
   }
-  // The sculpture of the repository stands on the bed nearest the way in from the main street, facing it; then trees and flowers in turn.
+  // Beds come in pairs across the fountain: when a sector could not take one, the bed facing it goes too, so the square stays balanced.
+  if (beds.length < centres.length) {
+    const across = (b: { a: number }) => beds.some((q) => Math.abs(Math.atan2(Math.sin(q.a - b.a - Math.PI), Math.cos(q.a - b.a - Math.PI))) < 0.6);
+    const paired = beds.filter(across);
+    beds.splice(0, beds.length, ...paired);
+  }
+  // The sculpture of the repository stands on the bed nearest the way in from the main street, facing it. Going round from it, beds
+  // alternate tree and flowers, so the beds facing each other across the fountain match.
   const mainGate = entrances.reduce<MarketGate | null>((best, g) => (!best || g.half > best.half ? g : best), null);
-  const sculptBed = beds.filter((b) => b.r >= 2.7).sort((p, q) => (mainGate ? Math.hypot(p.x - mainGate.x, p.z - mainGate.z) - Math.hypot(q.x - mainGate.x, q.z - mainGate.z) : 0))[0];
+  // The statue's plinth is 1.7 across, so a bed of 2.2 holds it; a tree wants 2.4.
+  const sculptBed = R >= 2.2 ? [...beds].sort((p, q) => (mainGate ? Math.hypot(p.x - mainGate.x, p.z - mainGate.z) - Math.hypot(q.x - mainGate.x, q.z - mainGate.z) : 0))[0] : undefined;
   const repoName = host ? host.label || last(host.path) : last(layout.repoId.split("@")[0]) || layout.repoId;
   const sculptures: Monument[] = [];
-  let k = 0;
-  const islands: MarketIsland[] = beds.map((b) => {
+  const start = sculptBed ? beds.indexOf(sculptBed) : 0;
+  const islands: MarketIsland[] = beds.map((b, i) => {
     if (b === sculptBed) {
       const to = mainGate ?? { x: cx, z: cz };
       sculptures.push({ id: `${square.id}#sculpture`, folderId: "", label: repoName, kind: "statue", x: b.x, z: b.z, rotationY: facing(b.x, b.z, to.x, to.z), color: SCULPTURE_COLORS[hash32(`${square.id}#bronze`) % SCULPTURE_COLORS.length] });
       return { x: b.x, z: b.z, r: b.r, kind: "sculpture" as const };
     }
-    // Trees and flower beds take turns among the beds big enough for a tree.
-    const kind = b.r >= 3 && k++ % 2 === 0 ? ("tree" as const) : ("flowers" as const);
-    if (kind === "tree") {
-      // A bench on the fountain side of the bed, its back to the tree, and a lamp beside it.
-      const ux = (cx - b.x) / (Math.hypot(cx - b.x, cz - b.z) || 1);
-      const uz = (cz - b.z) / (Math.hypot(cx - b.x, cz - b.z) || 1);
-      const bx = b.x + ux * (b.r + 0.7);
-      const bz = b.z + uz * (b.r + 0.7);
-      benches.push({ x: bx, z: bz, rotationY: facing(bx, bz) });
-      lamps.push({ x: bx - uz * 1.9, z: bz + ux * 1.9 });
-    }
+    const step = (i - start + beds.length) % beds.length;
+    const kind = b.r >= 2.4 && step % 2 === 1 ? ("tree" as const) : ("flowers" as const);
     return { x: b.x, z: b.z, r: b.r, kind };
   });
 

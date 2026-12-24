@@ -83,7 +83,7 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
           "#include <clipping_planes_fragment>\n{ vec3 ab = uPlayer - uCam; float t = dot(vCutPos - uCam, ab) / dot(ab, ab); if (t > -0.2 && t < 0.97 && length(vCutPos - (uCam + ab * t)) < uCutR) discard; }",
         );
     }
-    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") + (walker ? "attribute float aStill;\n" : "") +
+    shader.vertexShader = (sway ? "uniform float uTime;\n" : "") + (walker ? "uniform float uGait;\n" : "") + (walker ? "attribute float aStill;\n" : "") + (walker === true ? "attribute float aSit;\n" : "") + (walker === "quad" ? "attribute float aRate;\n" : "") +
       shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying float vGlow;\nattribute float aSlot;\nattribute vec3 aWall;\nattribute vec3 aRoof;\nattribute vec3 aAccent;")
         .replace(
@@ -97,7 +97,8 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
       #ifdef USE_INSTANCING
         // Animal legs are the fixed-colour parts below y 0.2 (hooves, paws, chicken legs): they swing from the hip in a trot,
         // diagonal pairs together, so a sheep or dog walks instead of sliding along.
-        float gq = uGait * 1.25 + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
+        // aRate: how fast this animal steps for its pace (D-117), so a cow ambles and a dog trots.
+        float gq = uGait * 1.25 * aRate + instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
         float legQ = step(aSlot, 0.5) * step(position.y, 0.2);
         float sq = (position.x < 0.0 ? -1.0 : 1.0) * (position.z < -0.02 ? -1.0 : 1.0);
         // Standing still (an animal eating, D-106): no trot.
@@ -124,6 +125,31 @@ export function createTintMaterial(sway = false, cut = false, walker: boolean | 
         float sn = sin(ang);
         transformed.y = hip + dy * cs - position.z * sn;
         transformed.z = position.z * cs + dy * sn;
+        // Sitting on a bench (D-117, D-119; aSit 1): thighs level forward from the hip, shins straight down from the knee (y 0.3) to the
+        // ground. The chibi legs are too short to reach it from a bench seat, so the shin (trousers between the knee and the shoe top,
+        // y 0.11 to 0.3) is drawn SHIN times longer and the shoe moved down with it: the feet rest flat on the ground, not dangling.
+        // Arms come a little forward, hands towards the lap.
+        if (aSit > 0.5 && legM > 0.5) {
+          float knee = 0.3;
+          float ankle = 0.11;
+          float shin = 1.95;
+          float fa = -1.5708;
+          if (position.y >= knee) {
+            float ty = position.y - 0.55;
+            transformed.y = 0.55 + ty * cos(fa) - position.z * sin(fa);
+            transformed.z = position.z * cos(fa) + ty * sin(fa);
+          } else {
+            float down = position.y >= ankle ? (knee - position.y) * shin : (knee - ankle) * shin + (ankle - position.y);
+            transformed.y = 0.55 + (knee - 0.55) * cos(fa) - down;
+            transformed.z = position.z + (knee - 0.55) * sin(fa);
+          }
+        }
+        if (aSit > 0.5 && armM > 0.5) {
+          float aa = -0.45;
+          float ady = position.y - 0.98;
+          transformed.y = 0.98 + ady * cos(aa) - position.z * sin(aa);
+          transformed.z = position.z * cos(aa) + ady * sin(aa);
+        }
         // Chibi proportions (S4): the courier has a big head, so townspeople's heads grow about the neck (y 1.06) to match. Heads do not swing, so this is exact.
         float headM = step(1.06, position.y);
         float headK = mix(1.0, 1.3, headM);

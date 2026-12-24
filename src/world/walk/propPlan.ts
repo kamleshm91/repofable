@@ -497,9 +497,25 @@ export function planMeadowProps(meadows: ReadonlyArray<Meadow>, scale: number): 
     const bush = hash32(`bush:${mi}`) % 2 === 0 ? "bush-a" : "bush-b";
     at(bush, -hx - 2.4, -hz + 0.6, 0, scale * 1.2);
     at(bush, hx + 2.4, -hz + 0.6, 0, scale * 1.2);
-    at(hash32(`rock:${mi}`) % 2 === 0 ? "rock-a" : "rock-b", hx * 0.55, hz + 1.8, (hash32(`rockturn:${mi}`) % 6) * 0.5, scale * 1.2, WHITE_ROCK);
+    // A cottage border along the front rails (D-117), either side of the gate: tall clumps that stand up against the fence.
+    for (const side of [-1, 1]) for (const lx of [2.9, 4.4, 5.9]) at("flowers-b", side * lx, hz + 0.75, (hash32(`border:${mi}:${side}:${lx}`) % 6) * 1.05, scale * 1.1, ACCENTS[hash32(`border:${mi}`) % ACCENTS.length]);
+    at(hash32(`rock:${mi}`) % 2 === 0 ? "rock-a" : "rock-b", hx * 0.55, hz + 2.5, (hash32(`rockturn:${mi}`) % 6) * 0.5, scale * 1.2, WHITE_ROCK);
   });
   return out;
+}
+
+/**
+ * The paddocks' rails and haystacks as solid boxes (D-117): the courier walks round a paddock or in through its gate, never through
+ * the rails. A rail's length comes back from its drawn scale (`planMeadowProps` stretches the fence model to each segment).
+ */
+export function paddockFootprints(meadows: ReadonlyArray<Meadow>, scale: number): Footprint[] {
+  const base = size("fence").width;
+  const hay = size("haystack");
+  return planMeadowProps(meadows, scale).flatMap((it): Footprint[] => {
+    if (it.asset === "fence") return [{ x: it.x, z: it.z, hw: (it.scale * base) / 2.04, hd: 0.25, rotationY: it.rotationY, kind: "fence" }];
+    if (it.asset === "haystack") return [{ x: it.x, z: it.z, hw: (hay.width * it.scale) / 2, hd: (hay.depth * it.scale) / 2, rotationY: it.rotationY, kind: "tree" }];
+    return [];
+  });
 }
 
 const meadowCache = new WeakMap<object, Map<number, Meadow[]>>();
@@ -565,6 +581,7 @@ function squareProps(m: MarketPlan, tag: string): PropItem[] {
     return { asset, x, z, rotationY: (hash32(seed) % 628) / 100, scale: canopy / size(asset).width, wall: foliage(seed), roof: WHITE, accent: WHITE };
   };
   const flowers = (x: number, z: number, seed: string, toward: number): PropItem => ({ asset: "flowers-a", x, z, rotationY: toward, scale: PLAYER_SCALE, wall: WHITE, roof: WHITE, accent: ACCENTS[hash32(seed) % ACCENTS.length] });
+  const clump = (x: number, z: number, accent: string, turn: number): PropItem => ({ asset: "flowers-b", x, z, rotationY: turn, scale: PLAYER_SCALE, wall: WHITE, roof: WHITE, accent });
   const out: PropItem[] = [
     ...m.benches.map((b) => ({ asset: "bench", x: b.x, z: b.z, rotationY: b.rotationY, scale: PLAYER_SCALE, wall: WHITE, roof: WHITE, accent: WHITE })),
     ...m.lamps.map((l) => ({ asset: "lamp", x: l.x, z: l.z, rotationY: 0, scale: lampScale, wall: WHITE, roof: WHITE, accent: WHITE })),
@@ -574,14 +591,19 @@ function squareProps(m: MarketPlan, tag: string): PropItem[] {
     const toward = Math.atan2(m.x - b.x, m.z - b.z);
     if (b.kind === "tree") out.push(tree(b.x, b.z, seed, Math.min(7, b.r * 1.7)));
     if (b.kind === "sculpture") return;
-    // Flowers round the bed's edge (all of a flower bed, a ring under a tree).
-    const ring = b.kind === "tree" ? b.r - 0.7 : b.r * 0.55;
-    const n = Math.max(3, Math.round((2 * Math.PI * ring) / 2.6));
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + i;
-      out.push(flowers(b.x + Math.cos(a) * ring, b.z + Math.sin(a) * ring, `${seed}:${k % 2}`, a));
-    }
-    if (b.kind === "flowers") out.push(flowers(b.x, b.z, `${seed}:mid`, toward));
+    // Planted out like a kyari (D-116): rings of flower clumps an even step apart, each ring one colour, from the middle to just inside
+    // the brick edge; a tree's bed has one ring round the edge, the trunk standing in grass.
+    const STEP = 1.15;
+    const first = hash32(seed) % ACCENTS.length;
+    const radii = b.kind === "tree" ? [b.r - 0.75] : Array.from({ length: Math.floor((b.r - 0.75) / STEP) + 1 }, (_, k) => k * STEP);
+    radii.forEach((ring, k) => {
+      const n = ring < 0.01 ? 1 : Math.max(3, Math.round((2 * Math.PI * ring) / STEP));
+      const accent = ACCENTS[(first + k) % ACCENTS.length];
+      for (let j = 0; j < n; j++) {
+        const a = (j / n) * Math.PI * 2 + k * 0.35;
+        out.push(clump(b.x + Math.cos(a) * ring, b.z + Math.sin(a) * ring, accent, a + toward));
+      }
+    });
   });
   m.verge.forEach((v, i) => {
     const seed = `${tag}:verge:${i}`;
@@ -669,6 +691,8 @@ export function yardPropsFor(layout: LayoutModel, budget: number): PropItem[] {
 }
 
 const LAWN_STEP = 17;
+/** A fruit tree's canopy against the shade tree that would have stood there. */
+const FRUIT_TREE_SIZE = 0.8;
 const PINE_BLOCK = 4;
 
 /**
@@ -725,6 +749,9 @@ function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[
     const asset = pick(["tree-oak-a", "tree-oak-b", "tree-oak-c"], seed);
     return { asset, x, z, rotationY: turn, scale: canopy / size(asset).width, wall: foliageOf(seed + "#c"), roof: pick(ROOFS, seed + "r"), accent: pick(ACCENTS, seed + "a") };
   };
+  // A fruit tree (D-118) is smaller than a shade tree, so its fruit hangs where a passer-by can reach it.
+  const fruitTree = (x: number, z: number, seed: string, canopy: number, turn: number): PropItem => ({ asset: "tree-fruit", x, z, rotationY: turn, scale: (canopy * FRUIT_TREE_SIZE) / size("tree-fruit").width, wall: foliageOf(seed + "#c"), roof: WHITE, accent: WHITE });
+  const shade = (x: number, z: number, seed: string, canopy: number, turn: number, share: number): PropItem => (hash32(seed + "#fruit") % share === 0 ? fruitTree : oak)(x, z, seed, canopy, turn);
   const pine = (x: number, z: number, seed: string, height: number, turn: number): PropItem => {
     const asset = pick(["tree-pine-a", "tree-pine-b"], seed);
     return { asset, x, z, rotationY: turn, scale: height / size(asset).height, wall: PALETTE.foliage[3], roof: pick(ROOFS, seed + "r"), accent: pick(ACCENTS, seed + "a") };
@@ -746,7 +773,8 @@ function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[
     // Back yard: a tree centred behind the house, its size varied by the house's own hash.
     const canopy = 5 + (hh % 5) * 0.4;
     const treePos = at(((hh >> 4) % 5 - 2) * 0.5, -(h.hd + 2.4 + canopy * 0.35));
-    items.push(hh % 7 === 0 ? pine(treePos.x, treePos.z, seed, 7.5 + (hh % 3), lot.rotationY) : oak(treePos.x, treePos.z, seed, canopy, lot.rotationY));
+    // Every second back yard grows a fruit tree.
+    items.push(hh % 7 === 0 ? pine(treePos.x, treePos.z, seed, 7.5 + (hh % 3), lot.rotationY) : shade(treePos.x, treePos.z, seed, canopy, lot.rotationY, 2));
     // Foundation shrubs against the side walls, towards the back so the door and its path stay open.
     for (const side of [-1, 1]) {
       if ((hash32(`${seed}:${side}`) % 10) >= 7) continue;
@@ -765,7 +793,7 @@ function yardProps(layout: LayoutModel, budget: number, base: readonly PropItem[
       const seed = `lawn:${Math.round(gx)}:${Math.round(gz)}`;
       const pineBlock = hash32(`pine:${block}`) % PINE_BLOCK === 0;
       const turn = (hash32(seed) % 628) / 100;
-      const item = beat === 0 ? (pineBlock ? pine(gx, gz, seed, 8 + (hash32(seed) % 3), turn) : oak(gx, gz, seed, 5.5 + (hash32(seed) % 4) * 0.4, turn)) : shrub(gx, gz, seed, 2.8, turn);
+      const item = beat === 0 ? (pineBlock ? pine(gx, gz, seed, 8 + (hash32(seed) % 3), turn) : shade(gx, gz, seed, 5.5 + (hash32(seed) % 4) * 0.4, turn, 4)) : shrub(gx, gz, seed, 2.8, turn);
       candidates.push({ rank: hash32(seed + "#rank"), items: [item] });
     }
   }

@@ -59,6 +59,9 @@ import { WaterFx } from "./WaterFx";
 import { FountainWater } from "./FountainWater";
 import { planFountains } from "./fountains";
 import { indexBeds, watering } from "./watering";
+import { indexFruit, orchard } from "../fruit";
+import { planBananas } from "./bananaPlan";
+import { FruitLayer } from "./FruitLayer";
 import { feeding } from "./feeding";
 import { herdHandle } from "./herd";
 import type { Mesh } from "three";
@@ -196,6 +199,9 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     // Flowerbeds the courier can water: every bed the PropLayer draws at this quality (D-110).
     watering.index = indexBeds(glb && decor > 0 ? allProps(layout, decor) : []);
     watering.entries.clear();
+    // Fruit the courier can pick (D-118): the fruit trees' and the beach bananas' crop.
+    orchard.index = indexFruit(glb && decor > 0 ? [...allProps(layout, decor), ...planBananas(layout, decor)] : []);
+    orchard.picked.clear();
   }, [layout, quality, glb]);
   useFocusTeleport(layout);
 
@@ -208,7 +214,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, watering, herd: herdHandle, market: planMarket(layout), markets: planMarkets(layout), pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, watering, orchard, herd: herdHandle, market: planMarket(layout), markets: planMarkets(layout), pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout, harbor, boards, addresses, hallId, vplan]);
 
@@ -262,6 +268,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       <Suspense fallback={null}>
         {glb ? <GlbBuildings layout={layout} near={nearLots} far={farLots} /> : <Buildings lots={nearLots} />}
         {glb ? <PropLayer layout={layout} island={island} /> : <DecorLayer layout={layout} />}
+        {glb && <FruitLayer />}
         {glb && <WalkAnimals layout={layout} />}
         {glb && <FeedFx />}
         {glb && <WaterFx />}

@@ -3,15 +3,18 @@ import { PLAYER_SCALE } from "./state";
 
 /*
  * Feeding the animals (D-106). An animal's walk is a pure function of time (`animalPose`), so being fed pauses its own clock: it stops
- * where it is, turns to the courier and eats for FEED_TIME. Then it follows the courier for FOLLOW_TIME (D-107), walking in the
- * courier's footsteps, and walks back along its own steps to where it was fed. Its clock stays stopped for the whole outing, so it
+ * where it is, turns to the courier and eats for FEED_TIME. Then a dog or cat follows the courier for FOLLOW_TIME (D-107, D-117),
+ * walking in the courier's footsteps, and walks back along its own steps to where it was fed; other animals go back to grazing. Its clock stays stopped for the whole outing, so it
  * picks up its walk from that very spot. Plain module state, like `ride`: written by the interaction, read by the herd and the
  * effects layer.
  */
 
 /** Seconds an animal eats; seconds it follows the courier after; how long it stays full once it is back on its path. */
 export const FEED_TIME = 4.5;
-export const FOLLOW_TIME = 60;
+/** How long a fed dog or cat tags along before it wanders off home (D-117: a short while, not a minute). */
+export const FOLLOW_TIME = 25;
+/** Only pets follow the courier after a meal (D-117); sheep, cows and hens eat and go back to grazing where they are. */
+export const FOLLOWS = new Set(["dog", "cat"]);
 export const FULL_TIME = 20;
 
 const S = PLAYER_SCALE;

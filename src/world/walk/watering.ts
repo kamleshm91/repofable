@@ -31,7 +31,8 @@ export interface Watered {
 }
 
 const CELL = 24;
-const FLOWER = PROP_ASSETS.find((a) => a.name === "flowers-a");
+/** What counts as a flowerbed: a kyari (flowers-a), and the clumps planted out in the square's beds (flowers-b, D-116). */
+const FLOWER_ASSETS = new Map(PROP_ASSETS.filter((a) => a.name === "flowers-a" || a.name === "flowers-b").map((a) => [a.name, a]));
 
 export interface BedIndex {
   beds: FlowerBed[];
@@ -44,7 +45,8 @@ export function indexBeds(items: readonly PropItem[]): BedIndex {
   const cells = new Map<string, number[]>();
   const seen = new Set<string>();
   for (const it of items) {
-    if (it.asset !== "flowers-a") continue;
+    const FLOWER = FLOWER_ASSETS.get(it.asset);
+    if (!FLOWER) continue;
     const id = `${it.x.toFixed(2)}:${it.z.toFixed(2)}`;
     if (seen.has(id)) continue;
     seen.add(id);

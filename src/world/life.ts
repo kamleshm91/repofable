@@ -1,6 +1,7 @@
 import { hash32, mulberry32 } from "@/lib/layout";
 import { townStreets } from "./streetNetwork";
 import { planMarket, planMarkets } from "./marketPlan";
+import { planStrolls, type SeatSpot } from "./strolls";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
 import { inSquareField } from "./plazaShape";
@@ -45,6 +46,8 @@ export interface Animal {
   dwell?: number;
   /** What the walk is for, when it is a trip with a purpose (D-093): to a file it imports, to a neighbour in its folder, or shopping. */
   purpose?: TripPurpose;
+  /** A stroller in a square (D-117): the bench seat at the start and at the end of the route, where they sit out the dwell, or null. */
+  seats?: [SeatSpot | null, SeatSpot | null];
 }
 
 export type TripPurpose = "import" | "neighbour" | "shopping";
@@ -190,14 +193,16 @@ function plazaRings(layout: Walkable): Point[][] {
 }
 
 /** Creatures walking the town's streets (and the square), at most `count`. Streets are the layout's own road segments. */
-export function planAnimals(layout: Walkable, count: number, opts: { roam?: boolean } = {}): Animal[] {
+export function planAnimals(layout: Walkable, count: number, opts: { roam?: boolean; fenced?: readonly Meadow[] } = {}): Animal[] {
   if (count <= 0) return [];
   // Free roaming needs the town's extent; without it (or in a bare test layout) animals keep to the streets.
   const sq0 = layout.landmarks.find((l) => l.kind === "square");
   const base = opts.roam && layout.bounds ? obstacleIndex(layout) : null;
   // Animals keep out of the market square (it is for people): its whole field (D-108).
   const lots = layout.lots ?? [];
-  const blocked = base ? (x: number, z: number) => base(x, z) || (!!sq0 && inSquareField({ lots, landmarks: layout.landmarks }, x, z, 2)) : null;
+  // Nor do they wander through a paddock's rails (D-117): the paddock and the dressing round it are kept clear.
+  const fenced = opts.fenced ?? [];
+  const blocked = base ? (x: number, z: number) => base(x, z) || (!!sq0 && inSquareField({ lots, landmarks: layout.landmarks }, x, z, 2)) || inPaddock(fenced, x, z, 2.5) : null;
   const roam = blocked && layout.bounds ? { blocked, halfW: layout.bounds.width / 2 - 6, halfD: layout.bounds.depth / 2 - 6 } : null;
   const square = layout.landmarks.find((l) => l.kind === "square") ?? null;
   const paths: Point[][] = layout.roads.map((r) => r.points).filter((pts) => pts.length >= 2 && measure(pts).length >= 8);
@@ -299,6 +304,11 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
   const ring = rings[0] ?? [];
   if (graph.edges.length === 0 && ring.length === 0) return [];
   const out: Animal[] = [];
+  // Strolls round each square with stalls (D-117), in the same order as `rings`; a bare test layout keeps to the rings.
+  const fullLayout = layout as Partial<LayoutModel>;
+  const strollSquares = fullLayout.districts && fullLayout.roads && fullLayout.bounds && fullLayout.lots ? planMarkets(layout as LayoutModel).filter((m, k) => k === 0 || (m.stalls.length && m.aisle.length > 2)) : [];
+  const strolls = rings.map((_, k) => (strollSquares[k] && strollSquares[k].stalls.length ? planStrolls(strollSquares[k], PLAZA_MAX * 2, `${fullLayout.repoId ?? ""}:${k}`) : []));
+  const strollUsed = rings.map(() => 0);
   // Each neighbourhood square draws its own few strollers on top of the market square's share.
   const onPlaza = ring.length ? (graph.edges.length ? Math.min(PLAZA_MAX * rings.length, Math.floor(count / 8)) : count) : 0;
   const onStreets = Math.max(1, count - onPlaza);
@@ -317,6 +327,13 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
       const which = rings.length > 1 && plazaUsed % 2 === 1 ? 1 + (((plazaUsed - 1) / 2) % (rings.length - 1)) : 0;
       const loop = rings[which];
       plazaUsed++;
+      const stroll = strolls[which]?.[strollUsed[which]++];
+      if (stroll && stroll.path.length >= 2) {
+        // A stroll at an easy pace, pausing at each end: sitting on a bench, or looking at a stall.
+        const { cumulative, length } = measure(stroll.path);
+        out.push({ id, path: stroll.path, cumulative, length, speed: 0.7 + rng() * 0.5, offset: rng() * length * 2, lane: 0, dwell: stroll.dwell, seats: stroll.seats, ...look });
+        continue;
+      }
       const { cumulative, length } = measure(loop);
       out.push({ id, path: loop, cumulative, length, speed: 0.9 + rng() * 0.9, offset: rng() * length, lane: (rng() - 0.5) * 0.6, ...look });
       continue;
@@ -754,6 +771,19 @@ export function paddockToWorld(m: Meadow, lx: number, lz: number): Point {
   return { x: m.x + lx * c + lz * s, z: m.z - lx * s + lz * c };
 }
 
+/** Whether (x, z) is inside a paddock's fence, or within `pad` of it. */
+export function inPaddock(meadows: readonly Meadow[], x: number, z: number, pad = 0): boolean {
+  return meadows.some((m) => {
+    const dx = x - m.x;
+    const dz = z - m.z;
+    if (dx * dx + dz * dz > (PADDOCK.hx + PADDOCK.hz + pad) ** 2) return false;
+    // Back into the paddock's frame (the inverse of paddockToWorld).
+    const c = Math.cos(m.rot);
+    const s = Math.sin(m.rot);
+    return Math.abs(dx * c - dz * s) < PADDOCK.hx + pad && Math.abs(dx * s + dz * c) < PADDOCK.hz + pad;
+  });
+}
+
 /** Heading towards the nearest street, so the gate opens onto it; 0 in a town with no streets. */
 function towardsRoad(layout: Walkable, x: number, z: number): number {
   let best = Infinity;
@@ -816,17 +846,31 @@ export function planMeadows(layout: Walkable, max: number, extra: ReadonlyArray<
 
 const CATTLE_COATS = ["#8a5a3a", "#c98a52", "#3a3a3a", "#e8dccb", "#a0693f"] as const;
 
-/** Three cattle per paddock, each in its own spot (spaced so bodies never touch) swaying slowly along the fence line. */
+/** How far a cow ambles from its spot (paddock units): its own patch of the paddock, so the three never meet and none reaches the fence. */
+const COW_ROAM = 0.45;
+
+/**
+ * Three cattle per paddock, each grazing its own patch (D-117): a slow amble of a few steps to a fresh tuft, a long pause with the head
+ * down, then on to the next. The amble is a cow's pace (well under a person's), and the legs step at that pace (see `gaitRate`).
+ */
 export function planCattle(meadows: readonly Meadow[]): Animal[] {
   const out: Animal[] = [];
   meadows.forEach((m, mi) => {
     COW_SLOTS.forEach(([lx, lz], i) => {
       const id = `cattle:${mi}:${i}`;
       const rng = mulberry32(hash32(id));
-      const path = [paddockToWorld(m, lx - 0.5, lz), paddockToWorld(m, lx + 0.5, lz)];
-      const { cumulative, length } = measure(path);
-      out.push({ id, path, cumulative, length, speed: 0.08 + rng() * 0.1, offset: rng() * length * 2, lane: 0, scale: 1.1, color: CATTLE_COATS[Math.floor(rng() * CATTLE_COATS.length)], species: "cow" });
+      // A short wandering line through its patch: three tufts, each a little off the last.
+      const pts = [0, 1, 2, 3].map((k) => {
+        const a = rng() * Math.PI * 2;
+        const r = k === 0 ? 0 : COW_ROAM * (0.6 + rng() * 0.4);
+        return paddockToWorld(m, lx + Math.cos(a) * r, lz + Math.sin(a) * r * 0.7);
+      });
+      const { cumulative, length } = measure(pts);
+      out.push({ id, path: pts, cumulative, length, speed: 0.28 + rng() * 0.12, offset: rng() * length * 2, lane: 0, scale: 1.1, color: CATTLE_COATS[Math.floor(rng() * CATTLE_COATS.length)], species: "cow", dwell: 7 + rng() * 8 });
     });
   });
   return out;
 }
+
+/** How fast an animal's legs step for its walking speed (1 is a dog's trot): a cow ambling takes slow strides, not a gallop (D-117). */
+export const gaitRate = (speed: number): number => Math.min(1.3, Math.max(0.18, speed / 1.5));

@@ -31,7 +31,7 @@ export function planterGeometry(c: TurningCircle, seed: number): BufferGeometry 
   for (let k = 0; k < 14; k++) {
     const a = (k / 14) * Math.PI * 2 + (seed % 7) * 0.1;
     m.bead(0.16, LEAF, [Math.cos(a) * (r - 0.45), 0.78, Math.sin(a) * (r - 0.45)]);
-    m.bead(0.11, k % 2 ? flower : second, [Math.cos(a) * (r - 0.45), 0.95, Math.sin(a) * (r - 0.45)]);
+    m.flower(0.13, k % 2 ? flower : second, [Math.cos(a) * (r - 0.45), 0.98, Math.sin(a) * (r - 0.45)], 0.2, a);
   }
   if ((seed >>> 8) % 3 !== 0) {
     m.cyl(0.13, 0.2, 1.9, BARK, [0, 1.6, 0], [0, 0, 0], 8);
@@ -43,7 +43,7 @@ export function planterGeometry(c: TurningCircle, seed: number): BufferGeometry 
       const a = (k / 3) * Math.PI * 2;
       m.ball(0.62, shade(LEAF, k * 0.07 - 0.05), [Math.cos(a) * 0.5, 1.15, Math.sin(a) * 0.5], [1, 0.85, 1]);
     }
-    m.bead(0.2, flower, [0, 1.75, 0]);
+    m.flower(0.2, flower, [0, 1.75, 0], 0.25);
   }
   return m.build();
 }

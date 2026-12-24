@@ -123,7 +123,8 @@ export function goodsRow(m: Mesher, trade: Trade, y: number, z: number, w: numbe
         const bloom = ["#FF8FB5", "#FFD23A", "#B48CF0", "#FF6B5A", "#FFFFFF"][h % 5];
         m.cyl(0.2, 0.15, 0.34, "#C8643A", [x, y + 0.17, z], [0, 0, 0], 10);
         m.bead(0.2, "#3FAE4A", [x, y + 0.42, z], [1.2, 0.7, 1.2]);
-        for (let k = 0; k < 5; k++) m.bead(0.09, bloom, [x + Math.cos(k * 1.26) * 0.15, y + 0.52 + (k % 2) * 0.06, z + Math.sin(k * 1.26) * 0.15]);
+        m.flower(0.1, bloom, [x, y + 0.6, z], 0.12);
+        for (let k = 0; k < 4; k++) m.flower(0.08, bloom, [x + Math.cos(k * 1.57 + 0.4) * 0.13, y + 0.52, z + Math.sin(k * 1.57 + 0.4) * 0.13], 0.06, k);
         break;
       }
       case "pottery": {
@@ -215,8 +216,10 @@ export function planterGeometry(): BufferGeometry {
   m.cyl(0.78, 0.72, 0.6, "#CFC4B4", [0, 0.3, 0], [0, 0, 0], 14);
   m.cyl(0.66, 0.66, 0.06, "#6B4A2E", [0, 0.6, 0], [0, 0, 0], 14);
   m.bead(0.6, "#3FAE4A", [0, 0.78, 0], [1, 0.55, 1]);
+  // Flowers standing out of the leaves (D-116): one in the middle, a ring of six round it, a pair of colours.
   const blooms = ["#FF8FB5", "#FFD23A", "#FFFFFF", "#B48CF0", "#FF6B5A"];
-  for (let k = 0; k < 9; k++) m.bead(0.12, blooms[k % blooms.length], [Math.cos(k * 0.7) * 0.42 * (k % 2 ? 1 : 0.6), 0.98, Math.sin(k * 0.7) * 0.42 * (k % 2 ? 1 : 0.6)]);
+  m.flower(0.16, blooms[0], [0, 1.1, 0], 0.2);
+  for (let k = 0; k < 6; k++) m.flower(0.13, blooms[k % 2 ? 2 : 4], [Math.cos(k * 1.047) * 0.36, 0.98, Math.sin(k * 1.047) * 0.36], 0.14, k);
   return m.build();
 }
 
@@ -386,7 +389,8 @@ export function vendorGeometry(v: { kind: VendorKindName; trade: Trade; color: s
       const y = 1.3 + (k < 3 ? 0.05 : -0.04);
       m.cyl(0.24, 0.2, 0.42, "#A9B3BC", [x, y + 0.2, z], [0, 0, 0], 10);
       m.bead(0.26, "#3FAE4A", [x, y + 0.48, z], [1, 0.6, 1]);
-      for (let b = 0; b < 5; b++) m.bead(0.1, blooms[(seed + k) % blooms.length], [x + Math.cos(b * 1.26) * 0.15, y + 0.6 + (b % 2) * 0.05, z + Math.sin(b * 1.26) * 0.15]);
+      m.flower(0.11, blooms[(seed + k) % blooms.length], [x, y + 0.68, z], 0.12);
+      for (let b = 0; b < 4; b++) m.flower(0.09, blooms[(seed + k) % blooms.length], [x + Math.cos(b * 1.57 + 0.4) * 0.15, y + 0.6, z + Math.sin(b * 1.57 + 0.4) * 0.15], 0.06, b);
     }
     const sg = VENDOR_SIGN.flowercart;
     m.block(0.07, sg.y, 0.07, WOOD_DARK, [sg.w / 2 + 0.05, sg.y / 2, sg.z - 0.1]);
@@ -416,7 +420,16 @@ export function bedGeometry(r: number, kind: "sculpture" | "tree" | "flowers"): 
     m.cyl(r - 0.3, r - 0.3, 0.04, "#DCCFB6", [0, 0.24, 0], [0, 0, 0], seg);
     return m.build();
   }
-  m.cyl(r, r + 0.08, 0.34, "#B7A07E", [0, 0.17, 0], [0, 0, 0], seg);
-  m.cyl(r - 0.24, r - 0.24, 0.05, kind === "tree" ? "#7DBB5A" : "#6FB451", [0, 0.35, 0], [0, 0, 0], seg);
+  // A kyari (D-116): an edge of bricks set on end round the bed, alternating two reds and leaning out a little, and the bed inside
+  // kept low (soil for flowers, grass under a tree) so what is planted in it stands clear of the edge.
+  const n = Math.max(12, Math.round((2 * Math.PI * r) / 0.55));
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const rr = r - 0.1;
+    m.box((2 * Math.PI * rr) / n - 0.05, 0.34, 0.2, k % 2 ? "#9E4A33" : "#B5553A", [Math.cos(a) * rr, 0.17, Math.sin(a) * rr], [0.12, -a - Math.PI / 2, 0], 0.03);
+  }
+  m.cyl(r - 0.18, r - 0.18, 0.1, kind === "tree" ? "#7DBB5A" : "#5E3F2A", [0, 0.05, 0], [0, 0, 0], seg);
+  if (kind === "tree") m.cyl(1.1, 1.1, 0.12, "#5E3F2A", [0, 0.06, 0], [0, 0, 0], 16);
+  else m.ball(r - 0.4, "#6A4730", [0, 0.1, 0], [1, 0.06, 1]);
   return m.build();
 }

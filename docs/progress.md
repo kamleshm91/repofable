@@ -215,6 +215,7 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 | - | Fewer, 3D butterflies at flower beds; detailed bench, lamp, folder sign, street-name posts and scooter (D-113) | done |
 | - | Every creature upgraded like the butterflies: fireflies, gulls, sheep, dogs, cats, hens, cart horses and donkeys; cows get their own model (D-114) | done |
 | - | Falling petals are cupped 3D petals that tumble, not flat bow-ties (D-115) | done |
+| - | The square laid out like a planned garden; flowers planted in kyaris everywhere (D-116) | done |
 | 7 | Coach line on the ring road | next |
 | 8 | Daily rhythm | todo |
 | 9 | Street character by data | todo |
@@ -242,3 +243,11 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
 - 2026-12-23 (detail): D-108 to D-112 committed as fe7a0e6 on branch plaza-book-squares-fountains and pushed. D-113 done, not yet committed. Rebuilt the bench, lamp and district-sign GLBs. Checked in the browser on pallets/flask: the bench, lamp, butterflies at a flower bed, folder sign, street-name posts and a parked scooter. The 5,000-file layout timing test fails under full-suite load but passes alone. fps: needs manual check.
 - 2026-12-23 (creatures): D-114 done, not yet committed (with D-113). Rebuilt the sheep, dog, cat and chicken GLBs and added cow.glb. Checked the Blender previews of all five, and in the browser on pallets/flask: cows in their paddock, a firefly at dusk, and a donkey cart side-on. The horse was only seen in shade. fps: needs manual check.
 - 2026-12-23 (petals): D-115 done, not yet committed. Checked in the browser on pallets/flask, where the falling petals show as cupped shapes. The user reverted a trial that turned the fountain, watering-can water and feeding hearts into streaks, a water sheet and 3D hearts, so those stay as D-112, D-110 and D-106 left them.
+- 2026-12-23 (garden square): D-116 done, not yet committed. Checked in the browser on pallets/flask (sculpture and flower kyari facing across the fountain, two tree beds facing on the other diagonal) and microsoft/vscode (main square four beds; neighbourhood squares two or four, always in pairs). fps: needs manual check.
+- 2026-12-23 (strolls, seats, cows, fences, fruit): D-117 and D-118 done, not yet committed (with D-116). 771 tests, lint, typecheck and `audit:world` pass, the 5,000-file timing test included (serial run).
+  - New tests: `tests/world/{strolls,fences,fruit}.test.ts`.
+  - New GLBs: `tree-fruit` and `tree-banana`, both at real size.
+  - Checked in the browser on pallets/flask: strollers curve round the fountain; two people sat on a bench, then one stood and walked off; cows graze slowly; the paddock has its border; a mango tree said "Pick a mango", and the mango was picked, came back green and could be picked again; a banana grove stands on the beach beside the pier.
+  - On microsoft/vscode: 254 fruit trees and 45 banana plants. Its groves stand on the town terrain's own wide promenade beach.
+  - fps with the fruit layer: needs manual check.
+- 2026-12-24 (bench and sitting): D-119 done, not yet committed (with D-116 to D-118). Rebuilt bench.glb; the D-113 bench is archived as `blender/archive/bench.v2.glb`. 771 tests, lint, typecheck and `audit:world` pass. Checked in the browser on pallets/flask, side-on and from the front: sitters' thighs are level, their feet are on the ground and their backs rest on the backrest.

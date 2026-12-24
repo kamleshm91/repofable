@@ -779,3 +779,83 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - Each petal is a rounded teardrop, cupped across its width and curled along its length, deeper in colour at the base and pale at the tip.
   - They tumble as they fall: spinning, rocking and flipping, with a side-to-side swoop like a falling leaf.
   - There are 28, down from 40.
+
+## D-116: A square laid out like a planned garden, and flowers planted in kyaris
+- **Why:** the square looked cluttered and unplanned.
+  - Beds were dropped wherever there was most room, so they came out uneven in size and lopsided.
+  - Every tree bed brought its own bench and lamp, crowding the fountain's.
+  - Empty stall spots were filled with stacked crates.
+  - Flowers everywhere were beads on sticks, and in the square's beds they were half sunk into a raised top.
+- **The square (`marketPlan.ts`):**
+  - **Beds:** one sits in the middle of each sector between two paths, or two in a very wide one. All of them are on one ring round the rosette, and all are the same size. That size is the smallest among the sectors not much tighter than the roomiest; a sector too tight keeps no bed and does not shrink the rest.
+  - **Pairs:** beds come in pairs across the fountain, so when a sector can't take one, the bed facing it goes too.
+  - **Sculpture and trees:** the sculpture sits on the bed nearest the main way in. Going round from it, beds alternate tree and flowers, so the beds facing each other match. The thresholds follow what fits: the statue's plinth is 1.7 wide, so a bed of 2.2 holds it, and a tree needs 2.4.
+  - **Fountain:** there is a bench in each sector, facing the water with its back to that sector's bed. A pair of lamps flanks each path where it reaches the rosette. The planters on the axes, and the extra bench and lamp per tree bed, are gone.
+  - **Stalls:** stalls stand 2.8 apart instead of 1.6. An empty stall spot gets a flower tub, not crates.
+- **Kyaris:**
+  - **Street, yard and verge beds:** `flowers-a` is now a round kyari: a ring of tilted bricks in two reds, soil heaped a little, and plants in rings. In the middle is a tall bloom, then two rings in the bed's own colour (the instance accent), then low white flowers along the edge, with leafy mounds under them. It has 1,940 triangles; a large town has about 160 beds.
+  - **The square's beds:** they are kyaris too, with a brick edge and a low bed inside. The flower beds are planted out with `flowers-b` clumps (a tall bloom among six) in even rings, one colour per ring; a tree's bed has one ring round its edge. The clumps count as beds for watering.
+  - **Other flowers:** monument beds, market planters, the flower stall's pots, the flower barrow and the turning circles' planters now use a shared `Mesher.flower`: five petals round a warm brown centre, on a stem.
+  - **Colours:** flower centres are brown, not yellow, which the night shader would light as a lantern.
+
+## D-117: Strolls and seats in the square, slow cattle, solid paddock fences, short-lived pet followers
+- **Why:** the user saw several things that looked fake:
+  - people in the square marched round its edge in straight lines and never sat down;
+  - cows trotted inside their paddock at running pace;
+  - anything could walk through a fence;
+  - every fed animal followed the courier, and for a whole minute.
+- **Strolls (`src/world/strolls.ts`, `life.ts`):**
+  - A plaza walker now takes a planned stroll. It starts at a stall counter or a bench seat, follows the aisle to a path, and turns in along the path to a ring round the fountain, between the basin and the benches. It goes round the ring to its end's side, then sits on a seat or walks back out to another counter.
+  - A start right beside its end takes a whole extra lap, so the walk still leaves where it meant to.
+  - Each spoke meets the aisle where the path's own line crosses it: nearest in angle, not in distance. On a squarish aisle the nearest point is a corner, and a spoke from there cut across a bed.
+  - Routes are resampled to even steps, given a gentle meander, and rounded with three passes of Chaikin corner cutting. Ends are kept exactly.
+  - Pauses: 14–30 s on a seat, 3–8 s at a counter.
+- **Sitting (`glbKit.ts`, `herd.ts`):**
+  - Half the strollers take two seats, one at each end. Each bench has two seats either side of its middle, and no seat is used by two people.
+  - A walker paused at its seat is drawn sitting: placed on the bench at seat height, facing the way the bench faces. A per-instance `aSit` attribute bends the walker shader's legs: thigh forward at the hip, shin straight down from the knee.
+- **Cattle (`life.ts` `planCattle`, `gaitRate`):**
+  - Each cow ambles a few steps round its own patch at 0.28–0.4 units a second (a person walks about 1), then grazes for 7–15 s.
+  - Every animal's legs step at its own pace: a per-instance `aRate` scales the quad trot shader.
+- **Fences (`propPlan.ts` `paddockFootprints`, `scenePlan.ts`, `life.ts` `inPaddock`):**
+  - Paddock rails and haystacks are solid footprints, so the courier gets into a paddock only through its gate.
+  - Roaming animals keep 2.5 units clear of every paddock. Plot fences were already solid, and roamers already keep clear of whole lots.
+- **Paddock flowers:** a border of flower clumps, in one colour per paddock, now lines the front rails either side of the gate, beside the existing kyaris.
+- **Feeding (`feeding.ts`, `herd.ts`):** only dogs and cats follow the courier after a meal, and for 25 s instead of 60. Every other animal eats and walks on.
+
+## D-118: Fruit trees, banana plants on a beach, fruit to pick that grows back
+- **Why:** the user asked for trees with apples, mangoes and other fruit; banana plants by the outer ring road, on the beach; and fruit they can pick, which grows back after a while.
+- **Models (`blender/scripts/nature.py`):**
+  - **`tree-fruit`:** an orchard tree with an open-pruned trunk of three limbs. The lower canopy is one plain ellipsoid, so the app knows exactly where fruit can hang.
+  - **`tree-banana`:** a green pseudostem with old brown sheaths at its foot, seven long arching leaves with pale midribs, and a stalk arcing to a purple bud.
+  - Both are built at real size in metres, 2.6 times the old kit units, so the scale audit passes them without adding to its legacy list.
+  - The fruit is not part of either model.
+- **Where they grow:**
+  - Every second back-yard tree, and one in four lawn-lattice trees, is a fruit tree (`propPlan.ts` yard planting), drawn at 0.8 of a shade tree's canopy so its fruit is within reach.
+  - Each tree's fruit comes from a hash of its position: apple, mango, orange or pear.
+  - Banana groves of two or three plants stand round the ring road on its shore side, near the water (`walk/bananaPlan.ts`).
+  - There is at most one grove per 120 of decor budget, so a medium town has about 60 plants. Groves give way to the ring's stalls, the windmill, the paddocks, the harbour pier and every other prop. A plant whose leaves would hang over water is dropped.
+- **Beach (`Ground.tsx`):** a 4.5-unit band of sand runs along the inside of the island's edge. It is built as a strip between two concentric rounded rectangles, because a shape-with-hole triangulation is unreliable on the largest islands.
+- **Fruit (`src/world/fruit.ts`, `walk/FruitLayer.tsx`):**
+  - A fruit tree carries 12 fruit, spread by the golden angle round the lower canopy from 4° to 40° below its widest part. A banana plant carries one bunch.
+  - Each fruit kind is one instanced mesh, filled each frame from the 90 nearest trees within 75 units of the courier.
+  - A fruit inside the foliage cutaway is hidden with its canopy, so it never floats in the air.
+- **Picking (`interactions.ts`):**
+  - F within 1.5 × PLAYER_SCALE of a ripe fruit, hanging no higher than 1.75 × PLAYER_SCALE, picks it: "Pick a mango", "Pick the bananas", and so on.
+  - The fruit flies to the courier's hand with a pluck sound (`playPluck`).
+- **Regrowth:** a picked fruit is gone, then comes back small and green and swells and ripens over its last 30 s. Fruit regrows in 90 s and bananas in 150 s, and only ripe fruit can be picked. Picks and the basket count are plain module state (`orchard`), like `watering`.
+- **Deterministic:** the same town always bears the same crop in the same places.
+
+## D-119: A wooden park bench, and townspeople who sit properly
+- **Why:** the user found two faults.
+  - The bench's legs were on backwards. Both pairs leaned with their feet tucked in under the seat: the front legs were tilted +8° and the back legs −10° about X, the wrong way round.
+  - Sitters looked wrong. Their back sank into the backrest, and their feet dangled well above the ground.
+- **Bench (`nature.py` `bench`):**
+  - It is now all wood. Four square legs: the front pair straight, the back pair raked back at the foot and running on up as the back posts.
+  - Aprons run under the seat, with a low stretcher and side rails between the legs.
+  - The seat has four slats with gaps. Three back slats lean back with the posts, and wooden armrests sit on the front legs. Bolt heads mark the joints.
+  - The seat top is still at 0.41 and the length still 1.0, so the courier's sit and the two seats per bench still line up. It has 1,088 triangles.
+- **Pose (`glbKit.ts` walker shader, `herd.ts`):**
+  - Thighs are level (90° at the hip), and shins hang straight down from the knee.
+  - The chibi legs are too short to reach the ground from a bench seat. So, when sitting, the shin (the trousers between the knee and the shoe top) is drawn 1.95 times longer, and the shoe moves down with it. The feet then rest on the ground.
+  - Arms come 0.45 rad forward, hands towards the lap.
+  - The body sits 0.12 forward of the bench's centre line (`SIT_FORWARD`), so the back rests against the slats instead of passing through them.

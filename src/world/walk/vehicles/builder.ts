@@ -56,6 +56,19 @@ export class Mesher {
   ring(r: number, tube: number, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, Math.PI / 2, 0]) {
     return this.push(new TorusGeometry(r, tube, 6, 16), color, pos, rot, [1, 1, 1]);
   }
+  /**
+   * A small flower (D-116), not a bead: five flattened petals round a warm brown centre, facing up, at `pos`, with a stem of length
+   * `stem` below it when it stands in a bed. `r` is the bloom's radius; `turn` sets where the petals point.
+   */
+  flower(r: number, color: string, pos: V3, stem = 0, turn = 0) {
+    const [x, y, z] = pos;
+    if (stem > 0) this.push(new CylinderGeometry(r * 0.1, r * 0.13, stem, 4, 1), "#3E8E35", [x, y - stem / 2, z], [0, 0, 0], [1, 1, 1]);
+    for (let k = 0; k < 5; k++) {
+      const a = turn + (k * Math.PI * 2) / 5;
+      this.push(new SphereGeometry(r * 0.5, 5, 3), color, [x + Math.cos(a) * r * 0.58, y, z + Math.sin(a) * r * 0.58], [0, 0, 0], [1, 0.38, 1]);
+    }
+    return this.push(new SphereGeometry(r * 0.32, 5, 3), "#B8642A", [x, y + r * 0.1, z], [0, 0, 0], [1, 0.8, 1]);
+  }
   build(): BufferGeometry {
     const geo = mergeGeometries(this.parts, false);
     this.parts.forEach((p) => p.dispose());

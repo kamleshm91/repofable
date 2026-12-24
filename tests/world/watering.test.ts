@@ -16,7 +16,8 @@ describe("watering the flowers", () => {
     for (const repo of [smallRepo, mediumRepo, largeRepo]) {
       const items = allProps(layoutRepo(repo()), 3000);
       const index = indexBeds(items);
-      const beds = items.filter((i) => i.asset === "flowers-a").length;
+      // Kyaris and the clumps planted out in the square's beds (D-116).
+      const beds = items.filter((i) => i.asset === "flowers-a" || i.asset === "flowers-b").length;
       expect(index.beds.length).toBeGreaterThan(0);
       expect(index.beds.length).toBeLessThanOrEqual(beds);
       // From right beside any bed the grid lookup finds a bed at least as near (beds in a ring may touch).

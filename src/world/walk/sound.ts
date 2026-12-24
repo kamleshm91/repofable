@@ -131,3 +131,33 @@ export function playPour(): void {
     o.stop(t + 0.55);
   });
 }
+
+/** A fruit coming off its stalk (D-118): a short low pop, then a soft rustle of leaves. */
+export function playPluck(): void {
+  if (!sound.enabled || !ctx || !noise) return;
+  const now = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = "sine";
+  o.frequency.setValueAtTime(420, now);
+  o.frequency.exponentialRampToValueAtTime(180, now + 0.09);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+  o.connect(g).connect(ctx.destination);
+  o.start(now);
+  o.stop(now + 0.14);
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  src.playbackRate.value = 0.8;
+  const f = ctx.createBiquadFilter();
+  f.type = "highpass";
+  f.frequency.value = 2600;
+  const r = ctx.createGain();
+  r.gain.setValueAtTime(0.0001, now + 0.05);
+  r.gain.exponentialRampToValueAtTime(0.035, now + 0.1);
+  r.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+  src.connect(f).connect(r).connect(ctx.destination);
+  src.start(now + 0.05);
+  src.stop(now + 0.5);
+}

@@ -10,9 +10,12 @@ import { labelTexture } from "../Ground";
 import type { IslandPlan } from "../island";
 import { QUALITY_SETTINGS } from "../quality";
 import { commit, createBatch, createTintMaterial, foliageCut, loadGeometry, resolvedGeo, swayTime, writeInstance } from "./glbKit";
+import { planBananas } from "./bananaPlan";
 import { allProps, planWindmill, type DistrictSign, type PropItem } from "./propPlan";
 
 const SWAYING = new Set(["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b"]);
+/** Trees that bear fruit (D-118) join the cutaway but do not sway: their fruit is drawn apart from them and must stay put on the branch. */
+const FRUITING = new Set(["tree-fruit", "tree-banana"]);
 const UP = new Vector3(0, 1, 0);
 
 /** Loads every asset in `names`; returns true once all geometries are ready. */
@@ -37,7 +40,7 @@ function useGeometries(names: readonly string[]): boolean {
  */
 export function PropLayer({ layout, island }: { layout: LayoutModel; island: IslandPlan | null }) {
   const budget = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
-  const items = useMemo(() => allProps(layout, budget), [layout, budget]);
+  const items = useMemo(() => [...allProps(layout, budget), ...planBananas(layout, budget)], [layout, budget]);
   const windmill = useMemo(() => (budget > 0 && island ? planWindmill(layout, island) : null), [layout, island, budget]);
   const names = useMemo(() => [...new Set([...items.map((i) => i.asset), ...(windmill ? ["windmill", "windmill-blades"] : [])])].sort(), [items, windmill]);
   const ready = useGeometries(names);
@@ -51,6 +54,7 @@ export function PropLayer({ layout, island }: { layout: LayoutModel; island: Isl
     const plain = createTintMaterial(false);
     // Trees and bushes join the cutaway: a canopy between the camera and the courier is not drawn, so it never fills the screen (S6 review).
     const sway = createTintMaterial(true, true, false, null, foliageCut);
+    const still = createTintMaterial(false, true, false, null, foliageCut);
     const meshes: InstancedMesh[] = [];
     const byAsset = new Map<string, PropItem[]>();
     for (const it of items) byAsset.set(it.asset, [...(byAsset.get(it.asset) ?? []), it]);
@@ -76,7 +80,7 @@ export function PropLayer({ layout, island }: { layout: LayoutModel; island: Isl
       meshes.push(mesh);
       return mesh;
     };
-    for (const [asset, list] of byAsset) make(asset, list, SWAYING.has(asset) ? sway : plain);
+    for (const [asset, list] of byAsset) make(asset, list, SWAYING.has(asset) ? sway : FRUITING.has(asset) ? still : plain);
     if (windmill) {
       const white = "#ffffff";
       make("windmill", [{ asset: "windmill", x: windmill.x, z: windmill.z, rotationY: windmill.rotationY, scale: windmill.scale, wall: "#F5E6C8", roof: "#C9553B", accent: white }], plain);
@@ -91,6 +95,7 @@ export function PropLayer({ layout, island }: { layout: LayoutModel; island: Isl
       }
       plain.dispose();
       sway.dispose();
+      still.dispose();
     };
   }, [ready, items, windmill]);
 

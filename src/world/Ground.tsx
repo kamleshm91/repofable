@@ -64,6 +64,8 @@ const ISLAND_BODY = 3;
 const RIM = 1; // rounded bevel around the top edge, drawn in sand like a beach
 const WATER_Y = -1.4;
 const SHORE_WIDTH = 6;
+/** The sandy beach along the shore (D-118), inside the island's edge: the strip beyond the ring road's verge where the bananas grow. */
+export const BEACH_BAND = 4.5;
 
 function roundedRect(width: number, depth: number, radius: number): Shape {
   const hw = width / 2;
@@ -80,6 +82,43 @@ function roundedRect(width: number, depth: number, radius: number): Shape {
   shape.lineTo(-hw, -hd + r);
   shape.absarc(-hw + r, -hd + r, r, Math.PI, Math.PI * 1.5, false);
   return shape;
+}
+
+/**
+ * The beach (D-118): a flat strip of sand just inside the island's edge, BEACH_BAND wide. Built as one strip of quads between the edge's
+ * rounded rectangle and an inset copy whose corner arcs share its centres, so it is exact at any island size (a shape with a hole
+ * triangulated badly on the largest islands).
+ */
+function beachGeometry(plan: IslandPlan): BufferGeometry {
+  const hw = plan.width / 2 - RIM;
+  const hd = plan.depth / 2 - RIM;
+  const r = Math.max(BEACH_BAND + 0.5, Math.min(plan.radius - RIM, hw, hd));
+  const pos: number[] = [];
+  const corners = [
+    { cx: hw - r, cz: hd - r, a0: 0 },
+    { cx: -(hw - r), cz: hd - r, a0: Math.PI / 2 },
+    { cx: -(hw - r), cz: -(hd - r), a0: Math.PI },
+    { cx: hw - r, cz: -(hd - r), a0: Math.PI * 1.5 },
+  ];
+  const ring: Array<{ ox: number; oz: number; ix: number; iz: number }> = [];
+  const SEG = 16;
+  for (const c of corners)
+    for (let k = 0; k <= SEG; k++) {
+      const a = c.a0 + (k / SEG) * (Math.PI / 2);
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
+      ring.push({ ox: c.cx + dx * r, oz: c.cz + dz * r, ix: c.cx + dx * (r - BEACH_BAND), iz: c.cz + dz * (r - BEACH_BAND) });
+    }
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    // Two triangles, wound to face up.
+    pos.push(a.ix, 0, a.iz, b.ox, 0, b.oz, a.ox, 0, a.oz, a.ix, 0, a.iz, b.ix, 0, b.iz, b.ox, 0, b.oz);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** The island: grass on top (material 0) and a sandy rounded rim and sides (material 1). */
@@ -102,6 +141,7 @@ function islandGeometry(plan: IslandPlan): BufferGeometry {
 export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["bounds"]; maxDistance: number }) {
   const plan = useMemo(() => planIsland(bounds, maxDistance), [bounds, maxDistance]);
   const island = useMemo(() => islandGeometry(plan), [plan]);
+  const beach = useMemo(() => beachGeometry(plan), [plan]);
   const shore = useMemo(() => {
     const g = new ShapeGeometry(roundedRect(plan.width + 2 * SHORE_WIDTH, plan.depth + 2 * SHORE_WIDTH, plan.radius + SHORE_WIDTH), 16);
     g.rotateX(-Math.PI / 2);
@@ -114,8 +154,9 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
       islandTop.dispose();
       island.dispose();
       shore.dispose();
+      beach.dispose();
     },
-    [island, shore, islandTop],
+    [island, shore, islandTop, beach],
   );
   return (
     <group>
@@ -132,6 +173,9 @@ export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["boun
         {/* Pushed back a little so the flat layers on top of it never flicker at a distance. */}
         <primitive object={islandTop} attach="material-0" />
         <meshToonMaterial attach="material-1" gradientMap={toonGradient()} color={BEACH_COLOR} />
+      </mesh>
+      <mesh geometry={beach} position={[0, ISLAND_TOP + 0.02, 0]} receiveShadow renderOrder={GROUND_ORDER - 9}>
+        <meshToonMaterial gradientMap={toonGradient()} color={BEACH_COLOR} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
       </mesh>
     </group>
   );

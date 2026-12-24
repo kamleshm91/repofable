@@ -2,6 +2,8 @@
 and four animals. Units follow the courier model (a person is 1.3 tall); the app scales every one by the same factor.
 Foliage and wool use the wall slot (tinted per instance); everything else is fixed color."""
 import json
+
+import bmesh
 import math
 import os
 import random
@@ -12,7 +14,7 @@ from mathutils import Matrix
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common import geo
 from common.builder import Builder, ROOT, archive_and_export, inspect_glb, reset_scene
-from common.palette import (GOLD, SLOT_ACCENT, SLOT_FIXED, SLOT_ROOF, SLOT_WALL, SOIL, STONE, STONE_DARK, WOOD, WOOD_DARK, WOOD_DEEP, FLOWERS, LEAF, SOOT, grey, rgb)
+from common.palette import (GOLD, SLOT_ACCENT, SLOT_FIXED, SLOT_ROOF, SLOT_WALL, SOIL, STONE, STONE_DARK, WOOD, WOOD_DARK, WOOD_DEEP, FLOWERS, LEAF, LEAF_LIGHT, SOOT, grey, rgb)
 
 TRUNK = rgb("#8A5A3A")
 RZ = lambda deg: Matrix.Rotation(math.radians(deg), 4, "Z")
@@ -47,6 +49,84 @@ def oak(name, seed, blobs, trunk_h, spread):
     return b
 
 
+# ---- fruit trees (D-118) -------------------------------------------------------------------
+# The fruit itself is not in the model: the app hangs it (one instanced mesh per kind) so each fruit can be picked and grow back. So the
+# canopy's lower half is one plain ellipsoid the app knows: centre FRUIT_C, half-widths FRUIT_A across and FRUIT_V up (keep these in
+# step with FRUIT_CANOPY in src/world/fruit.ts). The crown's smaller blobs sit high, off the band where the fruit hangs.
+FRUIT_C, FRUIT_A, FRUIT_V = 1.55, 0.95, 0.78
+# Unlike the older kit (about a third of real size), these two are built at real size in meters (docs/scale.md): drawn at the kit's
+# scale, then grown by REAL_SIZE as the last step. FRUIT_C/A/V and BANANA_HANG are in the drawn units; the app multiplies them by it.
+REAL_SIZE = 2.6
+
+
+def real_size(b):
+    for bm in b.groups.values():
+        bmesh.ops.scale(bm, vec=(REAL_SIZE, REAL_SIZE, REAL_SIZE), verts=bm.verts)
+    return b
+
+
+def fruit_tree(name, seed):
+    b = Builder(name, seed)
+    rng = random.Random(seed)
+    cyl(b, SLOT_FIXED, TRUNK, (0, 0, 0), (0, 0, 0.12), 0.24, 0.16, 7)
+    cyl(b, SLOT_FIXED, TRUNK, (0, 0, 0), (0, 0, 0.95), 0.15, 0.1, 7)
+    # Three limbs fork out of the trunk into the canopy, the way an orchard tree is pruned open.
+    for i in range(3):
+        a = 2 * math.pi * i / 3 + 0.4
+        cyl(b, SLOT_FIXED, TRUNK, (0, 0, 0.85), (math.cos(a) * 0.42, math.sin(a) * 0.42, 1.35), 0.08, 0.045, 6)
+    ball(b, SLOT_WALL, grey(0.86), (0, 0, FRUIT_C), (FRUIT_A, FRUIT_A, FRUIT_V), 12, 8)
+    for i in range(5):
+        a = 2 * math.pi * i / 5 + rng.random() * 0.5
+        s = 0.42 + 0.1 * rng.random()
+        ball(b, SLOT_WALL, grey(0.95 + 0.05 * rng.random()), (math.cos(a) * 0.45, math.sin(a) * 0.45, FRUIT_C + 0.5 + 0.1 * rng.random()), (s, s, s * 0.85), 9, 6)
+    ball(b, SLOT_WALL, grey(1.0), (0, 0, FRUIT_C + 0.72), (0.5, 0.5, 0.4), 9, 6)
+    SOCK(b, "socket_base", (0, 0, 0))
+    return real_size(b)
+
+
+BANANA_LEAF = rgb("#6FB83E")
+BANANA_RIB = rgb("#A8D46A")
+BANANA_STEM = rgb("#7E9A3C")
+
+
+def banana_leaf(b, a, lift, length, width):
+    """One long paddle leaf: four flat panels along an arc that rises from the crown and droops at the tip, a paler midrib down it."""
+    pts = []
+    for k in range(5):
+        t = k / 4
+        reach = length * t
+        z = 1.95 + lift * math.sin(t * math.pi * 0.9) - 0.55 * t * t
+        pts.append((math.cos(a) * reach, math.sin(a) * reach, z))
+    for k in range(4):
+        p0, p1 = pts[k], pts[k + 1]
+        w = width * (0.55 + 0.45 * math.sin((k + 0.5) / 4 * math.pi))
+        b.add(SLOT_FIXED, BANANA_LEAF, lambda bm, p0=p0, p1=p1, w=w: geo.beam(bm, p0, p1, w, 0.018, (0, 0, 1)))
+        if k < 3:
+            b.add(SLOT_FIXED, BANANA_RIB, lambda bm, p0=p0, p1=p1: geo.beam(bm, (p0[0], p0[1], p0[2] + 0.012), (p1[0], p1[1], p1[2] + 0.012), 0.03, 0.012, (0, 0, 1)))
+
+
+def banana(name, seed):
+    """A banana plant (D-118): a stout green pseudostem, a crown of long arching leaves and the purple bud below where the bunch hangs.
+    The bunch itself is the app's (it can be picked); it hangs from BANANA_HANG, kept in step with src/world/fruit.ts."""
+    b = Builder(name, seed)
+    rng = random.Random(seed)
+    cyl(b, SLOT_FIXED, BANANA_STEM, (0, 0, 0), (0.02, 0, 1.0), 0.17, 0.14, 9)
+    cyl(b, SLOT_FIXED, BANANA_STEM, (0.02, 0, 0.98), (0.05, 0, 1.95), 0.14, 0.1, 9)
+    # Old leaf sheaths, browned, wrap the foot of the stem.
+    for i in range(4):
+        a = 2 * math.pi * i / 4 + 0.3
+        cyl(b, SLOT_FIXED, rgb("#9C7A44"), (math.cos(a) * 0.12, math.sin(a) * 0.12, 0.0), (math.cos(a) * 0.15, math.sin(a) * 0.15, 0.5), 0.06, 0.03, 5)
+    for i in range(7):
+        a = 2 * math.pi * i / 7 + rng.random() * 0.3
+        banana_leaf(b, a, 0.35 + 0.25 * rng.random(), 1.15 + 0.25 * rng.random(), 0.34)
+    # The bunch's stalk arcs out of the crown and down past the bunch to the bud.
+    cyl(b, SLOT_FIXED, BANANA_STEM, (0.05, 0, 1.9), (0.24, 0, 1.66), 0.035, 0.03, 6)
+    cyl(b, SLOT_FIXED, BANANA_STEM, (0.24, 0, 1.66), (0.3, 0, 1.12), 0.028, 0.022, 6)
+    ball(b, SLOT_FIXED, rgb("#7A2E4A"), (0.31, 0, 1.04), (0.065, 0.065, 0.11), 8, 6)
+    SOCK(b, "socket_base", (0, 0, 0))
+    return real_size(b)
+
+
 def pine(name, seed, tiers, h):
     b = Builder(name, seed)
     cyl(b, SLOT_FIXED, TRUNK, (0, 0, 0), (0, 0, 0.5), 0.12, 0.09, 6)
@@ -68,16 +148,58 @@ def bush(name, seed, n):
     return b
 
 
+# ---- flowers (D-116) -----------------------------------------------------------------------
+# A plant is kept light (a town has hundreds of beds): a stem, a leaf pair, five petals round a centre. Blooms in SLOT_ACCENT take the
+# bed's own colour (the instance's accent); the rest are fixed. Centres are a warm brown, not yellow, which the night shader would light.
+BLOOM_EYE = rgb("#B8642A")
+
+
+def plant(b, x, y, h, col, slot=SLOT_FIXED, petal=0.045, rot=0.0):
+    cyl(b, SLOT_FIXED, LEAF, (x, y, 0.06), (x, y, h), 0.009, 0.011, 3)
+    for k in range(5):
+        a = rot + k * math.tau / 5
+        ball(b, slot, col, (x + math.cos(a) * petal * 0.8, y + math.sin(a) * petal * 0.8, h), (petal * 0.75, petal * 0.75, petal * 0.3), 4, 2)
+    ball(b, SLOT_FIXED, BLOOM_EYE, (x, y, h + petal * 0.22), petal * 0.4, 4, 2)
+
+
+def plants_in_rings(b, rings, rnd):
+    """rings: (radius, count, height, colour, slot) from the middle out. Each ring a little turned from the last, each plant a little
+    uneven, and a leafy mound under each ring so the soil is planted, not dotted."""
+    for i, (r, n, h, col, slot) in enumerate(rings):
+        for k in range(n):
+            a = (k / n) * math.tau + i * 0.4
+            hh = h * rnd.uniform(0.9, 1.08)
+            plant(b, math.cos(a) * r, math.sin(a) * r, hh, col, slot, petal=0.05 if h > 0.2 else 0.042, rot=rnd.uniform(0, 1.2))
+        leaves = max(1, n // 2)
+        for k in range(leaves):
+            a = (k / leaves) * math.tau + i * 0.4 + 0.3
+            ball(b, SLOT_FIXED, LEAF if k % 2 else LEAF_LIGHT, (math.cos(a) * r, math.sin(a) * r, 0.08 + h * 0.25),
+                 (0.07 + r * 0.12, 0.07 + r * 0.12, h * 0.3), 5, 3)
+
+
 def flowers(name, seed):
+    """A kyari (D-116): a round flower bed edged with a ring of tilted bricks, its soil heaped a little in the middle, planted in rings: a
+    tall bloom in the middle, two rings of the bed's own colour round it, and low white flowers along the edge."""
     b = Builder(name, seed)
-    rng = random.Random(seed)
-    cyl(b, SLOT_FIXED, SOIL, (0, 0, 0), (0, 0, 0.07), 0.62, 0.58, 10)
-    for i in range(14):
-        a = rng.random() * 6.28
-        r = 0.5 * math.sqrt(rng.random())
-        x, y = math.cos(a) * r, math.sin(a) * r
-        cyl(b, SLOT_FIXED, LEAF, (x, y, 0.06), (x, y, 0.22), 0.012, seg=4)
-        ball(b, SLOT_FIXED, FLOWERS[i % 4], (x, y, 0.25), 0.065, 6, 4)
+    rnd = random.Random(seed)
+    n = 18
+    for k in range(n):
+        a = (k / n) * math.tau
+        x, y = math.cos(a) * 0.57, math.sin(a) * 0.57
+        b.add(SLOT_FIXED, rgb("#B5553A") if k % 2 == 0 else rgb("#9E4A33"), lambda bm: geo.cube(bm, (0, 0, 0), (0.19, 0.06, 0.11)),
+              matrix=Matrix.Translation((x, y, 0.05)) @ Matrix.Rotation(a + math.pi / 2, 4, "Z") @ Matrix.Rotation(0.15, 4, "X"))
+    cyl(b, SLOT_FIXED, SOIL, (0, 0, 0), (0, 0, 0.07), 0.55, 0.55, 14)
+    ball(b, SLOT_FIXED, rgb("#5A3D29"), (0, 0, 0.07), (0.48, 0.48, 0.045), 8, 3)
+    plants_in_rings(b, [(0.0, 1, 0.32, grey(0.66), SLOT_ACCENT), (0.16, 5, 0.27, grey(0.66), SLOT_ACCENT),
+                        (0.31, 8, 0.21, grey(0.66), SLOT_ACCENT), (0.45, 11, 0.14, grey(0.97), SLOT_FIXED)], rnd)
+    return b
+
+
+def flower_clump(name, seed):
+    """Flowers to plant out a big bed (D-116), with no edge of their own: a taller bloom in the bed's colour among six round it."""
+    b = Builder(name, seed)
+    rnd = random.Random(seed)
+    plants_in_rings(b, [(0.0, 1, 0.32, grey(0.66), SLOT_ACCENT), (0.2, 6, 0.24, grey(0.66), SLOT_ACCENT)], rnd)
     return b
 
 
@@ -134,27 +256,44 @@ def well(name, seed):
     return b
 
 
+BENCH_SLAT = rgb("#C08A5C")
+BENCH_FRAME = rgb("#7A4E30")
+BOLT = rgb("#3A3A3A")
+
+
 def bench(name, seed):
-    """A park bench (D-113): cast-iron ends with splayed legs and scrolled armrests, a seat of three slats and a tilted back of three.
-    The same size as before (1.0 by 0.37, 0.75 tall) with the seat top at 0.41, so sitting on it still lines up. Front is -Y (app +Z)."""
+    """A wooden park bench (D-119). Four square legs that stand out at the corners (the front pair straight, the back pair raked back at
+    the foot and running on up as the back posts), aprons under the seat, a low stretcher, a seat of four slats with gaps, a back of three
+    slats leaning back, and armrests on short front posts. Seat top at 0.41 (sitting lines up with it), 1.0 long. Front is -Y (app +Z).
+    The back's slats face the seat at y about 0.15, where a sitter's back rests (herd.ts SIT_BACK)."""
     b = Builder(name, seed)
-    tilt_back = Matrix.Rotation(math.radians(-12), 4, "X")
-    for sx in (-0.45, 0.45):
-        # Front leg, splayed forward; back leg rising into the back support; the rail joining them under the seat.
-        b.add(SLOT_FIXED, IRON, lambda bm, sx=sx: geo.cube(bm, (0, 0, 0), (0.045, 0.05, 0.4)), matrix=Matrix.Translation((sx, -0.12, 0.19)) @ Matrix.Rotation(math.radians(8), 4, "X"), bevel=0.008, seg=1, smooth=True)
-        b.add(SLOT_FIXED, IRON, lambda bm, sx=sx: geo.cube(bm, (0, 0, 0), (0.045, 0.05, 0.74)), matrix=Matrix.Translation((sx, 0.11, 0.37)) @ Matrix.Rotation(math.radians(-10), 4, "X"), bevel=0.008, seg=1, smooth=True)
-        box(b, SLOT_FIXED, IRON, (sx, 0, 0.35), (0.04, 0.3, 0.04), bevel=0.006)
-        # Armrest with a round end, on a curved support.
-        box(b, SLOT_FIXED, IRON, (sx, -0.02, 0.57), (0.05, 0.3, 0.035), bevel=0.01)
-        ball(b, SLOT_FIXED, IRON_HI, (sx, -0.17, 0.57), 0.03, 8, 5)
-        cyl(b, SLOT_FIXED, IRON, (sx, -0.14, 0.36), (sx, -0.15, 0.56), 0.016, seg=6)
-        # Feet.
-        for y in (-0.15, 0.15):
-            box(b, SLOT_FIXED, IRON_HI, (sx, y, 0.012), (0.07, 0.06, 0.024), bevel=0.006)
-    for y in (-0.11, 0.0, 0.11):
-        box(b, SLOT_FIXED, WOOD, (0, y, 0.39), (1.0, 0.095, 0.04), bevel=0.012)
-    for z in (0.5, 0.6, 0.7):
-        b.add(SLOT_FIXED, WOOD, lambda bm, z=z: geo.cube(bm, (0, 0, 0), (1.0, 0.03, 0.075)), matrix=Matrix.Translation((0, 0.13 + (z - 0.5) * 0.2, z)) @ tilt_back, bevel=0.012, seg=1, smooth=True)
+    beam = lambda col, p0, p1, w, t, n=(1, 0, 0): b.add(SLOT_FIXED, col, lambda bm: geo.beam(bm, p0, p1, w, t, n), bevel=0.006, seg=1, smooth=True)
+    for sx in (-0.44, 0.44):
+        # Front leg, straight, up to the armrest; back leg raked back at the foot and on up as the back post.
+        beam(BENCH_FRAME, (sx, -0.16, 0.0), (sx, -0.16, 0.6), 0.055, 0.055)
+        beam(BENCH_FRAME, (sx, 0.2, 0.0), (sx, 0.15, 0.39), 0.055, 0.055)
+        beam(BENCH_FRAME, (sx, 0.15, 0.39), (sx, 0.24, 0.8), 0.05, 0.05)
+        # Side apron under the seat, and a low rail between the legs.
+        box(b, SLOT_FIXED, BENCH_FRAME, (sx, -0.005, 0.345), (0.045, 0.34, 0.06), bevel=0.006)
+        box(b, SLOT_FIXED, BENCH_FRAME, (sx, 0.01, 0.09), (0.04, 0.34, 0.035), bevel=0.005)
+        # Armrest from the front leg to the back post, a little over the front.
+        beam(BENCH_SLAT, (sx, -0.21, 0.615), (sx, 0.2, 0.635), 0.075, 0.03, (0, 0, 1))
+        # Bolt heads where the seat and back slats meet the frame.
+        for y, z in ((-0.16, 0.345), (0.15, 0.345), (0.19, 0.6)):
+            ball(b, SLOT_FIXED, BOLT, (sx + (0.025 if sx > 0 else -0.025), y, z), 0.011, 5, 3)
+    # Front and back aprons, and a stretcher low down between the side rails.
+    box(b, SLOT_FIXED, BENCH_FRAME, (0, -0.16, 0.345), (0.84, 0.04, 0.05), bevel=0.006)
+    box(b, SLOT_FIXED, BENCH_FRAME, (0, 0.15, 0.345), (0.84, 0.04, 0.05), bevel=0.006)
+    box(b, SLOT_FIXED, BENCH_FRAME, (0, 0.01, 0.09), (0.84, 0.035, 0.03), bevel=0.005)
+    # Seat: four slats with gaps, from the front edge back to the back posts.
+    for i in range(4):
+        y = -0.175 + i * 0.1
+        box(b, SLOT_FIXED, BENCH_SLAT, (0, y, 0.393), (1.0, 0.085, 0.034), bevel=0.01)
+    # Back: three slats on the front of the back posts, leaning back with them.
+    lean = math.atan2(0.09, 0.41)
+    for z in (0.5, 0.61, 0.72):
+        y = 0.15 + (z - 0.39) * (0.09 / 0.41) - 0.035
+        b.add(SLOT_FIXED, BENCH_SLAT, lambda bm: geo.cube(bm, (0, 0, 0), (1.0, 0.03, 0.08)), matrix=Matrix.Translation((0, y, z)) @ Matrix.Rotation(-lean, 4, "X"), bevel=0.01, seg=1, smooth=True)
     return b
 
 
@@ -517,6 +656,9 @@ ASSETS["tree-pine-b"] = (lambda n, s: pine(n, s, 5, 3.4), 321)
 ASSETS["bush-a"] = (lambda n, s: bush(n, s, 4), 330)
 ASSETS["bush-b"] = (lambda n, s: bush(n, s, 6), 331)
 ASSETS["flowers-a"] = (flowers, 340)
+ASSETS["flowers-b"] = (flower_clump, 341)
+ASSETS["tree-fruit"] = (fruit_tree, 305)
+ASSETS["tree-banana"] = (banana, 306)
 ASSETS["rock-a"] = (lambda n, s: rock(n, s, 1), 350)
 ASSETS["rock-b"] = (lambda n, s: rock(n, s, 3), 351)
 for nm, fn, sd in [("lamp", lamp, 360), ("well", well, 361), ("bench", bench, 362), ("fence", fence, 363), ("stall", stall, 364), ("crates", crates, 365),

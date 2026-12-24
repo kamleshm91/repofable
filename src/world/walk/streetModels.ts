@@ -54,15 +54,28 @@ export const PLAQUE: Record<MonumentKind, SignRect> = {
   fountain: { w: 1.2, h: 0.36, y: 0.72, z: 2.04 },
 };
 
+/** The monument's kyari (D-116): a stone ring with a brick coping, soil, and a band of leafy plants in flower all the way round. */
 function bed(m: Mesher, seed: number) {
   m.cyl(MONUMENT_R, MONUMENT_R + 0.08, 0.36, STONE_DARK, [0, 0.18, 0], [0, 0, 0], 20);
-  m.cyl(MONUMENT_R - 0.22, MONUMENT_R - 0.22, 0.06, SOIL, [0, 0.37, 0], [0, 0, 0], 20);
+  const bricks = 22;
+  for (let k = 0; k < bricks; k++) {
+    const a = (k / bricks) * Math.PI * 2;
+    m.block((2 * Math.PI * (MONUMENT_R - 0.06)) / bricks - 0.05, 0.08, 0.2, k % 2 ? "#9E4A33" : "#B5553A", [Math.cos(a) * (MONUMENT_R - 0.06), 0.4, Math.sin(a) * (MONUMENT_R - 0.06)], [0, -a - Math.PI / 2, 0]);
+  }
+  m.cyl(MONUMENT_R - 0.18, MONUMENT_R - 0.18, 0.06, SOIL, [0, 0.37, 0], [0, 0, 0], 20);
   const blooms = ["#FF8FB5", "#FFD23A", "#B48CF0", "#FF6B5A", "#FFFFFF", "#FF9A1F"];
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
-    const r = MONUMENT_R - 0.55;
-    if (k % 2 === 0) m.bead(0.34, LEAF, [Math.cos(a) * r, 0.5, Math.sin(a) * r], [1, 0.65, 1]);
-    else for (let b = 0; b < 3; b++) m.bead(0.11, blooms[(seed + k + b) % blooms.length], [Math.cos(a + b * 0.08) * (r + 0.1), 0.58 + b * 0.04, Math.sin(a + b * 0.08) * (r + 0.1)]);
+  // Two colours for the whole bed, alternating plant by plant, so the band reads as planted.
+  const c0 = blooms[seed % blooms.length];
+  const c1 = blooms[(seed + 3) % blooms.length];
+  const n = 18;
+  const r = MONUMENT_R - 0.5;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    m.bead(0.2, k % 2 ? LEAF : "#5FB84A", [x, 0.47, z], [1.2, 0.55, 1.2]);
+    m.flower(0.11, k % 2 ? c0 : c1, [x, 0.66, z], 0.2, a);
+    m.flower(0.085, k % 2 ? c1 : c0, [Math.cos(a + 0.17) * (r + 0.18), 0.56, Math.sin(a + 0.17) * (r + 0.18)], 0.12, a + 1);
   }
 }
 

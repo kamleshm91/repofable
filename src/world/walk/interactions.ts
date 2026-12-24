@@ -9,9 +9,10 @@ import { fleetHandle } from "./vehicles/Fleet";
 import { PLAYER_SCALE, walkState } from "./state";
 import { feedLabel, feeding, startFeed, type Food } from "./feeding";
 import { herdHandle } from "./herd";
-import { playMunch, playPour } from "./sound";
+import { playMunch, playPluck, playPour } from "./sound";
 import { nearestBed, startWatering, watering, type FlowerBed } from "./watering";
 import type { Stage } from "./walkInterior";
+import { FRUIT_NAME, nearestFruit, orchard, pickFruit, type Fruit } from "../fruit";
 
 /** Module state shared by the player, the buildings and the interior: plain data, written outside React's render. */
 export const world = {
@@ -52,7 +53,11 @@ export const FEED_REACH = 2.8 * PLAYER_SCALE;
 /** How close to a flowerbed's edge the courier must be to water it. */
 export const WATER_REACH = 1.6 * PLAYER_SCALE;
 
-export type Target = { kind: "water"; bed: FlowerBed; label: string } | { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
+/** How close (on the ground) to a fruit the courier must be to pick it, and how high up they can reach (D-118). */
+export const PICK_REACH = 1.5 * PLAYER_SCALE;
+export const PICK_TOP = 1.75 * PLAYER_SCALE;
+
+export type Target = { kind: "pick"; fruit: Fruit; label: string } | { kind: "water"; bed: FlowerBed; label: string } | { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
 
 const KIND_NAME: Record<string, string> = { "market-trike": "market trike", "donkey-cart": "donkey cart", "horse-wagon": "horse wagon", stagecoach: "stagecoach", handcart: "handcart", bicycle: "bicycle", scooter: "scooter" };
 
@@ -112,6 +117,9 @@ export function nearestTarget(): Target | null {
   // A flowerbed that wants water (D-110); a bench right beside it still wins, so sitting is never blocked by planting.
   const bench = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH * 0.6));
   if (bench) return { kind: "sit", seat: bench, label: "Sit on the bench" };
+  // Ripe fruit within arm's reach (D-118): nearer than a bed to water, as the courier stands right under the tree to pick it.
+  const fruit = st.inside ? null : nearestFruit(orchard.index, x, z, Math.min(bd, PICK_REACH), PICK_TOP, orchard.now);
+  if (fruit) return { kind: "pick", fruit, label: `Pick ${FRUIT_NAME[fruit.kind]}` };
   const bed = st.inside ? null : nearestBed(watering.index, x, z, Math.min(bd, WATER_REACH), watering.now);
   if (bed) return { kind: "water", bed, label: "Water the flowers" };
   const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
@@ -146,6 +154,14 @@ export function interact() {
     if (startFeed(t.id, t.food, feeding.now, Math.atan2(x - t.x, z - t.z), { x: t.x, z: t.z, size: t.size })) {
       walkState.facing = Math.atan2(t.x - x, t.z - z);
       playMunch();
+    }
+  }
+  else if (t.kind === "pick") {
+    const { x, z } = walkState;
+    if (pickFruit(t.fruit, orchard.now)) {
+      walkState.facing = Math.atan2(t.fruit.x - x, t.fruit.z - z);
+      walkState.vx = walkState.vz = 0;
+      playPluck();
     }
   }
   else if (t.kind === "water") {

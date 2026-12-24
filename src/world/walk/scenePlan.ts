@@ -10,7 +10,8 @@ import { fitBuildingsToStreets } from "./buildingFit";
 import { onDoorPath } from "../doorPaths";
 import { parkedBoxes, withParked } from "./vehicles/parkedBoxes";
 import { buildingFootprints, decorFootprints } from "./footprints";
-import { allProps, DISTRICT_SIGN_BLOCK, planDistrictSigns, planPlotFences, planStreetside, planWindmill, plotFenceEvery, propKeepOut, STREETSIDE_BLOCK, walkDecor, yardFootprints, yardPropsFor } from "./propPlan";
+import { allProps, DISTRICT_SIGN_BLOCK, meadowsFor, paddockFootprints, planDistrictSigns, planPlotFences, planStreetside, planWindmill, plotFenceEvery, propKeepOut, STREETSIDE_BLOCK, walkDecor, yardFootprints, yardPropsFor } from "./propPlan";
+import { planBananas } from "./bananaPlan";
 import { PLAYER_SCALE } from "./state";
 import { planVehiclePlan } from "./vehiclePlan";
 import { planVendors, vendorFootprints, vendorKeepOut } from "./vendorPlan";
@@ -42,9 +43,14 @@ export function planWalkScene(layout: LayoutModel, decor: number, glb: boolean, 
     }
   }
   if (glb && decor > 0) extra.push(...planPlotFences(layout, PLAYER_SCALE, plotFenceEvery(decor)).footprints);
+  // Paddock rails are solid (D-117): in through the gate or not at all.
+  if (glb && decor > 0) extra.push(...paddockFootprints(meadowsFor(layout, decor), PLAYER_SCALE));
   if (glb && decor > 0) extra.push(...yardFootprints(yardPropsFor(layout, decor)));
+  // The beach's banana plants (D-118): their stems are solid, the leaves overhead are walk-under, like a tree's canopy.
+  const bananas = glb && decor > 0 ? planBananas(layout, decor) : [];
+  extra.push(...yardFootprints(bananas));
   const houses = buildingFootprints(layout.lots, layout.landmarks.find((l) => l.kind === "town_hall")?.refId);
-  const props = propKeepOut(glb && decor > 0 ? allProps(layout, decor) : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout), ...vendorKeepOut(vendors), ...monumentKeepOut(monuments), ...poleKeepOut(junctions)]);
+  const props = propKeepOut(glb && decor > 0 ? [...allProps(layout, decor), ...bananas] : [], [...(mill ? [{ x: mill.x, z: mill.z, r: mill.scale * 2 }] : []), ...marketKeepOut(layout), ...vendorKeepOut(vendors), ...monumentKeepOut(monuments), ...poleKeepOut(junctions)]);
   // Turning circles (D-095): the scenery above already gave way to them; their planters are solid.
   const circles = planTurningCircles(layout);
   for (const c of circles) extra.push({ x: c.x, z: c.z, hw: c.planter * 0.9, hd: c.planter * 0.9, rotationY: 0, kind: "well" });

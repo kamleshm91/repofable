@@ -1,10 +1,10 @@
 import { Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
 import { propPath } from "../assets";
-import { animalPose, type Animal } from "../life";
+import { animalPose, gaitRate, type Animal } from "../life";
 import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
 import { world as scene } from "./interactions";
 import { PLAYER_SCALE, walkState } from "./state";
-import { FEED_TIME, feedClock, feeding, foodFor, freeSlot, hungry, startOuting, stepOuting, trailPush, type Food } from "./feeding";
+import { FEED_TIME, FOLLOWS, feedClock, feeding, foodFor, freeSlot, hungry, startOuting, stepOuting, trailPush, type Food } from "./feeding";
 
 /** How far from the player townspeople are drawn, and how often the nearest are picked again (seconds). */
 export const FOLK_RADIUS = 170;
@@ -29,6 +29,10 @@ const RIGHT = new Vector3(1, 0, 0);
 /** The running herd, so the courier's interactions can find an animal to feed (set by `build`). */
 export const herdHandle: { current: Herd | null } = { current: null };
 const FRONT = new Vector3(0, 0, 1);
+/** Height of the bench model's seat top, in model units (blender/scripts/nature.py `bench`). */
+const BENCH_SEAT = 0.41;
+/** How far forward of the bench's centre line a sitter's body stands (world units): the bench's back slats face the seat about 0.3 behind it. */
+const SIT_FORWARD = 0.12;
 /** Species size relative to the courier model's scale. */
 const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.3, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
 
@@ -70,6 +74,10 @@ export class Herd {
       const mesh = createBatch(geo, streamed ? this.walkerMaterial : this.material, capacity);
       // Who is standing still this frame, read by the walking shader: townspeople waiting at a crossing, animals eating (D-106).
       mesh.geometry.setAttribute("aStill", new InstancedBufferAttribute(new Float32Array(capacity), 1));
+      // How fast each animal's legs step (D-117), read by the trotting shader.
+      if (!streamed) mesh.geometry.setAttribute("aRate", new InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1));
+      // Townspeople sitting on a bench (D-117), read by the walking shader.
+      if (streamed) mesh.geometry.setAttribute("aSit", new InstancedBufferAttribute(new Float32Array(capacity), 1));
       mesh.castShadow = true;
       mesh.raycast = () => null;
       const slots = streamed ? [] : list;
@@ -152,6 +160,8 @@ export class Herd {
     for (const [sp, { mesh, slots: list }] of this.groups) {
       const size = SIZE[sp] * PLAYER_SCALE;
       const still = mesh.geometry.getAttribute("aStill") as InstancedBufferAttribute | undefined;
+      const sitAttr = mesh.geometry.getAttribute("aSit") as InstancedBufferAttribute | undefined;
+      const rateAttr = mesh.geometry.getAttribute("aRate") as InstancedBufferAttribute | undefined;
       list.forEach((a, i) => {
         // A fed animal's clock stands still while it eats (D-106); townspeople are never fed.
         const fed = a.outfit === undefined ? feeding.entries.get(a.id) : undefined;
@@ -159,6 +169,8 @@ export class Herd {
         let pose = animalPose(a, clock.tau);
         // After the meal it walks with the courier, then back along its own steps to its path (D-107). Its clock is stopped all along,
         // so `pose` is the spot it left from.
+        // Only dogs and cats come along (D-117); any other animal is done when the meal is.
+        if (fed && fed.end === undefined && t >= fed.t0 + FEED_TIME && !FOLLOWS.has(a.species)) fed.end = t;
         if (fed && fed.end === undefined && t >= fed.t0 + FEED_TIME) {
           const o = fed.outing ?? startOuting(fed, pose.x, pose.z, freeSlot(feeding.entries.values()));
           if (stepOuting(o, pose, head, feeding.trail, t, dt)) {
@@ -169,9 +181,31 @@ export class Herd {
           fed.z = pose.z;
         }
         const moving = pose.moving !== false && !clock.eating;
+        // Walking with the courier, a fed animal keeps up at a trot; otherwise its own pace sets its stride.
+        const rate = fed?.outing ? 1.1 : gaitRate(a.speed);
+        if (rateAttr && Math.abs(rateAttr.getX(i) - rate) > 1e-3) {
+          rateAttr.setX(i, rate);
+          rateAttr.needsUpdate = true;
+        }
         if (still && still.getX(i) !== (moving ? 0 : 1)) {
           still.setX(i, moving ? 0 : 1);
           still.needsUpdate = true;
+        }
+        // A stroller paused at a bench end of their route sits on it (D-117).
+        const seat = !moving && a.seats ? a.seats.find((st) => st && Math.hypot(st.x - pose.x, st.z - pose.z) < 0.1) ?? null : null;
+        if (sitAttr && sitAttr.getX(i) !== (seat ? 1 : 0)) {
+          sitAttr.setX(i, seat ? 1 : 0);
+          sitAttr.needsUpdate = true;
+        }
+        if (seat) {
+          const k = size * (0.9 + (a.scale - 1.1) * 0.15);
+          this.q.setFromAxisAngle(UP, seat.heading);
+          // The seat of the trousers (y 0.5 on the model) on the bench's seat (0.41 up the bench model, drawn at PLAYER_SCALE), the body a
+          // little forward of the seat's middle so the back rests on the backrest's slats instead of sinking into them (D-119).
+          this.p.set(seat.x + Math.sin(seat.heading) * SIT_FORWARD, BENCH_SEAT * PLAYER_SCALE - 0.5 * k, seat.z + Math.cos(seat.heading) * SIT_FORWARD);
+          this.m.compose(this.p, this.q, this.s.setScalar(k));
+          mesh.setMatrixAt(i, this.m);
+          return;
         }
         const step = moving ? t * a.speed * (a.outfit ? 4 : 5) + i : i;
         // A slight sway and a small bob in time with the steps (the legs do the walking, in the shader), not a hop.
