@@ -8,7 +8,7 @@ import { Mesher } from "./vehicles/builder";
  * Market stalls in the town's chunky, rounded, hand-painted style, built from primitives in world units. A stall's front (the counter)
  * is local +z; the back is -z. Every stall is a sturdy frame with a sloped striped awning and a scalloped valance, a painted counter, a
  * back shelf, the goods of its trade on both, a sign board under the awning (the folder name is drawn on it by the layer), and a seller
- * standing behind the counter. A shopper may wait in front of it.
+ * standing behind the counter. Customers come to the counter and go (D-121).
  */
 
 const WOOD = "#B9824F";
@@ -147,7 +147,7 @@ export function goodsRow(m: Mesher, trade: Trade, y: number, z: number, w: numbe
   }
 }
 
-/** One stall's geometry in its local frame, seller included (and the waiting shopper, in front of the counter). */
+/** One stall's geometry in its local frame, seller included. */
 export function stallGeometry(s: MarketStall): BufferGeometry {
   const m = new Mesher();
   const { w, d, h } = STALL;
@@ -196,7 +196,6 @@ export function stallGeometry(s: MarketStall): BufferGeometry {
 
   // The seller behind the counter, leaning on it, facing the aisle.
   addPerson(m, ((seed % 5) - 2) * 0.25, front - 1.6, 1, s.seller, { apron: true, lean: true });
-  if (s.shopper) addPerson(m, (((seed >>> 3) % 5) - 2) * 0.35, front + 1.25, -1, s.shopper, { lean: true });
   return m.build();
 }
 

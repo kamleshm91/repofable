@@ -859,3 +859,95 @@ Trade is not only in the market. `planVendors` (src/world/walk/vendorPlan.ts, pu
   - The chibi legs are too short to reach the ground from a bench seat. So, when sitting, the shin (the trousers between the knee and the shoe top) is drawn 1.95 times longer, and the shoe moves down with it. The feet then rest on the ground.
   - Arms come 0.45 rad forward, hands towards the lap.
   - The body sits 0.12 forward of the bench's centre line (`SIT_FORWARD`), so the back rests against the slats instead of passing through them.
+
+## D-120: A beach worth walking on, with coconut palms
+- **Why:** the user found the beach too empty. A wide grass verge ran between the ring road and the water, with only a thin line of sand and a few banana plants. They asked for more creativity on the beach and for coconut trees.
+- **Room (`island.ts`):** the island's margin grows by `BEACH_ROOM` = 10, so even a small town has a real beach beyond its ring road.
+- **Sand (`beach.ts`, `Ground.tsx`):** the sand now starts at the ring road's outer edge plus a 3-unit grass verge (`beachInner`, a rounded rectangle whose corners follow the road's own). It runs from there to the island's edge. The ground is still one quad strip between two rounded rectangles sampled at the same corner angles, so it holds on the largest islands. `BEACH_BAND` is gone, and `RING_CORNER` is now exported.
+- **Planner (`walk/beachPlan.ts` `planBeach`, replacing `bananaPlan.ts`):**
+  - Spots sit at even steps round the ring road, at most one per 45 units of decor budget. On sand at least 12 deep they come in two staggered rows: a back row of shade and huts, and a front row of play and boats.
+  - Each spot gets a seeded vignette:
+    - a coconut grove of 2–3 palms leaning out towards the water;
+    - a banana grove;
+    - a parasol with two loungers whose feet point to the sea;
+    - a row of 2–4 bathing huts by the verge, doors to the sea;
+    - a sandcastle with shells and a starfish;
+    - a rowboat pulled up near the water, with driftwood.
+  - A lifeguard tower stands every 220 units of shore, with at least six other spots between two towers. Lone palms fill in between.
+  - A vignette is placed whole or not at all.
+  - Everything keeps clear of the water's edge, the ring's stalls and shows, the windmill, the paddocks, the harbour pier and every other prop.
+- **Data:** huts, parasols, loungers, sandcastle flags and boats take the signature tone (`districtSignature`) of the nearest top-level folder. That is the same tone its houses carry, so the beach shows which part of the repository it fronts.
+- **Collision (`beachFootprints`):** palm and banana stems, the parasol's pole, huts, the tower, boats, loungers and sandcastles are solid. Leaves and parasol canopies are walk-under, and shells are walked over.
+- **Coconuts (`fruit.ts`):**
+  - A new fruit kind, `coconut`: five per palm, ringed under the crown (`PALM_TOP`), green to brown. They regrow after 180 s.
+  - They hang far above `PICK_TOP`, so they are the one exception to it: under a palm the prompt reads "Shake down a coconut", and the coconut drops into the courier's hand.
+- **Models (`nature.py`, 8 new GLBs):**
+
+  | Model | Triangles |
+  |---|---|
+  | `tree-coconut` (built at real size like the other fruit trees) | 2,796 |
+  | `beach-umbrella` | 308 |
+  | `beach-lounger` | 836 |
+  | `beach-hut` | 952 |
+  | `sandcastle` | 1,116 |
+  | `lifeguard-tower` | 1,152 |
+  | `rowboat` (one lofted hull) | 396 |
+  | `beach-bits` | 416 |
+
+## D-121: Working shops: customers who buy, and a menu for the courier
+- **Why:** the user wanted every shop and stall to work like a real one: customers come, buy and go, and the courier can walk up, see a menu and take an item. Until now each stall had a frozen "waiting shopper", and errand walkers paused at a counter and walked back empty-handed.
+- **Shops (`shops.ts`):** one list of every shop: each market square's stalls, plus the street kiosks, ice-cream carts and flower barrows. Shows (puppets, music, juggler) have an audience, not customers, so they are not shops. Each shop has a front, where people are served (`shopFront`), and `shopAt` only serves from in front of the counter, never from behind it.
+- **Goods (`goods.ts`):** a shop's trade says how its goods are carried away:
+
+  | Shop or trade | Carried as |
+  |---|---|
+  | fruit, remedies, cloth | a paper bag |
+  | bakery | a loaf |
+  | books | a book |
+  | pottery | a jug |
+  | flowers, flower barrow | a bouquet |
+  | ice-cream cart | a cone |
+
+  Everything except the loaf takes the shop's own colour, so a bag shows where it came from.
+- **Route ends (`life.ts` `RouteEnd`):** each end of a walker's route can now carry a purchase (`buys`), a heading (`face`), its own `dwell`, and `indoors`. `walkerLeg` says which end a walker stands at, or which end they are walking away from. `carriedBy` returns what they hold: the purchase from the end they last left. It is handed over only as they turn to go.
+- **Customers:**
+  - Every street stand has its own regular (`planRegulars`): someone from the nearest house not already a regular. Regulars come on top of the town's residents, and townspeople are streamed, so the per-frame cost does not grow.
+  - A regular walks from their door to the counter, stands 5–8 s facing it, then walks home carrying what they bought. They go indoors (not drawn) for 20–60 s, then come out for the next errand.
+  - Other shopping trips stand at the counter's second place, so two customers stand side by side.
+  - In the market squares, a stroller whose route ends at a counter buys there. Customers stand at one of three places along the counter.
+  - The frozen waiting shoppers on stalls and kiosks are gone, along with their footprints.
+- **Drawing (`herd.ts`, `goodsModels.ts`):** one instanced mesh per kind of goods, refilled each frame, holds what the townspeople near the courier carry, in front of the chest (`CARRY_AT`). A customer at the counter faces the shop, and a walker indoors is not drawn.
+- **The courier (`interactions.ts`, `ui/ShopMenu.tsx`, `walk/shopping.ts`):**
+  - Standing at a shop's front, the prompt reads "Shop at <folder>". A shop wins over a vehicle parked beside it.
+  - F opens the menu: the shop's awning stripes, the seller's greeting, and the shelf.
+  - The menu is the shop's folder read as stock (`shopMenu.ts`): one item per file, biggest first, at most 8. Each item is named by a seeded pick from what the trade sells ("Sourdough loaf", "Mint chip", "Atlas"), with the file it comes from and its size as its weight. The file name opens the file as a book.
+  - "Take" (or keys 1–8) puts the item in the courier's bag. The courier then holds the latest item in the right hand, attached to the forearm bone. Esc or F closes the menu.
+  - While the menu is open it has the keyboard, and the courier stands still. Esc is stopped in the capture phase, so it does not also open the pause menu.
+
+## D-122: Coins, and money that goes round
+- **Why:** the user wanted a proper currency. The courier earns coins by calling at houses and by selling the fruit they pick, and spends them at the shops: items go into a cart and are paid for at the counter.
+- **Circulation (`economy.ts`, pure):**
+  - **Houses pay the courier.** A delivered parcel pays `parcelFee` (12 + twice the house's tip). A call at any other door earns a tip (`houseTip`, 1–8 coins, growing with the file's size), at most once every 4 minutes per house.
+  - **The courier pays the shops.** What goes in a shop's cart is paid for into that shop's till.
+  - **Shops buy the courier's fruit.** A fruit stall or greengrocer pays the full price; any other shop pays half, at least 1 coin. A shop can only pay out what is in its till.
+  - **Townsfolk fill the tills.** D-121's customers add one sale every 12 s, up to three times the till's starting float.
+- **Prices come from the repository.**
+  - An item costs `itemPrice` of the size of the file it is made from: 1–25 coins. Ice cream costs 0.6× and flower-barrow bouquets 0.8×.
+  - A shop's till starts with a float of 20 plus half the value of its shelf.
+  - Fruit prices:
+
+    | Fruit | Price |
+    |---|---|
+    | apple, pear | 2 |
+    | orange | 3 |
+    | mango | 4 |
+    | bunch of bananas | 6 |
+    | coconut | 7 |
+- **Parcels (`walk/wallet.ts` `nextParcels`):** when the basket is empty, three more parcels are loaded for houses further along a seeded tour of the town, so delivering is a steady job.
+- **The wallet (`walk/wallet.ts`):** coins and picked fruit, starting at 10 coins. It is saved in the browser per repository (`repofable:wallet:<repo>`), so a town's savings are still there next visit. Each change is noted for the HUD.
+- **The shop counter (`ui/ShopMenu.tsx`):**
+  - **Buy tab:** each item shows its price. Add (or keys 1–8) puts it in the cart, with − to take one out. The cart shows the item count and total. Pay (or Enter) is disabled, with "N short", until the courier can afford it.
+  - **Sell fruit tab:** each fruit in the basket shows this shop's offer, with Sell 1 and Sell all. When the till runs dry the seller says so.
+  - The courier's coins and the shop's till are shown at the top. Tab switches between the tabs.
+- **HUD (`ui/hud/CoinHud.tsx`):** under the location chip: coins, the fruit in the basket, and earnings and payments as they happen ("+24 Parcel delivered to blog.rst", "−19 Paid examples"), in green or red.
+- **Sound:** `playCoin`, two bright pings, or three for a big sum.

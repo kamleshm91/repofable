@@ -44,7 +44,6 @@ export interface Vendor {
   /** Colour of the awning, umbrella or cart body. */
   color: string;
   seller: { shirt: string; hat: string; hair: string };
-  shopper: { shirt: string; hat: string; hair: string } | null;
   /** A show's audience, standing in an arc in front of it (empty for a stall). */
   crowd: Array<{ shirt: string; hat: string; hair: string }>;
 }
@@ -256,7 +255,6 @@ function ringVendors(layout: LayoutModel, budget: number, props: (x: number, z: 
         rotationY: Math.atan2(-nx, -nz),
         color: COLORS[(h >>> 2) % COLORS.length],
         seller: kind === "icecream" ? { shirt: "#FFFFFF", hat: "#FFFFFF", hair: HAIR[h % HAIR.length] } : looks(h, 4),
-        shopper: !isShow(kind) && (h >>> 20) % 3 === 0 ? looks(h, 11) : null,
         crowd: isShow(kind) ? Array.from({ length: 2 + ((h >>> 9) % 2) }, (_, i) => looks(hash32(`${h}:${i}`), 2)) : [],
       });
       break;
@@ -385,7 +383,6 @@ function place(
         rotationY,
         color: COLORS[(h >>> 2) % COLORS.length],
         seller: kind === "icecream" ? { shirt: "#FFFFFF", hat: "#FFFFFF", hair: HAIR[h % HAIR.length] } : look(4),
-        shopper: (h >>> 20) % 3 === 0 ? look(11) : null,
         crowd: [],
       };
     }
@@ -393,22 +390,11 @@ function place(
   return null;
 }
 
-/** Where a vendor's waiting shopper stands: beside the stand, on the street side, so the footpath stays open. */
-export function shopperSpot(v: Vendor): { x: number; z: number } {
-  const size = VENDOR_SIZE[v.kind];
-  const lx = size.w / 2 + 0.9;
-  const lz = size.d / 2 - 0.2;
-  const c = Math.cos(v.rotationY);
-  const s = Math.sin(v.rotationY);
-  return { x: v.x + lx * c + lz * s, z: v.z - lx * s + lz * c };
-}
-
-/** What a vendor blocks: the stand itself, and its shopper. */
+/** What a vendor blocks: the stand itself, and a show's audience (customers come and go, D-121). */
 export function vendorFootprints(vendors: readonly Vendor[]): Array<{ x: number; z: number; hw: number; hd: number; rotationY: number; kind: "tree" }> {
   return vendors.flatMap((v) => {
     const size = VENDOR_SIZE[v.kind];
     const fp = [{ x: v.x, z: v.z, hw: size.w / 2, hd: size.d / 2, rotationY: v.rotationY, kind: "tree" as const }];
-    if (v.shopper) fp.push({ ...shopperSpot(v), hw: 0.45, hd: 0.45, rotationY: v.rotationY, kind: "tree" as const });
     for (const p of crowdSpots(v)) fp.push({ ...p, hw: 0.4, hd: 0.4, rotationY: v.rotationY, kind: "tree" as const });
     return fp;
   });

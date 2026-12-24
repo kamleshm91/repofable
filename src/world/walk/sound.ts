@@ -161,3 +161,22 @@ export function playPluck(): void {
   src.start(now + 0.05);
   src.stop(now + 0.5);
 }
+
+/** Coins changing hands (D-122): two bright metallic pings, a third higher for a big sum. */
+export function playCoin(big = false): void {
+  if (!sound.enabled || !ctx) return;
+  const now = ctx.currentTime;
+  (big ? [1568, 2093, 2637] : [1568, 2093]).forEach((hz, i) => {
+    const t = now + i * 0.07;
+    const o = ctx!.createOscillator();
+    o.type = "triangle";
+    o.frequency.value = hz;
+    const g = ctx!.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.08, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    o.connect(g).connect(ctx!.destination);
+    o.start(t);
+    o.stop(t + 0.27);
+  });
+}

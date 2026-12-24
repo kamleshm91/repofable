@@ -14,7 +14,7 @@ import { placeName } from "./addresses";
  *
  *   verge      a strip of lawn inside the footpath; trees and flower beds where a corner or a bowed side leaves room
  *   edge       stalls with their backs to the kerb, facing in, in rows that follow the edge between the ways in; none on a tight corner
- *   aisle      a clear walking loop in front of the counters (shoppers stand at the counters, townspeople stroll round)
+ *   aisle      a clear walking loop in front of the counters (customers come to the counters to buy, D-121; townspeople stroll round)
  *   centre     open paving: a pale path from each way in to a round of pale stone with the fountain, benches and planters on it;
  *              between the paths, raised beds where there is room: a sculpture of the repository, trees with a bench, flower beds
  *
@@ -40,8 +40,6 @@ export interface MarketStall {
   fill: number;
   /** Look of the seller behind the counter. */
   seller: { shirt: string; hat: string; hair: string };
-  /** A shopper waiting at the counter (some stalls), with their look. */
-  shopper: { shirt: string; hat: string; hair: string } | null;
 }
 
 export interface MarketGate {
@@ -341,7 +339,6 @@ function buildMarket(layout: LayoutModel, square: Landmark): MarketPlan | null {
       awning: AWNINGS[k % AWNINGS.length],
       fill: files >= 40 ? 3 : files >= 10 ? 2 : 1,
       seller: { shirt: SHIRTS[h % SHIRTS.length], hat: HATS[(h >>> 4) % HATS.length], hair: HAIR[(h >>> 8) % HAIR.length] },
-      shopper: (h >>> 12) % 3 === 0 ? null : { shirt: SHIRTS[(h >>> 14) % SHIRTS.length], hat: HATS[(h >>> 18) % HATS.length], hair: HAIR[(h >>> 22) % HAIR.length] },
     };
   });
 
@@ -355,25 +352,8 @@ function buildMarket(layout: LayoutModel, square: Landmark): MarketPlan | null {
 
   // The open middle: everything inside the aisle.
   const inner = plazaOutline(shape, hasStalls ? BACK_GAP + STALL.d + AISLE : 2.5);
-  // The strolling loop keeps clear of the shoppers at the counters (they stand 1.7 out from a stall's front).
+  // The strolling loop keeps clear of the customers at the counters (they stand 1.6 out from a stall's front, D-121).
   const aisle = plazaOutline(shape, hasStalls ? BACK_GAP + STALL.d + 2.5 : 1.5).filter((_, i) => i % 4 === 0);
-  // A shopper waits at the counter only where that leaves the loop clear: on a tight curve the counter turns in towards the loop.
-  for (const st of stalls) {
-    if (!st.shopper) continue;
-    const sx = st.x + Math.sin(st.rotationY) * (STALL.d / 2 + 1.25);
-    const sz = st.z + Math.cos(st.rotationY) * (STALL.d / 2 + 1.25);
-    const c = Math.cos(st.rotationY);
-    const sn = Math.sin(st.rotationY);
-    const blocks = aisle.some((a, k) => {
-      const b = aisle[(k + 1) % aisle.length];
-      return [0, 0.25, 0.5, 0.75].some((t) => {
-        const dx = a.x + (b.x - a.x) * t - sx;
-        const dz = a.z + (b.z - a.z) * t - sz;
-        return Math.abs(dx * c - dz * sn) < 1.0 + 0.8 && Math.abs(dx * sn + dz * c) < 0.45 + 0.8;
-      });
-    });
-    if (blocks) st.shopper = null;
-  }
   const innerReach = Math.min(...Array.from({ length: 16 }, (_, i) => rayToLoop(inner, cx, cz, Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8))));
   const benches: MarketPlan["benches"] = [];
   const lamps: MarketPlan["lamps"] = [];
@@ -560,9 +540,5 @@ export function marketFootprints(plan: MarketPlan | null): Array<{ x: number; z:
     ...plan.sculptures.map((m) => ({ x: m.x, z: m.z, hw: 2.3 * 0.85, hd: 2.3 * 0.85, rotationY: m.rotationY, kind: "tree" as const })),
     ...plan.islands.filter((i) => i.kind === "tree").map((i) => ({ x: i.x, z: i.z, hw: 0.6, hd: 0.6, rotationY: 0, kind: "tree" as const })),
     ...plan.verge.filter((v) => v.kind === "tree").map((v) => ({ x: v.x, z: v.z, hw: 0.6, hd: 0.6, rotationY: 0, kind: "tree" as const })),
-    // A shopper waits at the counter, in front of the stall.
-    ...plan.stalls
-      .filter((s) => s.shopper)
-      .map((s) => ({ x: s.x + Math.sin(s.rotationY) * (STALL.d / 2 + 1.25), z: s.z + Math.cos(s.rotationY) * (STALL.d / 2 + 1.25), hw: 1.0, hd: 0.45, rotationY: s.rotationY, kind: "tree" as const })),
   ];
 }

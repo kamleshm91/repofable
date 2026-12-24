@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useWorldStore } from "@/store/world";
 import { breadcrumb, districtChain } from "@/world/navigation";
 import { walkState } from "@/world/walk/state";
+import { CoinHud } from "./CoinHud";
 
 /*
  * The default screen (D-059): a location chip top-left, the minimap top-right (its own component, which also shows the way to a map marker,
@@ -90,6 +91,7 @@ export function GameHud({ walk }: { walk: boolean }) {
   return (
     <div data-testid="hud" className={`transition-opacity duration-700 ${idle ? "opacity-40" : "opacity-100"}`}>
       <LocationChip walk={walk} />
+      {walk && <CoinHud top={HUD_MARGIN + 44} left={HUD_MARGIN} />}
       <ControlHint walk={walk} />
     </div>
   );

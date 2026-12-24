@@ -9,10 +9,14 @@ import { fleetHandle } from "./vehicles/Fleet";
 import { PLAYER_SCALE, walkState } from "./state";
 import { feedLabel, feeding, startFeed, type Food } from "./feeding";
 import { herdHandle } from "./herd";
-import { playMunch, playPluck, playPour } from "./sound";
+import { playCoin, playMunch, playPluck, playPour } from "./sound";
+import { callAt } from "../economy";
+import { nextParcels, purse, told, wallet } from "./wallet";
 import { nearestBed, startWatering, watering, type FlowerBed } from "./watering";
 import type { Stage } from "./walkInterior";
 import { FRUIT_NAME, nearestFruit, orchard, pickFruit, type Fruit } from "../fruit";
+import { shopAt, type Shop } from "../shops";
+import { SHOP_REACH_FACTOR, shopping } from "./shopping";
 
 /** Module state shared by the player, the buildings and the interior: plain data, written outside React's render. */
 export const world = {
@@ -57,7 +61,10 @@ export const WATER_REACH = 1.6 * PLAYER_SCALE;
 export const PICK_REACH = 1.5 * PLAYER_SCALE;
 export const PICK_TOP = 1.75 * PLAYER_SCALE;
 
-export type Target = { kind: "pick"; fruit: Fruit; label: string } | { kind: "water"; bed: FlowerBed; label: string } | { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
+/** How close to a shop's front (its counter) the courier must stand to be served (D-121). */
+export const SHOP_REACH = SHOP_REACH_FACTOR * PLAYER_SCALE;
+
+export type Target = { kind: "shop"; shop: Shop; label: string } | { kind: "pick"; fruit: Fruit; label: string } | { kind: "water"; bed: FlowerBed; label: string } | { kind: "mount"; label: string; pick: MountPick } | { kind: "dismount"; label: string } | { kind: "sit"; seat: Seat; label: string } | { kind: "stand"; label: string } | { kind: "door"; fileId: string; label: string } | { kind: "book"; roomId: string; fileId: string; label: string } | { kind: "exit"; label: string } | { kind: "feed"; id: string; food: Food; x: number; z: number; size: number; label: string };
 
 const KIND_NAME: Record<string, string> = { "market-trike": "market trike", "donkey-cart": "donkey cart", "horse-wagon": "horse wagon", stagecoach: "stagecoach", handcart: "handcart", bicycle: "bicycle", scooter: "scooter" };
 
@@ -106,6 +113,10 @@ export function nearestTarget(): Target | null {
       best = { kind: "door", fileId: d.fileId, label: doorLabel(world.names.get(d.fileId) ?? "building", world.addresses.get(d.fileId)) };
     }
   }
+  // A shop's counter (D-121): standing in front of a stall, kiosk or cart, the courier is there to be served, even with a scooter parked
+  // beside it.
+  const shop = st.inside ? null : shopAt(shopping.shops, x, z, Math.min(bd, SHOP_REACH));
+  if (shop) return { kind: "shop", shop, label: `Shop at ${shop.label}` };
   // Any vehicle in reach can be ridden: the courier's own, ones left standing earlier, and traffic or parked set dressing on the street.
   if (!useWorldStore.getState().walk.inside) {
     const pick = nearestMount(x, z);
@@ -119,7 +130,7 @@ export function nearestTarget(): Target | null {
   if (bench) return { kind: "sit", seat: bench, label: "Sit on the bench" };
   // Ripe fruit within arm's reach (D-118): nearer than a bed to water, as the courier stands right under the tree to pick it.
   const fruit = st.inside ? null : nearestFruit(orchard.index, x, z, Math.min(bd, PICK_REACH), PICK_TOP, orchard.now);
-  if (fruit) return { kind: "pick", fruit, label: `Pick ${FRUIT_NAME[fruit.kind]}` };
+  if (fruit) return { kind: "pick", fruit, label: fruit.kind === "coconut" ? `Shake down ${FRUIT_NAME.coconut}` : `Pick ${FRUIT_NAME[fruit.kind]}` };
   const bed = st.inside ? null : nearestBed(watering.index, x, z, Math.min(bd, WATER_REACH), watering.now);
   if (bed) return { kind: "water", bed, label: "Water the flowers" };
   const seat = nearestSeat(world.seats, x, z, Math.min(bd, SIT_REACH));
@@ -144,7 +155,20 @@ export function interact() {
   else if (t.kind === "sit") sitOn(t.seat);
   else if (t.kind === "stand") standUp();
   else if (t.kind === "door") {
+    // A call at the house (D-122): a parcel for it is paid for; otherwise the residents tip, now and then.
+    const name = world.names.get(t.fileId) ?? "the house";
+    const paid = callAt(wallet(), t.fileId, purse.bytes.get(t.fileId) ?? 0, orchard.now, ride.parcels.includes(t.fileId));
+    if (paid) {
+      told(paid.coins, paid.why === "parcel" ? `Parcel delivered to ${name}` : `Tip from ${name}`);
+      playCoin(paid.why === "parcel");
+    }
     deliver(t.fileId);
+    // The basket empty: the next round of parcels, further across town.
+    if (paid?.why === "parcel" && ride.parcels.length === 0) {
+      ride.parcels = nextParcels();
+      ride.parcelVersion++;
+      if (ride.parcels.length) told(0, `New parcels for ${ride.parcels.map((f) => world.names.get(f) ?? f).join(", ")}`);
+    }
     s.setWalk({ entering: t.fileId, prompt: "Opening…" });
   }
   else if (t.kind === "book") s.focusOn({ kind: "room", id: t.roomId, fileId: t.fileId });
@@ -156,9 +180,20 @@ export function interact() {
       playMunch();
     }
   }
+  else if (t.kind === "shop") {
+    // Opens the menu (ShopMenu); the courier turns to the counter and stops.
+    walkState.facing = Math.atan2(t.shop.x - walkState.x, t.shop.z - walkState.z);
+    walkState.vx = walkState.vz = 0;
+    useWorldStore.getState().setWalk({ shop: t.shop.id });
+    playPluck();
+  }
   else if (t.kind === "pick") {
     const { x, z } = walkState;
     if (pickFruit(t.fruit, orchard.now)) {
+      // Into the courier's basket, to eat or to sell (D-122).
+      const w = wallet();
+      w.fruit[t.fruit.kind] = (w.fruit[t.fruit.kind] ?? 0) + 1;
+      told(0, "");
       walkState.facing = Math.atan2(t.fruit.x - x, t.fruit.z - z);
       walkState.vx = walkState.vz = 0;
       playPluck();

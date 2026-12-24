@@ -24,6 +24,7 @@ import { SceneBoundary } from "./SceneBoundary";
 import { Tooltip } from "./Tooltip";
 import { MapOverlay } from "./MapOverlay";
 import { Minimap } from "./Minimap";
+import { ShopMenu } from "./ShopMenu";
 import { WalkOverlay } from "./WalkOverlay";
 import { CoastTownLoader, TownLoader, VillageLoader, WalkLoader } from "./TownLoader";
 
@@ -262,6 +263,7 @@ export function Explorer() {
           <Minimap layout={state.layout} />
           <MapOverlay layout={state.layout} />
           <WalkOverlay />
+          <ShopMenu repo={state.repo} />
         </>
       )}
       {state.layout.lots.length === 0 && (

@@ -16,6 +16,8 @@ export interface Stroll {
   path: Point[];
   seats: [SeatSpot | null, SeatSpot | null];
   dwell: number;
+  /** The stall (index into the square's stalls) whose counter is at each end, where the stroller buys something (D-121), or null. */
+  stalls: [number | null, number | null];
 }
 
 /** Two seats on every bench: either side of its middle, a quarter of its width out. The courier sits in the middle (bench.ts). */
@@ -121,7 +123,15 @@ export function planStrolls(m: MarketPlan, count: number, key: string, scale = P
   // The ring walkers take round the fountain: between its basin and the fronts of the benches, which face the water, so a sitter steps
   // off the ring straight onto a seat.
   const ringR = m.fountainR + 1.3;
-  const counters = m.stalls.map((st) => ({ x: st.x + Math.sin(st.rotationY) * (3.4 / 2 + 1.6), z: st.z + Math.cos(st.rotationY) * (3.4 / 2 + 1.6) }));
+  // A customer stands in front of a counter, at one of three places along it, so two at the same stall stand side by side (D-121).
+  const counterAt = (k: number, slot: number) => {
+    const st = m.stalls[k];
+    const lx = (slot - 1) * 1.3;
+    const lz = 3.4 / 2 + 1.6;
+    const c = Math.cos(st.rotationY);
+    const sn = Math.sin(st.rotationY);
+    return { x: st.x + lx * c + lz * sn, z: st.z - lx * sn + lz * c };
+  };
   const spots = m.benches.length && m.rosette > m.fountainR + 2.5 ? benchSpots(m, scale) : [];
   const free = [...spots];
   const out: Stroll[] = [];
@@ -139,9 +149,15 @@ export function planStrolls(m: MarketPlan, count: number, key: string, scale = P
     const sits = free.length >= 2 && i % 2 === 0;
     const startSeat = sits ? free.splice(Math.floor(rng() * free.length), 1)[0] : null;
     const endSeat = sits ? free.splice(Math.floor(rng() * free.length), 1)[0] : null;
-    const counter = () => (counters.length ? counters[Math.floor(rng() * counters.length)] : aisle[Math.floor(rng() * aisle.length)]);
-    const start = startSeat ?? counter();
-    const end = endSeat ?? counter();
+    const stallAt: [number | null, number | null] = [null, null];
+    const counter = (e: 0 | 1) => {
+      if (!m.stalls.length) return aisle[Math.floor(rng() * aisle.length)];
+      const k = Math.floor(rng() * m.stalls.length);
+      stallAt[e] = k;
+      return counterAt(k, (i + e) % 3);
+    };
+    const start = startSeat ?? counter(0);
+    const end = endSeat ?? counter(1);
     const legs: Point[] = [];
     const toRing = (from: Point, a0: number): number => {
       // Along the aisle to the spoke nearest the way it is heading, in along it, to the ring.
@@ -191,7 +207,7 @@ export function planStrolls(m: MarketPlan, count: number, key: string, scale = P
       legs.push(...outLegs.slice(1), end);
     }
     const route = dedupe(smooth(meander(resample(dedupe(legs, 0.4), 0.8), 0.35, rng() * TAU), 3));
-    out.push({ path: route, seats: [startSeat, endSeat], dwell: startSeat ? 14 + rng() * 16 : 3 + rng() * 5 });
+    out.push({ path: route, seats: [startSeat, endSeat], dwell: startSeat ? 14 + rng() * 16 : 3 + rng() * 5, stalls: stallAt });
   }
   return out;
 }

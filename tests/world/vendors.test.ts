@@ -70,7 +70,7 @@ describe("street vendors", () => {
         for (const o of vendors) if (o !== v && Math.hypot(o.x - v.x, o.z - v.z) < VENDOR_GAP) bad++;
       }
       expect(bad).toBe(0);
-      expect(vendorFootprints(everyone).length).toBe(everyone.length + everyone.filter((v) => v.shopper).length + everyone.reduce((n, v) => n + v.crowd.length, 0));
+      expect(vendorFootprints(everyone).length).toBe(everyone.length + everyone.reduce((n, v) => n + v.crowd.length, 0));
     });
 
     it(`${name}: stalls and shows all round the ring road, outside it, facing it, on land, each with its colony's name`, () => {

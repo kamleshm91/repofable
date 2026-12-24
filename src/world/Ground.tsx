@@ -8,6 +8,7 @@ import type { LayoutModel } from "@/types";
 import { BEACH_COLOR, GROUND_COLOR, PLAZA_COLOR, districtColor, mixHex } from "./districtColors";
 import { plazaRadius } from "./decor";
 import { planIsland, type IslandPlan } from "./island";
+import { beachInner } from "./beach";
 import { PALETTE } from "./palette";
 import { toonGradient } from "./materials";
 import { paintGround } from "./groundPaint";
@@ -64,8 +65,6 @@ const ISLAND_BODY = 3;
 const RIM = 1; // rounded bevel around the top edge, drawn in sand like a beach
 const WATER_Y = -1.4;
 const SHORE_WIDTH = 6;
-/** The sandy beach along the shore (D-118), inside the island's edge: the strip beyond the ring road's verge where the bananas grow. */
-export const BEACH_BAND = 4.5;
 
 function roundedRect(width: number, depth: number, radius: number): Shape {
   const hw = width / 2;
@@ -85,30 +84,33 @@ function roundedRect(width: number, depth: number, radius: number): Shape {
 }
 
 /**
- * The beach (D-118): a flat strip of sand just inside the island's edge, BEACH_BAND wide. Built as one strip of quads between the edge's
- * rounded rectangle and an inset copy whose corner arcs share its centres, so it is exact at any island size (a shape with a hole
- * triangulated badly on the largest islands).
+ * The beach (D-118, widened in D-120): sand from the ring road's grass verge (beachInner) out to the island's edge. Built as one strip of
+ * quads between two rounded rectangles sampled at the same corner angles, so it is exact at any island size even though the two
+ * outlines have different corner centres (a shape with a hole triangulated badly on the largest islands).
  */
-function beachGeometry(plan: IslandPlan): BufferGeometry {
+function beachGeometry(plan: IslandPlan, bounds: LayoutModel["bounds"]): BufferGeometry {
   const hw = plan.width / 2 - RIM;
   const hd = plan.depth / 2 - RIM;
-  const r = Math.max(BEACH_BAND + 0.5, Math.min(plan.radius - RIM, hw, hd));
+  const r = Math.min(plan.radius - RIM, hw, hd);
+  const inner = beachInner(bounds);
   const pos: number[] = [];
-  const corners = [
-    { cx: hw - r, cz: hd - r, a0: 0 },
-    { cx: -(hw - r), cz: hd - r, a0: Math.PI / 2 },
-    { cx: -(hw - r), cz: -(hd - r), a0: Math.PI },
-    { cx: hw - r, cz: -(hd - r), a0: Math.PI * 1.5 },
-  ];
   const ring: Array<{ ox: number; oz: number; ix: number; iz: number }> = [];
   const SEG = 16;
-  for (const c of corners)
+  for (let c = 0; c < 4; c++) {
+    const sx = c === 0 || c === 3 ? 1 : -1;
+    const sz = c < 2 ? 1 : -1;
     for (let k = 0; k <= SEG; k++) {
-      const a = c.a0 + (k / SEG) * (Math.PI / 2);
+      const a = (c * Math.PI) / 2 + (k / SEG) * (Math.PI / 2);
       const dx = Math.cos(a);
       const dz = Math.sin(a);
-      ring.push({ ox: c.cx + dx * r, oz: c.cz + dz * r, ix: c.cx + dx * (r - BEACH_BAND), iz: c.cz + dz * (r - BEACH_BAND) });
+      ring.push({
+        ox: sx * (hw - r) + dx * r,
+        oz: sz * (hd - r) + dz * r,
+        ix: sx * (inner.hw - inner.r) + dx * inner.r,
+        iz: sz * (inner.hd - inner.r) + dz * inner.r,
+      });
     }
+  }
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i];
     const b = ring[(i + 1) % ring.length];
@@ -141,7 +143,7 @@ function islandGeometry(plan: IslandPlan): BufferGeometry {
 export function GroundPlane({ bounds, maxDistance }: { bounds: LayoutModel["bounds"]; maxDistance: number }) {
   const plan = useMemo(() => planIsland(bounds, maxDistance), [bounds, maxDistance]);
   const island = useMemo(() => islandGeometry(plan), [plan]);
-  const beach = useMemo(() => beachGeometry(plan), [plan]);
+  const beach = useMemo(() => beachGeometry(plan, bounds), [plan, bounds]);
   const shore = useMemo(() => {
     const g = new ShapeGeometry(roundedRect(plan.width + 2 * SHORE_WIDTH, plan.depth + 2 * SHORE_WIDTH, plan.radius + SHORE_WIDTH), 16);
     g.rotateX(-Math.PI / 2);

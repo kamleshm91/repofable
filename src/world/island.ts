@@ -22,6 +22,9 @@ export interface IslandPlan {
   waterHalf: number;
 }
 
+/** Extra ground between the ring road and the water, so even a small town has a beach worth walking on (D-120). */
+export const BEACH_ROOM = 10;
+
 /**
  * A finite island with rounded corners around the town. The margin is sized so every corner of the town's
  * rectangle stays on land: a corner point sits at distance (radius - margin) * sqrt(2) from the arc's centre,
@@ -29,8 +32,8 @@ export interface IslandPlan {
  */
 export function planIsland(bounds: { width: number; depth: number }, maxDistance: number): IslandPlan {
   const radius = clamp(Math.min(bounds.width, bounds.depth) * 0.2, 10, 160);
-  // Room for the ring road (D-084) and a beach beyond it, also at the rounded corners.
-  const margin = Math.max(radius * 0.3 + 17, 26);
+  // Room for the ring road (D-084) and a beach beyond it, also at the rounded corners; BEACH_ROOM more for a proper beach (D-120).
+  const margin = Math.max(radius * 0.3 + 17, 26) + BEACH_ROOM;
   return {
     width: bounds.width + 2 * margin,
     depth: bounds.depth + 2 * margin,

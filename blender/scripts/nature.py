@@ -127,6 +127,282 @@ def banana(name, seed):
     return real_size(b)
 
 
+# ---- the beach (D-120) -------------------------------------------------------------------------
+PALM_BARK = rgb("#9A7A52")
+PALM_RING = rgb("#7E5F3C")
+PALM_LEAF = rgb("#5CB83F")
+PALM_LEAF_HI = rgb("#86CC55")
+SAND = rgb("#E6CC8E")
+SAND_DARK = rgb("#D2B474")
+WHITE = grey(0.96)
+# Where the crown of the coconut palm sits (kit units, before REAL_SIZE): the app hangs its coconuts round it (src/world/fruit.ts).
+PALM_TOP = (0.55, 0.0, 3.05)
+
+
+def blade(bm, base, tip, width):
+    """A leaflet: a flat pointed blade, faces both ways (it is seen from above and below)."""
+    dx, dy = tip[0] - base[0], tip[1] - base[1]
+    d = math.hypot(dx, dy) or 1.0
+    ox, oy = -dy / d * width / 2, dx / d * width / 2
+    a = bm.verts.new((base[0] + ox, base[1] + oy, base[2]))
+    c = bm.verts.new((base[0] - ox, base[1] - oy, base[2]))
+    m = bm.verts.new(((base[0] + tip[0]) / 2 + ox * 0.8, (base[1] + tip[1]) / 2 + oy * 0.8, (base[2] + tip[2]) / 2))
+    n = bm.verts.new(((base[0] + tip[0]) / 2 - ox * 0.8, (base[1] + tip[1]) / 2 - oy * 0.8, (base[2] + tip[2]) / 2))
+    t = bm.verts.new(tip)
+    for f in ((a, m, n, c), (m, t, n)):
+        bm.faces.new(f)
+    a2, c2, m2, n2, t2 = (bm.verts.new(v.co) for v in (a, c, m, n, t))
+    for f in ((c2, n2, m2, a2), (n2, t2, m2)):
+        bm.faces.new(f)
+
+
+def palm_frond(b, top, a, length, droop, rng):
+    """A feather frond: a midrib arching out and down from the crown, leaflet pairs along it, shorter towards the tip."""
+    n = 6
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        r = length * t
+        pts.append((top[0] + math.cos(a) * r, top[1] + math.sin(a) * r, top[2] + 0.28 * math.sin(t * math.pi * 0.8) - droop * t * t))
+    side = (-math.sin(a), math.cos(a), 0.0)
+    for k in range(n):
+        p0, p1 = pts[k], pts[k + 1]
+        b.add(SLOT_FIXED, PALM_RING, lambda bm, p0=p0, p1=p1: geo.beam(bm, p0, p1, 0.025, 0.02, (0, 0, 1)))
+        for u in (0.3, 0.8):
+            mid = (p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u, p0[2] + (p1[2] - p0[2]) * u)
+            leaf = 0.46 * (1 - (k / n) * 0.6)
+            for s in (-1, 1):
+                tip = (mid[0] + side[0] * s * leaf + (p1[0] - p0[0]) * 0.9, mid[1] + side[1] * s * leaf + (p1[1] - p0[1]) * 0.9, mid[2] - 0.07 - 0.03 * rng.random())
+                col = PALM_LEAF if (k + (s > 0)) % 2 else PALM_LEAF_HI
+                b.add(SLOT_FIXED, col, lambda bm, mid=mid, tip=tip: blade(bm, mid, tip, 0.12), closed=False)
+
+
+def coconut_palm(name, seed):
+    """A coconut palm (D-120): a slim trunk curving up and out, ringed with leaf scars, a crown of nine feather fronds. The coconuts
+    are the app's (they can be picked), hung round PALM_TOP. Built at real size like the other fruit trees."""
+    b = Builder(name, seed)
+    rng = random.Random(seed)
+    n = 12
+    prev = (0.0, 0.0, 0.0)
+    for k in range(1, n + 1):
+        t = k / n
+        p = (PALM_TOP[0] * t * t, 0.0, PALM_TOP[2] * t - 0.08)
+        r0 = 0.11 - 0.035 * (k - 1) / n
+        cyl(b, SLOT_FIXED, PALM_BARK if k % 2 else PALM_RING, prev, p, r0 + 0.012, r0, 8)
+        prev = p
+    cyl(b, SLOT_FIXED, PALM_RING, (0, 0, 0), (0, 0, 0.1), 0.17, 0.12, 8)
+    ball(b, SLOT_FIXED, PALM_RING, (PALM_TOP[0], 0, PALM_TOP[2] - 0.02), (0.11, 0.11, 0.1), 7, 5)
+    for i in range(9):
+        a = 2 * math.pi * i / 9 + rng.random() * 0.25
+        palm_frond(b, PALM_TOP, a, 1.05 + 0.25 * rng.random(), 0.5 + 0.25 * rng.random(), rng)
+    # Two young fronds standing up in the middle.
+    for a in (0.6, 3.6):
+        palm_frond(b, (PALM_TOP[0], 0, PALM_TOP[2] + 0.05), a, 0.55, 0.1, rng)
+    SOCK(b, "socket_base", (0, 0, 0))
+    return real_size(b)
+
+
+def wedge_panels(b, c, r, h, n, colors, z0):
+    """A parasol canopy: n triangular panels from the tip down to the rim, alternating colours (slots or fixed)."""
+    for i in range(n):
+        a0 = 2 * math.pi * i / n
+        a1 = 2 * math.pi * (i + 1) / n
+        slot, col = colors[i % len(colors)]
+
+        def build(bm, a0=a0, a1=a1):
+            tip = bm.verts.new((c[0], c[1], z0 + h))
+            v0 = bm.verts.new((c[0] + math.cos(a0) * r, c[1] + math.sin(a0) * r, z0))
+            v1 = bm.verts.new((c[0] + math.cos(a1) * r, c[1] + math.sin(a1) * r, z0))
+            u0 = bm.verts.new((c[0] + math.cos(a0) * r, c[1] + math.sin(a0) * r, z0 - 0.025))
+            u1 = bm.verts.new((c[0] + math.cos(a1) * r, c[1] + math.sin(a1) * r, z0 - 0.025))
+            tip2 = bm.verts.new((c[0], c[1], z0 + h - 0.025))
+            bm.faces.new((tip, v0, v1))
+            bm.faces.new((tip2, u1, u0))
+            bm.faces.new((v0, u0, u1, v1))
+        b.add(slot, col, build, closed=False)
+
+
+def beach_umbrella(name, seed):
+    """A beach parasol with a towel spread in its shade (D-120): canopy panels in the accent tint and white, the towel in the wall tint
+    with white stripes, a pair of flip-flops."""
+    b = Builder(name, seed)
+    cyl(b, SLOT_FIXED, WHITE, (0, 0, -0.05), (0.04, 0, 1.5), 0.022, 0.018, 6)
+    wedge_panels(b, (0.04, 0, 0), 0.78, 0.28, 8, [(SLOT_ACCENT, grey(0.66)), (SLOT_FIXED, WHITE)], 1.28)
+    ball(b, SLOT_FIXED, WHITE, (0.04, 0, 1.58), 0.03, 6, 4)
+    box(b, SLOT_WALL, grey(0.8), (0.05, -0.15, 0.008), (0.5, 1.0, 0.016), bevel=0.004)
+    for y in (-0.5, 0.2):
+        box(b, SLOT_FIXED, WHITE, (0.05, y, 0.012), (0.5, 0.08, 0.017), bevel=0.003)
+    for x in (0.42, 0.5):
+        box(b, SLOT_FIXED, rgb("#3A7BD5"), (x, -0.62, 0.01), (0.07, 0.16, 0.02), bevel=0.008)
+    return b
+
+
+def beach_lounger(name, seed):
+    """A wooden sun lounger (D-120): a slatted frame, the back raised, a striped cushion in the wall tint."""
+    b = Builder(name, seed)
+    for sx in (-0.2, 0.2):
+        box(b, SLOT_FIXED, WOOD, (sx, 0.05, 0.2), (0.04, 0.8, 0.04), bevel=0.006)
+        for y in (-0.3, 0.38):
+            box(b, SLOT_FIXED, WOOD_DARK, (sx, y, 0.1), (0.04, 0.04, 0.2), bevel=0.005)
+    for k in range(7):
+        box(b, SLOT_FIXED, WOOD, (0, -0.3 + k * 0.1, 0.23), (0.44, 0.07, 0.02), bevel=0.004)
+    # The back rises from a hinge at the head end, leaning back 40 degrees from upright; the cushion lies on its front.
+    back = Matrix.Translation((0, -0.37, 0.4)) @ Matrix.Rotation(math.radians(40), 4, "X")
+    b.add(SLOT_FIXED, WOOD, lambda bm: geo.cube(bm, (0, 0, 0), (0.44, 0.04, 0.4)), matrix=back, bevel=0.006, seg=1, smooth=True)
+    for k in range(4):
+        col = (SLOT_WALL, grey(0.8)) if k % 2 == 0 else (SLOT_FIXED, WHITE)
+        b.add(col[0], col[1], lambda bm, k=k: geo.cube(bm, (0, -0.15 + k * 0.155, 0.26), (0.4, 0.155, 0.04)), bevel=0.012, seg=1, smooth=True)
+    cushion = Matrix.Translation((0, -0.35, 0.415)) @ Matrix.Rotation(math.radians(40), 4, "X")
+    b.add(SLOT_WALL, grey(0.8), lambda bm: geo.cube(bm, (0, 0, 0), (0.4, 0.035, 0.36)), matrix=cushion, bevel=0.012, seg=1, smooth=True)
+    return b
+
+
+def beach_hut(name, seed):
+    """A bathing hut (D-120): a little cabin of upright planks in the wall tint with white trim, a pitched roof in the roof tint, a white
+    door on a step, a round porthole window. Front is -Y (app +Z)."""
+    b = Builder(name, seed)
+    w, d, h = 1.0, 0.9, 1.25
+    box(b, SLOT_FIXED, WOOD_DARK, (0, 0, 0.06), (w + 0.1, d + 0.1, 0.12), bevel=0.01)
+    for k in range(9):
+        x = -w / 2 + (k + 0.5) * (w / 9)
+        box(b, SLOT_WALL, grey(0.9 if k % 2 else 0.8), (x, 0, 0.12 + h / 2), (w / 9 - 0.006, d, h), bevel=0.004)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(b, SLOT_FIXED, WHITE, (sx * w / 2, sy * d / 2, 0.12 + h / 2), (0.05, 0.05, h), bevel=0.006)
+    # Gable roof.
+    rise = 0.38
+    for s in (-1, 1):
+        m = Matrix.Translation((s * w / 4, 0, 0.12 + h + rise / 2)) @ Matrix.Rotation(math.atan2(rise, w / 2) * s, 4, "Y")
+        b.add(SLOT_ROOF, grey(0.9), lambda bm: geo.cube(bm, (0, 0, 0), (math.hypot(w / 2, rise) + 0.1, d + 0.16, 0.05)), matrix=m, bevel=0.01, seg=1, smooth=True)
+    b.add(SLOT_WALL, grey(0.85), lambda bm: geo.prism(bm, [(-w / 2, 0.12 + h), (w / 2, 0.12 + h), (0, 0.12 + h + rise)], "y", -d / 2 + 0.01, d / 2 - 0.01))
+    box(b, SLOT_FIXED, WHITE, (0, -d / 2 - 0.01, 0.12 + h + 0.05), (w + 0.04, 0.03, 0.06), bevel=0.006)
+    box(b, SLOT_FIXED, WHITE, (0, -d / 2 - 0.015, 0.62), (0.42, 0.03, 0.9), bevel=0.008)
+    ball(b, SLOT_FIXED, GOLD, (0.14, -d / 2 - 0.04, 0.6), 0.025, 6, 4)
+    cyl(b, SLOT_FIXED, WHITE, (0, -d / 2 - 0.01, 1.2), (0, -d / 2 - 0.04, 1.2), 0.09, seg=10)
+    cyl(b, SLOT_FIXED, rgb("#2C4F6E"), (0, -d / 2 - 0.02, 1.2), (0, -d / 2 - 0.045, 1.2), 0.06, seg=10)
+    box(b, SLOT_FIXED, WOOD, (0, -d / 2 - 0.16, 0.05), (0.5, 0.24, 0.06), bevel=0.008)
+    return b
+
+
+def sandcastle(name, seed):
+    """A sandcastle (D-120): a keep and four corner towers with crenellations on a mound, a moat ring, a little flag in the accent tint,
+    a bucket in the roof tint and a spade beside it."""
+    b = Builder(name, seed)
+    cyl(b, SLOT_FIXED, SAND_DARK, (0, 0, -0.02), (0, 0, 0.03), 0.62, 0.58, 16)
+    cyl(b, SLOT_FIXED, SAND, (0, 0, 0), (0, 0, 0.12), 0.45, 0.4, 12)
+    box(b, SLOT_FIXED, SAND, (0, 0, 0.22), (0.34, 0.34, 0.2), bevel=0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = (sx * 0.2, sy * 0.2)
+            cyl(b, SLOT_FIXED, SAND, (c[0], c[1], 0.1), (c[0], c[1], 0.42), 0.085, 0.075, 8)
+            for k in range(4):
+                a = k * math.pi / 2 + math.pi / 4
+                box(b, SLOT_FIXED, SAND_DARK, (c[0] + math.cos(a) * 0.06, c[1] + math.sin(a) * 0.06, 0.44), (0.035, 0.035, 0.04), bevel=0.006)
+    cyl(b, SLOT_FIXED, SAND, (0, 0, 0.3), (0, 0, 0.5), 0.1, 0.08, 8)
+    cyl(b, SLOT_FIXED, WHITE, (0, 0, 0.5), (0, 0, 0.72), 0.008, seg=4)
+    b.add(SLOT_ACCENT, grey(0.66), lambda bm: geo.prism(bm, [(0.0, 0.62), (0.0, 0.72), (0.12, 0.67)], "y", -0.004, 0.004))
+    cyl(b, SLOT_ROOF, grey(0.85), (0.55, -0.3, 0), (0.55, -0.3, 0.16), 0.07, 0.09, 10)
+    b.add(SLOT_FIXED, rgb("#E8E0D0"), lambda bm: geo.beam(bm, (0.55, -0.3, 0.16), (0.55, -0.22, 0.24), 0.006, 0.006, (1, 0, 0)))
+    b.add(SLOT_FIXED, rgb("#2F8FD8"), lambda bm: geo.beam(bm, (-0.5, -0.35, 0.02), (-0.68, -0.1, 0.02), 0.02, 0.012, (0, 0, 1)))
+    box(b, SLOT_FIXED, rgb("#2F8FD8"), (-0.47, -0.4, 0.02), (0.09, 0.1, 0.015), bevel=0.004)
+    return b
+
+
+def lifeguard_tower(name, seed):
+    """A lifeguard's lookout (D-120): four splayed stilts with cross braces, a deck with a rail, a red and white hut with a sloped roof,
+    a ladder to the front, a red cross on its side and a flag. Front is -Y (app +Z), towards the sea."""
+    b = Builder(name, seed)
+    deck = 1.25
+    red = rgb("#D8342B")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            beam_ = (sx * 0.5, sy * 0.45, 0.0), (sx * 0.38, sy * 0.34, deck)
+            b.add(SLOT_FIXED, WOOD_DARK, lambda bm, p=beam_: geo.beam(bm, p[0], p[1], 0.06, 0.06, (1, 0, 0)), bevel=0.006, seg=1)
+        b.add(SLOT_FIXED, WOOD, lambda bm, sx=sx: geo.beam(bm, (sx * 0.47, -0.42, 0.25), (sx * 0.4, 0.37, 1.0), 0.03, 0.03, (1, 0, 0)))
+        b.add(SLOT_FIXED, WOOD, lambda bm, sx=sx: geo.beam(bm, (sx * 0.47, 0.42, 0.25), (sx * 0.4, -0.37, 1.0), 0.03, 0.03, (1, 0, 0)))
+    box(b, SLOT_FIXED, WOOD, (0, -0.1, deck), (0.95, 1.05, 0.06), bevel=0.01)
+    for sx in (-1, 1):
+        box(b, SLOT_FIXED, WHITE, (sx * 0.46, -0.45, deck + 0.22), (0.04, 0.04, 0.4), bevel=0.006)
+    box(b, SLOT_FIXED, WHITE, (0, -0.45, deck + 0.4), (0.96, 0.04, 0.04), bevel=0.006)
+    for k in range(5):
+        x = -0.36 + k * 0.18
+        box(b, SLOT_FIXED, red if k % 2 == 0 else WHITE, (x, 0.12, deck + 0.42), (0.18, 0.6, 0.78), bevel=0.006)
+    m = Matrix.Translation((0, 0.12, deck + 0.86)) @ Matrix.Rotation(math.radians(10), 4, "X")
+    b.add(SLOT_FIXED, red, lambda bm: geo.cube(bm, (0, 0, 0), (1.06, 0.82, 0.05)), matrix=m, bevel=0.01, seg=1, smooth=True)
+    box(b, SLOT_FIXED, rgb("#2C4F6E"), (0, -0.19, deck + 0.55), (0.5, 0.02, 0.25), bevel=0.005)
+    box(b, SLOT_FIXED, WHITE, (0.55, 0.12, deck + 0.45), (0.02, 0.28, 0.28), bevel=0.004)
+    box(b, SLOT_FIXED, red, (0.565, 0.12, deck + 0.45), (0.01, 0.2, 0.06))
+    box(b, SLOT_FIXED, red, (0.565, 0.12, deck + 0.45), (0.01, 0.06, 0.2))
+    for sx in (-1, 1):
+        b.add(SLOT_FIXED, WOOD, lambda bm, sx=sx: geo.beam(bm, (sx * 0.15, -1.05, 0.0), (sx * 0.15, -0.62, deck), 0.035, 0.035, (1, 0, 0)))
+    for k in range(6):
+        t = (k + 0.5) / 6
+        box(b, SLOT_FIXED, WOOD_DARK, (0, -1.05 + 0.43 * t, deck * t), (0.3, 0.05, 0.025), bevel=0.004)
+    cyl(b, SLOT_FIXED, WHITE, (0.4, 0.4, deck + 0.85), (0.4, 0.4, deck + 1.45), 0.012, seg=5)
+    b.add(SLOT_FIXED, red, lambda bm: geo.prism(bm, [(0.4, deck + 1.28), (0.4, deck + 1.44), (0.68, deck + 1.36)], "y", 0.396, 0.404))
+    return b
+
+
+def rowboat(name, seed):
+    """A rowing boat pulled up on the sand (D-120): a lofted hull, the wall tint below a white sheer strake, a wooden inside with two
+    thwarts and a pair of oars laid across it."""
+    b = Builder(name, seed)
+    L, W, H = 1.5, 0.64, 0.34
+    ST, RW = 9, 6
+
+    def section(t, k):
+        """Point k (0 to RW, port sheer to starboard sheer) of the cross-section at t (0 stern to 1 bow), scaled by k-independent `shrink`."""
+        y = -L / 2 + L * t
+        hw = W / 2 * max(0.06, math.sin(math.pi * (0.1 + 0.8 * t)) ** 0.6) * (0.92 if t < 0.5 else 1.0)
+        rocker = 0.12 * (2 * t - 1) ** 4
+        phi = -math.pi / 2 + math.pi * k / RW
+        return (hw * math.sin(phi), y, rocker + (H - rocker) * (1 - math.cos(phi)) * 0.98)
+
+    def loft(scale_in, flip, slot_of):
+        for j in range(RW):
+            groups = {}
+            for i in range(ST):
+                t0, t1 = i / ST, (i + 1) / ST
+                quad = [section(t0, j), section(t1, j), section(t1, j + 1), section(t0, j + 1)]
+                if scale_in:
+                    quad = [(x * scale_in, y * (0.97 if scale_in else 1), z + 0.02) for x, y, z in quad]
+                groups.setdefault(slot_of(j), []).append(quad[::-1] if flip else quad)
+            for (slot, col), quads in groups.items():
+                def build(bm, quads=quads):
+                    for q in quads:
+                        bm.faces.new([bm.verts.new(v) for v in q])
+                b.add(slot, col, build, closed=False)
+
+    top = lambda j: j == 0 or j == RW - 1
+    loft(None, False, lambda j: (SLOT_FIXED, WHITE) if top(j) else (SLOT_WALL, grey(0.8)))
+    loft(0.9, True, lambda j: (SLOT_FIXED, WOOD))
+    for y in (-0.3, 0.18):
+        box(b, SLOT_FIXED, WOOD_DARK, (0, y, 0.25), (W * 0.84, 0.11, 0.03), bevel=0.006)
+    box(b, SLOT_FIXED, WOOD_DARK, (0, 0, -0.005), (0.06, L * 0.9, 0.04), bevel=0.008)
+    for sgn in (-1, 1):
+        b.add(SLOT_FIXED, WOOD, lambda bm, sgn=sgn: geo.beam(bm, (sgn * 0.05, -0.6, 0.3), (sgn * 0.12, 0.5, 0.3), 0.03, 0.03, (0, 0, 1)))
+        b.add(SLOT_FIXED, WOOD, lambda bm, sgn=sgn: geo.beam(bm, (sgn * 0.12, 0.5, 0.3), (sgn * 0.13, 0.76, 0.3), 0.09, 0.015, (0, 0, 1)))
+    return b
+
+
+def beach_bits(name, seed):
+    """Flotsam (D-120): a bleached driftwood log with a stub branch, a starfish, two shells and a pebble or two."""
+    b = Builder(name, seed)
+    drift = rgb("#C9B79C")
+    b.add(SLOT_FIXED, drift, lambda bm: geo.cylinder(bm, (-0.55, 0.1, 0.06), (0.45, -0.05, 0.07), 0.07, 0.05, seg=7), smooth=True)
+    b.add(SLOT_FIXED, drift, lambda bm: geo.cylinder(bm, (0.1, 0.03, 0.08), (0.25, 0.25, 0.14), 0.03, 0.018, seg=5), smooth=True)
+    star = rgb("#E8743A")
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        b.add(SLOT_FIXED, star, lambda bm, a=a: geo.beam(bm, (0.35, -0.35, 0.015), (0.35 + math.cos(a) * 0.11, -0.35 + math.sin(a) * 0.11, 0.01), 0.04, 0.02, (0, 0, 1)), bevel=0.006, seg=1, smooth=True)
+    ball(b, SLOT_FIXED, star, (0.35, -0.35, 0.018), (0.035, 0.035, 0.015), 6, 3)
+    ball(b, SLOT_FIXED, rgb("#F3E3D3"), (-0.25, -0.3, 0.02), (0.05, 0.04, 0.025), 7, 4)
+    ball(b, SLOT_FIXED, rgb("#F0B9A8"), (-0.1, -0.42, 0.018), (0.035, 0.045, 0.02), 7, 4)
+    for x, y in ((0.6, 0.05), (0.66, -0.08)):
+        ball(b, SLOT_FIXED, grey(0.62), (x, y, 0.02), (0.04, 0.035, 0.025), 6, 3)
+    return b
+
+
 def pine(name, seed, tiers, h):
     b = Builder(name, seed)
     cyl(b, SLOT_FIXED, TRUNK, (0, 0, 0), (0, 0, 0.5), 0.12, 0.09, 6)
@@ -659,6 +935,10 @@ ASSETS["flowers-a"] = (flowers, 340)
 ASSETS["flowers-b"] = (flower_clump, 341)
 ASSETS["tree-fruit"] = (fruit_tree, 305)
 ASSETS["tree-banana"] = (banana, 306)
+ASSETS["tree-coconut"] = (coconut_palm, 307)
+for nm, fn, sd in [("beach-umbrella", beach_umbrella, 395), ("beach-lounger", beach_lounger, 396), ("beach-hut", beach_hut, 397), ("sandcastle", sandcastle, 398),
+                   ("lifeguard-tower", lifeguard_tower, 399), ("rowboat", rowboat, 400), ("beach-bits", beach_bits, 401)]:
+    ASSETS[nm] = (fn, sd)
 ASSETS["rock-a"] = (lambda n, s: rock(n, s, 1), 350)
 ASSETS["rock-b"] = (lambda n, s: rock(n, s, 3), 351)
 for nm, fn, sd in [("lamp", lamp, 360), ("well", well, 361), ("bench", bench, 362), ("fence", fence, 363), ("stall", stall, 364), ("crates", crates, 365),

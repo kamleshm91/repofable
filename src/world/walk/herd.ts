@@ -1,6 +1,9 @@
-import { Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
+import { Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshToonMaterial, Quaternion, Vector3 } from "three";
 import { propPath } from "../assets";
-import { animalPose, gaitRate, type Animal } from "../life";
+import { animalPose, carriedBy, gaitRate, walkerLeg, type Animal } from "../life";
+import { CARRY_KINDS, type CarryKind } from "../goods";
+import { toonGradient } from "../materials";
+import { KEEPS_COLOUR, carryGeometry } from "./goodsModels";
 import { commit, createBatch, createTintMaterial, gaitPhase, resolvedGeo, writeInstance } from "./glbKit";
 import { world as scene } from "./interactions";
 import { PLAYER_SCALE, walkState } from "./state";
@@ -35,6 +38,8 @@ const BENCH_SEAT = 0.41;
 const SIT_FORWARD = 0.12;
 /** Species size relative to the courier model's scale. */
 const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.3, dog: 1.0, cat: 1.0, chicken: 1.0, "villager-a": 1.0, "villager-b": 1.0, "villager-c": 1.0, "villager-d": 1.0 };
+/** Where a customer holds what they bought (D-121), in the townsperson model's units: in front of the chest, both hands on it. */
+export const CARRY_AT = { y: 0.8, forward: 0.24 } as const;
 
 /**
  * The walk scene's creatures: one InstancedMesh per species, repositioned each frame from `animalPose` (a pure function of time). Plain
@@ -42,6 +47,13 @@ const SIZE: Record<Species, number> = { sheep: 1.15, cow: 1.3, dog: 1.0, cat: 1.
  * and twice a second the herd picks the `folkCap` nearest the player (within FOLK_RADIUS) to draw, so a big town costs no more per frame
  * than a small one and is just as lively where you stand.
  */
+/** Draws the first `n` carried goods of a kind (written this frame). */
+function showCarry(mesh: InstancedMesh, n: number) {
+  mesh.count = n;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}
+
 export class Herd {
   private groups = new Map<Species, { mesh: InstancedMesh; list: Animal[]; slots: Animal[]; streamed: boolean }>();
   private folk: Animal[] = [];
@@ -49,6 +61,12 @@ export class Herd {
   private picked = -Infinity;
   private pickedVersion = -1;
   private material: MeshToonMaterial | null = null;
+  /** What customers carry away from the shops (D-121): one instanced mesh per kind, refilled every frame. */
+  private carry = new Map<CarryKind, InstancedMesh>();
+  private carryMaterial: MeshToonMaterial | null = null;
+  /** Who is carrying shopping this frame, and what (for the debug probes). */
+  readonly carrying: Array<{ x: number; z: number; heading: number; carry: CarryKind }> = [];
+  private c = new Color();
   private walkerMaterial: MeshToonMaterial | null = null;
   private m = new Matrix4();
   private q = new Quaternion();
@@ -84,6 +102,22 @@ export class Herd {
       this.tint(mesh, slots);
       parent.add(mesh);
       this.groups.set(sp, { mesh, list, slots, streamed });
+    }
+    // Purchases in hand: at most one per townsperson drawn.
+    const folkDrawn = Math.min(this.folkCap, this.folk.length) + 32;
+    if (folkDrawn > 32) {
+      this.carryMaterial = new MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+      for (const kind of CARRY_KINDS) {
+        const mesh = new InstancedMesh(carryGeometry(kind), this.carryMaterial, folkDrawn);
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        mesh.raycast = () => null;
+        mesh.castShadow = true;
+        mesh.name = `carry:${kind}`;
+        mesh.setColorAt(0, this.c.set("#ffffff"));
+        parent.add(mesh);
+        this.carry.set(kind, mesh);
+      }
     }
     herdHandle.current = this;
   }
@@ -157,6 +191,8 @@ export class Herd {
     const head = scene.stage ? scene.outside : walkState;
     if (!scene.stage && feeding.entries.size) trailPush(feeding.trail, walkState.x, walkState.z);
     if ((this.folk.length || streetFolk.list.length) && (t - this.picked > RESELECT || t < this.picked || this.pickedVersion !== streetFolk.version)) this.pick(t);
+    const carried = new Map<CarryKind, number>();
+    this.carrying.length = 0;
     for (const [sp, { mesh, slots: list }] of this.groups) {
       const size = SIZE[sp] * PLAYER_SCALE;
       const still = mesh.geometry.getAttribute("aStill") as InstancedBufferAttribute | undefined;
@@ -167,6 +203,14 @@ export class Herd {
         const fed = a.outfit === undefined ? feeding.entries.get(a.id) : undefined;
         const clock = feedClock(fed, t);
         let pose = animalPose(a, clock.tau);
+        // At an end of an errand (D-121): indoors at home (not drawn), or at a shop's counter, facing it.
+        const leg = a.ends ? walkerLeg(a, t) : null;
+        const end = leg && leg.at !== null ? a.ends![leg.at] : null;
+        if (end?.indoors) {
+          mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+          return;
+        }
+        if (end?.face !== undefined) pose = { ...pose, heading: end.face };
         // After the meal it walks with the courier, then back along its own steps to its path (D-107). Its clock is stopped all along,
         // so `pose` is the spot it left from.
         // Only dogs and cats come along (D-117); any other animal is done when the meal is.
@@ -228,11 +272,28 @@ export class Herd {
           this.q.multiply(this.qz);
         }
         this.p.set(pose.x, (moving ? Math.abs(Math.sin(step)) * (person ? 0.02 : 0.025) : hop) * size, pose.z);
-        this.m.compose(this.p, this.q, this.s.setScalar(size * (0.9 + (a.scale - 1.1) * 0.15)));
+        const k = size * (0.9 + (a.scale - 1.1) * 0.15);
+        this.m.compose(this.p, this.q, this.s.setScalar(k));
         mesh.setMatrixAt(i, this.m);
+        // What they bought, held in front of them (D-121).
+        const goods = a.ends ? carriedBy(a, t) : null;
+        const cm = goods ? this.carry.get(goods.carry) : undefined;
+        if (goods && cm) {
+          const n = carried.get(goods.carry) ?? 0;
+          if (n < cm.instanceMatrix.count) {
+            this.q.setFromAxisAngle(UP, pose.heading);
+            this.p.set(pose.x + Math.sin(pose.heading) * CARRY_AT.forward * k, this.p.y + CARRY_AT.y * k, pose.z + Math.cos(pose.heading) * CARRY_AT.forward * k);
+            this.m.compose(this.p, this.q, this.s.setScalar(k));
+            cm.setMatrixAt(n, this.m);
+            cm.setColorAt(n, this.c.set(KEEPS_COLOUR.has(goods.carry) ? "#ffffff" : goods.color));
+            carried.set(goods.carry, n + 1);
+            this.carrying.push({ x: pose.x, z: pose.z, heading: pose.heading, carry: goods.carry });
+          }
+        }
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
+    for (const [kind, cm] of this.carry) showCarry(cm, carried.get(kind) ?? 0);
   }
 
   dispose() {
@@ -242,6 +303,14 @@ export class Herd {
       mesh.dispose();
     }
     this.groups.clear();
+    for (const cm of this.carry.values()) {
+      cm.removeFromParent();
+      cm.geometry.dispose();
+      cm.dispose();
+    }
+    this.carry.clear();
+    this.carryMaterial?.dispose();
+    this.carryMaterial = null;
     if (herdHandle.current === this) herdHandle.current = null;
     this.folk = [];
     drawnFolk.list = [];

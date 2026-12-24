@@ -6,9 +6,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { toonGradient } from "../materials";
 import { shopperGeometry, VENDOR_SIGN, vendorGeometry } from "./marketModels";
 import { signAtlas } from "./signAtlas";
-import { crowdSpots, shopperSpot, type Vendor } from "./vendorPlan";
+import { crowdSpots, type Vendor } from "./vendorPlan";
 
-/** Every street vendor of the town (D-087): stands, sellers and shoppers in one geometry, and all their name boards in one atlas. */
+/** Every street vendor of the town (D-087): stands, sellers and show audiences in one geometry, and all their name boards in one atlas. */
 export function VendorLayer({ vendors }: { vendors: readonly Vendor[] }) {
   const geo = useMemo(() => {
     if (vendors.length === 0) return null;
@@ -16,10 +16,6 @@ export function VendorLayer({ vendors }: { vendors: readonly Vendor[] }) {
     const parts: BufferGeometry[] = [];
     for (const v of vendors) {
       parts.push(vendorGeometry(v).applyMatrix4(m.makeRotationY(v.rotationY).setPosition(v.x, 0, v.z)));
-      if (v.shopper) {
-        const p = shopperSpot(v);
-        parts.push(shopperGeometry(v.shopper).applyMatrix4(m.makeRotationY(Math.atan2(v.x - p.x, v.z - p.z)).setPosition(p.x, 0, p.z)));
-      }
       // A show's audience, each turned to watch it.
       crowdSpots(v).forEach((p, i) => parts.push(shopperGeometry(v.crowd[i]).applyMatrix4(m.makeRotationY(Math.atan2(v.x - p.x, v.z - p.z)).setPosition(p.x, 0, p.z))));
     }

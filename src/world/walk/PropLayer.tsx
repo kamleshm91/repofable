@@ -10,12 +10,12 @@ import { labelTexture } from "../Ground";
 import type { IslandPlan } from "../island";
 import { QUALITY_SETTINGS } from "../quality";
 import { commit, createBatch, createTintMaterial, foliageCut, loadGeometry, resolvedGeo, swayTime, writeInstance } from "./glbKit";
-import { planBananas } from "./bananaPlan";
+import { planBeach } from "./beachPlan";
 import { allProps, planWindmill, type DistrictSign, type PropItem } from "./propPlan";
 
 const SWAYING = new Set(["tree-oak-a", "tree-oak-b", "tree-oak-c", "tree-pine-a", "tree-pine-b", "bush-a", "bush-b"]);
 /** Trees that bear fruit (D-118) join the cutaway but do not sway: their fruit is drawn apart from them and must stay put on the branch. */
-const FRUITING = new Set(["tree-fruit", "tree-banana"]);
+const FRUITING = new Set(["tree-fruit", "tree-banana", "tree-coconut"]);
 const UP = new Vector3(0, 1, 0);
 
 /** Loads every asset in `names`; returns true once all geometries are ready. */
@@ -40,7 +40,7 @@ function useGeometries(names: readonly string[]): boolean {
  */
 export function PropLayer({ layout, island }: { layout: LayoutModel; island: IslandPlan | null }) {
   const budget = useWorldStore((s) => QUALITY_SETTINGS[s.quality].decor);
-  const items = useMemo(() => [...allProps(layout, budget), ...planBananas(layout, budget)], [layout, budget]);
+  const items = useMemo(() => [...allProps(layout, budget), ...planBeach(layout, budget)], [layout, budget]);
   const windmill = useMemo(() => (budget > 0 && island ? planWindmill(layout, island) : null), [layout, island, budget]);
   const names = useMemo(() => [...new Set([...items.map((i) => i.asset), ...(windmill ? ["windmill", "windmill-blades"] : [])])].sort(), [items, windmill]);
   const ready = useGeometries(names);

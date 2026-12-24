@@ -43,7 +43,7 @@ interface WorldStore extends WorldState {
   setInterior: (interior: InteriorLayout | null) => void;
   /** `true` once the user picked a tier (or the URL did): the frame-rate governor then leaves it alone. */
   /** Walk mode UI state: `prompt` is the interaction on offer ("Enter app.py"), `entering` the file being opened, `inside` the file whose interior the courier is in. */
-  walk: { mode: boolean; prompt: string | null; entering: string | null; inside: string | null; aerial: boolean; view: "third" | "first" };
+  walk: { mode: boolean; prompt: string | null; entering: string | null; inside: string | null; aerial: boolean; view: "third" | "first"; shop: string | null };
   setWalk: (patch: Partial<WorldStore["walk"]>) => void;
   /** Overlays: the pause menu (Esc) and the command palette ("/"). While either is open the world ignores keys. */
   ui: { pause: boolean; palette: boolean };
@@ -74,7 +74,7 @@ const initial = {
   focus: TOWN,
   nav: null,
   interior: null,
-  walk: { mode: false, prompt: null, entering: null, inside: null, aerial: false, view: "third" },
+  walk: { mode: false, prompt: null, entering: null, inside: null, aerial: false, view: "third", shop: null },
   ui: { pause: false, palette: false },
   photo: { on: false, hour: null, dof: 3 },
   qualityLocked: false,

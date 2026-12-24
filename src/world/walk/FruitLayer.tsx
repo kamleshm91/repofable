@@ -12,7 +12,7 @@ import { Mesher } from "./vehicles/builder";
 /** How far round the courier fruit is drawn, and at most how many trees' worth (a lawn of orchards stays cheap). */
 const DRAW_R = 75;
 const MAX_TREES = 90;
-const KINDS: readonly FruitKind[] = ["apple", "mango", "orange", "pear", "banana"];
+const KINDS: readonly FruitKind[] = ["apple", "mango", "orange", "pear", "banana", "coconut"];
 /** Where a picked fruit flies to: the courier's hand, about chest high. */
 const HAND_Y = 0.95 * PLAYER_SCALE;
 
@@ -47,6 +47,7 @@ function fruitGeometry(kind: FruitKind): BufferGeometry {
   if (kind === "apple") m.ball(0.075, W, [0, 0, 0], [1, 0.9, 1]).cyl(0.007, 0.009, 0.045, STEM, [0, 0.075, 0], [0, 0, 0], 5);
   else if (kind === "orange") m.ball(0.078, W, [0, 0, 0]).bead(0.012, STEM, [0, 0.074, 0]);
   else if (kind === "mango") m.ball(0.07, W, [0, -0.01, 0], [0.82, 1.22, 0.95]).cyl(0.006, 0.008, 0.05, STEM, [0, 0.09, 0], [0, 0, 0.2], 5);
+  else if (kind === "coconut") m.ball(0.085, W, [0, 0, 0], [1, 1.12, 1]).bead(0.016, STEM, [0, 0.09, 0]);
   else if (kind === "pear") m.ball(0.068, W, [0, -0.025, 0]).ball(0.045, W, [0, 0.045, 0]).cyl(0.006, 0.008, 0.045, STEM, [0, 0.098, 0], [0, 0, 0.25], 5);
   else {
     // A bunch of bananas round its stalk: three hands of curved fingers pointing up and out, darker tips.

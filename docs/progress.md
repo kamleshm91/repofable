@@ -251,3 +251,21 @@ The user's list, worked one at a time. Rule: nothing tuned for one repo. Check e
   - On microsoft/vscode: 254 fruit trees and 45 banana plants. Its groves stand on the town terrain's own wide promenade beach.
   - fps with the fruit layer: needs manual check.
 - 2026-12-24 (bench and sitting): D-119 done, not yet committed (with D-116 to D-118). Rebuilt bench.glb; the D-113 bench is archived as `blender/archive/bench.v2.glb`. 771 tests, lint, typecheck and `audit:world` pass. Checked in the browser on pallets/flask, side-on and from the front: sitters' thighs are level, their feet are on the ground and their backs rest on the backrest.
+- 2026-12-24 (beach): committed and pushed D-116 to D-119 as 054adab. Then D-120 (the beach, coconut palms, eight beach models), not yet committed.
+  - Typecheck, lint, the full serial suite and `audit:world` pass.
+  - Browser, pallets/flask: two rows of palms, parasols with loungers, huts, a lifeguard tower, sandcastles and boats. Under a palm, "Shake down a coconut" put a coconut in the basket.
+  - fps with the fuller beach: needs a manual check. At high quality the large fixture has about 640 beach items, 237 of them palms.
+- 2026-12-24 (shops): D-121, working shops, not yet committed (with D-120).
+  - Typecheck, lint, the full serial suite (783 tests, including the new `tests/world/shops.test.ts`) and `audit:world` pass.
+  - Browser, pallets/flask: 74 shops (10 stalls, 46 kiosks, 9 ice-cream carts, 9 flower barrows).
+    - "Shop at .devcontainer" opened the pottery stall's menu of its two files.
+    - The docs bookshop kiosk listed quickstart.rst, config.rst, api.rst and more as books. Keys 1 and 2 put two items in the bag, and Esc closed the menu without opening the pause menu.
+    - 78 of 164 townspeople buy something somewhere. Customers carry loaves and bags in front of them, and the courier holds the latest item in the right hand.
+  - Not yet seen up close in the browser: a customer facing the counter while buying.
+- 2026-12-24 (coins): D-122, coins and currency circulation, not yet committed (with D-120 and D-121).
+  - Typecheck, lint, the full serial suite (788 tests, including the new `tests/world/economy.test.ts`) and `audit:world` pass.
+  - Browser, pallets/flask: started with 10 coins.
+    - Delivered the parcel for blog.rst: +24.
+    - Left the house, picked 6 pears and sold them at the examples fruit stall: +12, and the till went down from 55 to 43.
+    - Put apples and pears in the cart: 19 coins. Paid with Enter: 27 left, and 2 items in the bag.
+  - Not checked yet: the next round of parcels after all three are delivered, and the wallet surviving a page reload.

@@ -4,7 +4,7 @@ import type { LayoutModel, RoadSegment } from "@/types";
 /** The ring road runs this far outside the town's rectangle (centre line), as wide as a main street, with tight rounded corners. */
 export const RING_OFFSET = 12;
 export const RING_WIDTH = 14;
-const RING_CORNER = 18;
+export const RING_CORNER = 18;
 const ARC_STEPS = 6;
 
 /**

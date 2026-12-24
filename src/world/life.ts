@@ -4,6 +4,7 @@ import { planMarket, planMarkets } from "./marketPlan";
 import { planStrolls, type SeatSpot } from "./strolls";
 import type { LayoutModel } from "@/types";
 import { plazaRadius } from "./decor";
+import { goodsOf, type Goods } from "./goods";
 import { inSquareField } from "./plazaShape";
 import { buildRoadGraph, nearestOnGraph, shortestRoute, walkGraph, type RoadGraph } from "./roadGraph";
 import { planJunctions, ZEBRA_DEPTH, ZEBRA_REACH } from "./junctionPlan";
@@ -48,6 +49,23 @@ export interface Animal {
   purpose?: TripPurpose;
   /** A stroller in a square (D-117): the bench seat at the start and at the end of the route, where they sit out the dwell, or null. */
   seats?: [SeatSpot | null, SeatSpot | null];
+  /** What happens at the start and at the end of the route (D-121): a purchase at a shop's counter, or going indoors at home. */
+  ends?: [RouteEnd | null, RouteEnd | null];
+}
+
+/**
+ * One end of a walker's route (D-121). A customer at a counter faces the shop, stays `dwell` seconds and walks off carrying `buys`; a
+ * walker back at their own door goes `indoors` (not drawn) for the dwell, and comes out again later.
+ */
+export interface RouteEnd {
+  /** Seconds spent there, in place of the walker's `dwell`. */
+  dwell?: number;
+  /** Heading while there (facing the counter). */
+  face?: number;
+  /** What they buy there, carried until they reach the other end. */
+  buys?: Goods;
+  /** Inside the house while there: not drawn. */
+  indoors?: boolean;
 }
 
 export type TripPurpose = "import" | "neighbour" | "shopping";
@@ -58,6 +76,9 @@ export interface Trip {
   purpose: TripPurpose;
   from: Point;
   to: Point;
+  /** A shopping trip (D-121): what is bought at the far end, and the way the customer faces the counter. */
+  goods?: Goods;
+  face?: number;
 }
 
 export interface AnimalPose {
@@ -290,8 +311,8 @@ const PLAZA_MAX = 14;
  * total street length, then walks a long route that turns at junctions (so they cross the town, not one folder's street), on the footpath.
  * A few gather on the promenade round the square.
  */
-export function planVillagers(layout: Walkable, count: number, trips: readonly Trip[] = [], homes: readonly Point[] = []): Animal[] {
-  if (count <= 0) return [];
+export function planVillagers(layout: Walkable, count: number, trips: readonly Trip[] = [], homes: readonly Point[] = [], regulars: readonly Trip[] = []): Animal[] {
+  if (count <= 0 && regulars.length === 0) return [];
   // The zebras of the signalled junctions, which townspeople cross on when the lights let them (D-092).
   const zebras =
     layout.bounds && layout.lots
@@ -331,7 +352,15 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
       if (stroll && stroll.path.length >= 2) {
         // A stroll at an easy pace, pausing at each end: sitting on a bench, or looking at a stall.
         const { cumulative, length } = measure(stroll.path);
-        out.push({ id, path: stroll.path, cumulative, length, speed: 0.7 + rng() * 0.5, offset: rng() * length * 2, lane: 0, dwell: stroll.dwell, seats: stroll.seats, ...look });
+        const sq = strollSquares[which];
+        // At a counter the stroller buys something (D-121): faces the stall, a few seconds, and walks on carrying it.
+        const endOf = (k: number | null): RouteEnd | null => {
+          if (k === null || !sq) return null;
+          const st = sq.stalls[k];
+          return { buys: goodsOf("stall", st.trade, st.awning), face: st.rotationY + Math.PI, dwell: 5 + rng() * 3 };
+        };
+        const ends: [RouteEnd | null, RouteEnd | null] = [endOf(stroll.stalls[0]), endOf(stroll.stalls[1])];
+        out.push({ id, path: stroll.path, cumulative, length, speed: 0.7 + rng() * 0.5, offset: rng() * length * 2, lane: 0, dwell: stroll.dwell, seats: stroll.seats, ...(ends[0] || ends[1] ? { ends } : {}), ...look });
         continue;
       }
       const { cumulative, length } = measure(loop);
@@ -386,6 +415,18 @@ export function planVillagers(layout: Walkable, count: number, trips: readonly T
     if (zebras.length) lazyCrossings(v, zebras);
     out.push(v);
   }
+  // Every shop's regular customer (D-121), on top of the town's own walkers: from their door to the counter and home again.
+  if (graph.edges.length)
+    regulars.forEach((t, k) => {
+      const id = `customer:${k}`;
+      const rng = mulberry32(hash32(id));
+      const pick = <T,>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
+      const shirt = pick(SHIRTS);
+      const v = tripWalker(graph, t, id, rng, { scale: 1.1, color: shirt, species: pick(FOLK), outfit: [shirt, pick(HATS), pick(TROUSERS)] }, layout.lots);
+      if (!v) return;
+      if (zebras.length) lazyCrossings(v, zebras);
+      out.push(v);
+    });
   return out;
 }
 
@@ -435,7 +476,11 @@ function tripWalker(graph: RoadGraph, trip: Trip, id: string, rng: () => number,
   if (clean.length < 2) return null;
   const { cumulative, length } = measure(clean);
   if (length < 4) return null;
-  return { id, path: clean, cumulative, length, speed: 0.9 + rng() * 0.7, offset: rng() * length * 2, lane: 0, dwell: 3 + rng() * 5, purpose: trip.purpose, ...look };
+  const walker: Animal = { id, path: clean, cumulative, length, speed: 0.9 + rng() * 0.7, offset: rng() * length * 2, lane: 0, dwell: 3 + rng() * 5, purpose: trip.purpose, ...look };
+  // A customer (D-121): out of their door, to the counter, a few seconds buying while facing the shop, then home with it and indoors for
+  // a while before the next errand.
+  if (trip.goods) walker.ends = [{ indoors: true, dwell: 20 + rng() * 40 }, { buys: trip.goods, face: trip.face, dwell: 5 + rng() * 3 }];
+  return walker;
 }
 
 /**
@@ -448,7 +493,7 @@ export function oneWayWalker(graph: RoadGraph, from: Point, to: Point, id: strin
   const a = tripWalker(graph, { id, purpose: "neighbour", from, to }, id, () => 0.5, look, lots);
   if (!a) return null;
   // A brisk pace (an errand's 0.9 to 1.6 units a second is a stroll): someone off to fetch a cart. Position = offset + t x speed is s = 0 at t0.
-  return { ...a, dwell: undefined, purpose: undefined, crossings: undefined, speed, offset: -t0 * speed };
+  return { ...a, dwell: undefined, purpose: undefined, crossings: undefined, ends: undefined, speed, offset: -t0 * speed };
 }
 
 /** Whether a one-way walker has reached the end of their walk by time t. */
@@ -565,6 +610,42 @@ function poseAtDistance(a: Animal, travelledTotal: number, moving: boolean): Ani
  */
 const paced = (a: Animal) => !!(a.crossings?.length || a.dwell);
 
+/** Which end of its route a walker stands at, at travelled distance d (0 the start, 1 the far end), from the back-and-forth walk's lap. */
+function endAt(a: Animal, d: number): 0 | 1 {
+  const span = a.length * 2;
+  const u = ((d % span) + span) % span;
+  return Math.abs(u - a.length) < Math.max(1e-3, a.length * 1e-6) ? 1 : 0;
+}
+const endDwell = (a: Animal, d: number): number => a.ends?.[endAt(a, d)]?.dwell ?? a.dwell ?? 0;
+
+/**
+ * Where a walker is in its errand at a time (D-121): standing at an end (0 the start, 1 the far end) or walking away from one (`from`),
+ * so the herd knows whether they are indoors, facing a counter, or carrying what they bought.
+ */
+export function walkerLeg(a: Animal, time: number): { at: 0 | 1 | null; from: 0 | 1 } {
+  const span = a.length * 2;
+  if (!paced(a)) {
+    const u = (((a.offset + time * a.speed) % span) + span) % span;
+    return { at: null, from: u < a.length ? 0 : 1 };
+  }
+  const c = walkCursor(a, time);
+  const u = ((c.d % span) + span) % span;
+  if (c.pend && c.at === END) {
+    const e = endAt(a, c.d);
+    return { at: e, from: e };
+  }
+  return { at: null, from: u < a.length ? 0 : 1 };
+}
+
+/** What a walker has in hand at a time: what they bought at the end they last left (or are leaving), if anything. */
+export function carriedBy(a: Animal, time: number): Goods | null {
+  if (!a.ends) return null;
+  const leg = walkerLeg(a, time);
+  // Standing at an end, they still hold what they came with: a purchase is handed over as they turn to go, not before.
+  if (leg.at !== null) return a.ends[1 - leg.at]?.buys ?? null;
+  return a.ends[leg.from]?.buys ?? null;
+}
+
 export function animalPose(a: Animal, time: number): AnimalPose {
   if (!paced(a)) return poseAtDistance(a, a.offset + time * a.speed, true);
   const c = walkCursor(a, time);
@@ -633,7 +714,7 @@ function walkCursor(a: Animal, time: number): Cursor {
   for (let guard = 0; guard < 10_000; guard++) {
     if (c.pend) {
       const cr = c.at === END ? null : a.crossings![c.at];
-      const go = cr ? walkStart(cr.group, cr.offset, c.t, (cr.s1 - cr.s0) / a.speed + 1) : c.since + (a.dwell ?? 0);
+      const go = cr ? walkStart(cr.group, cr.offset, c.t, (cr.s1 - cr.s0) / a.speed + 1) : c.since + endDwell(a, c.d);
       if (go > time) {
         c.t = time;
         return c;

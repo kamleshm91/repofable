@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { layoutRepo } from "@/lib/layout";
 import { animalPose, residentsFor, walkerProgress } from "@/world/life";
 import { buildRoadGraph, shortestRoute } from "@/world/roadGraph";
-import { doorStep, planTrips, townsfolk } from "@/world/walk/tripPlan";
+import { doorStep, planRegulars, planTrips, townsfolk } from "@/world/walk/tripPlan";
 import { planVendors } from "@/world/walk/vendorPlan";
 import type { LayoutModel } from "@/types";
 import { largeRepo, mediumRepo } from "../fixtures/repos";
@@ -46,10 +46,13 @@ describe("trips with a purpose", () => {
     const errands = folk.filter((a) => a.purpose);
 
     it(`${name}: errands run between the doors of files that import each other, and to stalls`, () => {
-      expect(folk.length).toBe(count);
+      // The town's own walkers, plus each stall's regular customer (D-121).
+      const regulars = planRegulars(layout, planVendors(layout, 3000));
+      expect(folk.filter((a) => !a.id.startsWith("customer:")).length).toBe(count);
+      expect(folk.filter((a) => a.id.startsWith("customer:")).length).toBeLessThanOrEqual(regulars.length);
       expect(errands.filter((a) => a.purpose === "import").length).toBeGreaterThan(2);
       const doors = new Map(layout.lots.map((l) => [l.fileId, doorStep(l)] as const));
-      const trips = planTrips(layout, links, planVendors(layout, 3000), count);
+      const trips = [...planTrips(layout, links, planVendors(layout, 3000), count), ...regulars];
       for (const t of trips.filter((x) => x.purpose === "import")) {
         const [from, to] = t.id.slice(5).split(">");
         expect(links.get(from)!.out).toContain(to);

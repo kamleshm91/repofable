@@ -60,7 +60,10 @@ import { FountainWater } from "./FountainWater";
 import { planFountains } from "./fountains";
 import { indexBeds, watering } from "./watering";
 import { indexFruit, orchard } from "../fruit";
-import { planBananas } from "./bananaPlan";
+import { planBeach } from "./beachPlan";
+import { planShops } from "../shops";
+import { shopping } from "./shopping";
+import { openWallet, purse } from "./wallet";
 import { FruitLayer } from "./FruitLayer";
 import { feeding } from "./feeding";
 import { herdHandle } from "./herd";
@@ -160,6 +163,10 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
   }, [layout]);
   useEffect(() => {
     for (const lot of layout.lots) scene.names.set(lot.fileId, entries.get(lot.fileId)?.name ?? lot.fileId);
+    // The courier's wallet for this town (D-122): tips and fees are paid by each house's file size.
+    purse.bytes.clear();
+    for (const lot of layout.lots) purse.bytes.set(lot.fileId, entries.get(lot.fileId)?.bytes ?? 0);
+    openWallet(layout.repoId, layout.lots.map((l) => l.fileId));
     scene.addresses.clear();
     for (const [id, a] of addresses) scene.addresses.set(id, `${a.number} ${a.street}`);
   }, [layout, entries, addresses]);
@@ -199,9 +206,11 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
     // Flowerbeds the courier can water: every bed the PropLayer draws at this quality (D-110).
     watering.index = indexBeds(glb && decor > 0 ? allProps(layout, decor) : []);
     watering.entries.clear();
-    // Fruit the courier can pick (D-118): the fruit trees' and the beach bananas' crop.
-    orchard.index = indexFruit(glb && decor > 0 ? [...allProps(layout, decor), ...planBananas(layout, decor)] : []);
+    // Fruit the courier can pick (D-118): the fruit trees', the beach bananas' and the palms' coconuts.
+    orchard.index = indexFruit(glb && decor > 0 ? [...allProps(layout, decor), ...planBeach(layout, decor)] : []);
     orchard.picked.clear();
+    // Shops the courier can be served at (D-121): every market stall, kiosk and cart.
+    shopping.shops = planShops(layout, decor);
   }, [layout, quality, glb]);
   useFocusTeleport(layout);
 
@@ -214,7 +223,7 @@ export default function WalkTown({ repo, layout, entries, debug }: Props) {
       u.search = writeWalkLink(u.searchParams, { x: at.x, z: at.z, yaw: at.yaw, night: hour.night > 0.5 }).toString();
       window.history.replaceState(null, "", u);
     }, 1000);
-    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, watering, orchard, herd: herdHandle, market: planMarket(layout), markets: planMarkets(layout), pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
+    if (debug) (window as unknown as { __walk: unknown }).__walk = { feeding, watering, orchard, herd: herdHandle, market: planMarket(layout), markets: planMarkets(layout), pads: vplan.pads, boards, addresses, plaques: () => layout.lots.map((l) => ({ fileId: l.fileId, at: numberPlaque(l, l.fileId === hallId) })), state: walkState, stats: walkStats, shopping, purse, island, world: scene, hour, ride, signs: planDistrictSigns(layout, PLAYER_SCALE), meadows: meadowsFor(layout, 3000), roads: townStreets(layout), junctions: planJunctions(layout), monuments: planMonuments(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), vendors: planVendors(layout, QUALITY_SETTINGS[useWorldStore.getState().quality].decor), harbor, harborDebug, hall: layout.lots.find((l) => l.fileId === layout.landmarks.find((m) => m.kind === "town_hall")?.refId) ?? null };
     return () => window.clearInterval(id);
   }, [debug, island, layout, harbor, boards, addresses, hallId, vplan]);
 

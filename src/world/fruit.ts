@@ -6,7 +6,7 @@
 import { hash32 } from "@/lib/layout/random";
 import type { PropItem } from "./walk/propPlan";
 
-export type FruitKind = "apple" | "mango" | "orange" | "pear" | "banana";
+export type FruitKind = "apple" | "mango" | "orange" | "pear" | "banana" | "coconut";
 
 /** The four tree fruits, in the order a tree's hash picks from. */
 export const TREE_FRUITS: readonly FruitKind[] = ["apple", "mango", "orange", "pear"];
@@ -17,11 +17,16 @@ export const REAL_SIZE = 2.6;
 export const FRUIT_CANOPY = { c: 1.55 * REAL_SIZE, a: 0.95 * REAL_SIZE, v: 0.78 * REAL_SIZE } as const;
 /** Where the banana plant's bunch hangs (model units, y up; the model's stalk arcs out to +x). Kept in step with nature.py's banana(). */
 export const BANANA_HANG = { x: 0.25 * REAL_SIZE, y: 1.47 * REAL_SIZE, z: 0 } as const;
+/** The coconut palm's crown (model units, y up; the trunk leans out to +x). Kept in step with nature.py's PALM_TOP. */
+export const PALM_TOP = { x: 0.55 * REAL_SIZE, y: 3.05 * REAL_SIZE, z: 0 } as const;
+/** Coconuts in a palm's cluster, round under its crown. */
+export const COCONUTS_PER_PALM = 5;
 
 /** Fruit per tree, seconds until a picked fruit is back (it swells and ripens over the last RIPEN of them), and how long a pick flies to the hand. */
 export const FRUIT_PER_TREE = 12;
 export const REGROW_TIME = 90;
 export const BANANA_REGROW = 150;
+export const COCONUT_REGROW = 180;
 export const RIPEN = 30;
 export const PICK_FLIGHT = 0.45;
 
@@ -32,9 +37,10 @@ export const FRUIT_COLOR: Record<FruitKind, { ripe: string; raw: string }> = {
   orange: { ripe: "#F28A1E", raw: "#6FA23A" },
   pear: { ripe: "#C9CF4A", raw: "#7FAE3E" },
   banana: { ripe: "#F2D23A", raw: "#7DB040" },
+  coconut: { ripe: "#8A5A32", raw: "#7FA23C" },
 };
 
-export const FRUIT_NAME: Record<FruitKind, string> = { apple: "an apple", mango: "a mango", orange: "an orange", pear: "a pear", banana: "the bananas" };
+export const FRUIT_NAME: Record<FruitKind, string> = { apple: "an apple", mango: "a mango", orange: "an orange", pear: "a pear", banana: "the bananas", coconut: "a coconut" };
 
 export interface FruitTree {
   id: string;
@@ -57,13 +63,13 @@ export interface Fruit {
   scale: number;
 }
 
-/** The fruit-bearing trees among a town's props: every fruit tree (its fruit picked by its position's hash) and every banana plant. */
+/** The fruit-bearing trees among a town's props: every fruit tree (its fruit picked by its position's hash), banana plant and coconut palm. */
 export function fruitTrees(items: readonly PropItem[]): FruitTree[] {
   const out: FruitTree[] = [];
   for (const it of items) {
-    if (it.asset !== "tree-fruit" && it.asset !== "tree-banana") continue;
+    if (it.asset !== "tree-fruit" && it.asset !== "tree-banana" && it.asset !== "tree-coconut") continue;
     const id = `${it.x.toFixed(2)}:${it.z.toFixed(2)}`;
-    const kind = it.asset === "tree-banana" ? "banana" : TREE_FRUITS[hash32(`fruit:${id}`) % TREE_FRUITS.length];
+    const kind = it.asset === "tree-banana" ? "banana" : it.asset === "tree-coconut" ? "coconut" : TREE_FRUITS[hash32(`fruit:${id}`) % TREE_FRUITS.length];
     out.push({ id, kind, x: it.x, z: it.z, rotationY: it.rotationY, scale: it.scale });
   }
   return out;
@@ -84,6 +90,16 @@ export function fruitOf(t: FruitTree): Fruit[] {
   if (t.kind === "banana") {
     const p = toWorld(t, BANANA_HANG.x, BANANA_HANG.y, BANANA_HANG.z);
     return [{ id: `${t.id}#0`, kind: t.kind, ...p, turn: t.rotationY, scale: t.scale }];
+  }
+  if (t.kind === "coconut") {
+    // A ring of coconuts tucked under the fronds, round the top of the trunk.
+    const start = (hash32(`coco-turn:${t.id}`) % 628) / 100;
+    return Array.from({ length: COCONUTS_PER_PALM }, (_, k) => {
+      const a = start + (k / COCONUTS_PER_PALM) * Math.PI * 2;
+      const r = 0.11 * REAL_SIZE;
+      const p = toWorld(t, PALM_TOP.x + Math.cos(a) * r, PALM_TOP.y - (0.1 + (k % 2) * 0.07) * REAL_SIZE, PALM_TOP.z + Math.sin(a) * r);
+      return { id: `${t.id}#${k}`, kind: t.kind, ...p, turn: a, scale: t.scale };
+    });
   }
   const { c, a, v } = FRUIT_CANOPY;
   const start = (hash32(`fruit-turn:${t.id}`) % 628) / 100;
@@ -145,7 +161,7 @@ export const orchard = {
   now: 0,
 };
 
-export const regrowOf = (kind: FruitKind): number => (kind === "banana" ? BANANA_REGROW : REGROW_TIME);
+export const regrowOf = (kind: FruitKind): number => (kind === "banana" ? BANANA_REGROW : kind === "coconut" ? COCONUT_REGROW : REGROW_TIME);
 
 /**
  * How grown a fruit is at time t: 1 ripe on the tree, 0 just picked; it stays gone for most of its regrow time, then swells and
@@ -160,7 +176,10 @@ export function growthOf(f: Fruit, t: number, picked: ReadonlyMap<string, Picked
   return Math.max(0, (u - (total - RIPEN)) / RIPEN);
 }
 
-/** The nearest ripe fruit within `reach` (on the ground plane) of a point and no higher than `top`, or null. */
+/**
+ * The nearest ripe fruit within `reach` (on the ground plane) of a point and no higher than `top`, or null. Coconuts are the exception
+ * to `top`: high in a palm, they are shaken down rather than reached (D-120).
+ */
 export function nearestFruit(index: FruitIndex, x: number, z: number, reach: number, top: number, t: number, picked: ReadonlyMap<string, Picked> = orchard.picked): Fruit | null {
   let best: Fruit | null = null;
   let bd = Infinity;
@@ -171,7 +190,7 @@ export function nearestFruit(index: FruitIndex, x: number, z: number, reach: num
       for (const k of index.cells.get(`${i},${j}`) ?? []) {
         const f = index.fruit[k];
         const d = Math.hypot(f.x - x, f.z - z);
-        if (d < reach && d < bd && f.y <= top && growthOf(f, t, picked) >= 1) {
+        if (d < reach && d < bd && (f.y <= top || f.kind === "coconut") && growthOf(f, t, picked) >= 1) {
           bd = d;
           best = f;
         }
